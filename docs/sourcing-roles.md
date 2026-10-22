@@ -15,6 +15,10 @@ newest version, so if you edit the resume and save a new version, later match
 runs use the new text. A role already in the tracker keeps the report it was
 saved with; re-score it from the tracker if the newer resume changes the answer.
 
+Until a resume exists, **Match roles** and **Save to tracker** are disabled and
+the page links you to the resume panel. Reading and searching the shared feed
+still works.
+
 ## Refreshing the boards
 
 **Refresh boards** reads every configured board now. The read is shared by the

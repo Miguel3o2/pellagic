@@ -692,6 +692,7 @@ export interface SourcingStatus {
   savedMatches: number
   skippedMatches: number
   remainingUnmatched: number
+  hasResume: boolean
   lastRefresh: SourcingRefreshResult | null
 }
 

@@ -319,6 +319,13 @@ export default function Sourcing() {
         </p>
       )}
 
+      {sourcingStatus && !sourcingStatus.hasResume && (
+        <p className="note mb-1">
+          No resume is on your account yet.{' '}
+          <Link to="/account#resume">Add one</Link> before matching or saving a sourced role.
+        </p>
+      )}
+
       <div className="stat-row four">
         <div className="stat-card">
           <b>{sourcingStatus ? sourcingStatus.activeJobs.toLocaleString() : '—'}</b>
@@ -448,7 +455,8 @@ export default function Sourcing() {
           <button
             type="button"
             className="btn"
-            disabled={matchBusy || !sourcingStatus?.enabled}
+            disabled={matchBusy || !sourcingStatus?.enabled || !sourcingStatus?.hasResume}
+            title={!sourcingStatus?.hasResume ? 'Add a resume to your account first' : undefined}
             onClick={() => void matchRoles()}
           >
             {matchBusy ? 'Matching…' : 'Match roles'}
@@ -561,7 +569,10 @@ export default function Sourcing() {
                         <button
                           type="button"
                           className="btn sm"
-                          disabled={busyId === job.id || matchBusy}
+                          disabled={busyId === job.id || matchBusy || !sourcingStatus?.hasResume}
+                          title={
+                            !sourcingStatus?.hasResume ? 'Add a resume to your account first' : undefined
+                          }
                           onClick={() => void saveJob(job)}
                         >
                           {busyId === job.id ? 'Scoring…' : 'Save to tracker'}

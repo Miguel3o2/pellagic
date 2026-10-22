@@ -39,12 +39,18 @@
             commons-lang3 3.17.0  -> 3.21.0   uncontrolled recursion on long input
             log4j2        2.24.3  -> 2.25.5   MapMessage JSON encoding of non-finite floats
 
+          Flyway is pinned forward because the 11.7.2 line warns that PostgreSQL
+          18 is newer than it has been tested against. 11.20.3 is the last 11.x
+          release and keeps the API Spring Boot 3.5 expects; do not jump to 12.x
+          or 13.x without checking Spring Boot's Flyway autoconfiguration first.
+
           Checked with tools/check-dependencies.mjs. Anything still reported after
           this is either not reachable from this application or has no fix on the
           line Boot uses; ENGINEERING-REVIEW.md at the repository root says which
           and why.
         -->
         <tomcat.version>10.1.61</tomcat.version>
+        <flyway.version>11.20.3</flyway.version>
         <jackson-bom.version>2.21.8</jackson-bom.version>
         <postgresql.version>42.7.14</postgresql.version>
         <commons-lang3.version>3.21.0</commons-lang3.version>

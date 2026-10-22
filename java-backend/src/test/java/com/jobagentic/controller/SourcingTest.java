@@ -126,6 +126,24 @@ class SourcingTest {
     }
 
     @Test
+    void statusSaysWhetherMatchingHasAResume() throws Exception {
+        User user = createLocalUser("sourcing.status.resume@example.com");
+        String bearer = bearer(user);
+
+        mockMvc.perform(get("/api/sourcing/status")
+                .header("Authorization", bearer))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.hasResume").value(false));
+
+        saveResume(bearer);
+
+        mockMvc.perform(get("/api/sourcing/status")
+                .header("Authorization", bearer))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.hasResume").value(true));
+    }
+
+    @Test
     void savingASourcedRoleScoresItAndPutsItInTheTracker() throws Exception {
         User user = createLocalUser("sourcing.save@example.com");
         String bearer = bearer(user);

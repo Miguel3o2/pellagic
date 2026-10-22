@@ -485,6 +485,7 @@ public class SourcingService {
             .savedMatches(matches.countByUserIdAndStatus(userId, SAVED))
             .skippedMatches(matches.countByUserIdAndStatus(userId, SKIPPED))
             .remainingUnmatched(sourcedJobs.countUnmatched(userId))
+            .hasResume(resumes.hasAny(userId))
             .lastRefresh(lastRefresh)
             .build();
     }

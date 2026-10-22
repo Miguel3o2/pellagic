@@ -37,6 +37,9 @@ public class SourcingStatusResponse {
 
     private long remainingUnmatched;
 
+    /** Whether this account has a resume for matching and saving. */
+    private boolean hasResume;
+
     /** Null until this process has completed a refresh. */
     private SourcingRefreshResponse lastRefresh;
 }

@@ -189,7 +189,9 @@ The schema is owned by **Flyway** migrations in
 startup and can never silently drift from it. The migrations are plain ANSI SQL,
 so the same files run on both H2 and PostgreSQL. Flyway 10 moved database
 support out of `flyway-core`; `flyway-database-postgresql` is an explicit
-dependency, not an optional one.
+dependency, not an optional one. Flyway itself is pinned to `11.20.3` — the last
+11.x release — so PostgreSQL 18 is covered without the "newer than tested"
+warning while keeping the API Spring Boot 3.5 expects.
 
 ### PostgreSQL
 
