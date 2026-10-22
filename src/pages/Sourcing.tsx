@@ -209,8 +209,8 @@ export default function Sourcing() {
           result.considered === 0
             ? 'Nothing new to score. Refresh the boards, or re-score roles you passed over.'
             : `Scored ${result.considered} posting${result.considered === 1 ? '' : 's'} against ` +
-              `${result.resumeName}: ${result.saved} saved, ${result.skipped} below ` +
-              `${result.minOverall}${result.failed ? `, ${result.failed} failed` : ''}.`,
+              `${result.resumeName}: ${result.saved} saved, ${result.skipped} passed over` +
+              `${result.failed ? `, ${result.failed} failed` : ''}.`,
       })
       await Promise.all([loadFirst(appliedQuery, appliedProvider), loadStatus()])
     } catch (error) {
@@ -419,8 +419,9 @@ export default function Sourcing() {
         </div>
         <p className="small">
           Scores up to 25 postings you have not decided about. Anything at or above the threshold is
-          saved to your tracker with its report, ready for automation. A role below it is remembered as
-          passed over, so the next run moves on instead of re-scoring the same weak lead.
+          saved to your tracker with its report, ready for automation. A role below it, or one whose
+          title is confidently in a different role family, is remembered as passed over with the reason,
+          so the next run moves on instead of re-scoring the same weak lead.
         </p>
         <div className="row sourcing-match-row">
           <label className="field sourcing-threshold">
@@ -526,7 +527,7 @@ export default function Sourcing() {
                         <span className="pill saved">Saved · {job.matchScore ?? '—'}</span>
                       ) : job.matchStatus === 'SKIPPED' ? (
                         <span className="pill archived">
-                          Scored {job.matchScore ?? '—'} · below threshold
+                          Scored {job.matchScore ?? '—'} · passed over
                         </span>
                       ) : job.matchStatus === 'SAVED' ? (
                         <span className="pill archived">Saved earlier · row removed</span>

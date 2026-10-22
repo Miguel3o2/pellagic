@@ -43,7 +43,7 @@ Each row says what this account has decided:
 | Label | Meaning |
 | --- | --- |
 | **Not scored** | Sourcing has not scored this posting against your resume yet. |
-| **Scored N · below threshold** | It was scored and passed over. The skip is remembered. |
+| **Scored N · passed over** | It was scored and passed over. The reason is in the detail; the skip is remembered. |
 | **Saved · N** | It is in your tracker with a score of N. |
 | **Saved earlier · row removed** | You saved it once, then removed the tracker row. You can save it again. |
 

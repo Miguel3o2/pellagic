@@ -846,7 +846,7 @@ every account, while "saved" and "passed over" are the customer's own.
 | `GET` | `/api/sourcing/jobs` | A page of active postings; `q`, `provider`, `page`, `limit` |
 | `GET` | `/api/sourcing/jobs/{id}` | One posting with its full description and this account's decision |
 | `POST` | `/api/sourcing/jobs/{id}/save` | Score against the current resume and put it in the tracker (201), or refresh the row (200) |
-| `POST` | `/api/sourcing/match` | Score a bounded batch of undecided postings; save those at or above the threshold |
+| `POST` | `/api/sourcing/match` | Score a bounded batch of undecided postings; save those at or above the threshold in a compatible title family |
 | `POST` | `/api/sourcing/refresh` | Read every configured board now; shared lock and cooldown |
 | `GET` | `/api/sourcing/status` | Boards, feed counts, this account's decisions, last refresh |
 
