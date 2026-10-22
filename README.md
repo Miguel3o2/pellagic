@@ -89,14 +89,17 @@ cd java-backend
 .\mvnw.cmd spring-boot:run        # macOS/Linux: ./mvnw spring-boot:run
 ```
 
+That block is the only one that changes directory; the commands below start
+from the repository root.
+
 To have verification codes **emailed** rather than printed to the console, put
 your Gmail app password in `java-backend/.env` and use the helper scripts, which
 load that file and manage the process:
 
 ```powershell
 Copy-Item java-backend\.env.example java-backend\.env   # then fill in the two values
-.\tools\start-backend.ps1                               # -Rebuild after changing Java code
-.\tools\stop-backend.ps1
+.\tools\start-backend.ps1 -Postgres                     # -Rebuild after changing Java code
+.\tools\stop-backend.ps1 -Postgres
 ```
 
 `spring-boot:run` does **not** read `java-backend/.env` — only the helper script
@@ -1009,8 +1012,9 @@ to leave an existing row's setting alone; a new row starts with automation off.
 already exist and be verified.
 
 And the engine can only apply to roles that are in the tracker, so the allowance
-is a ceiling rather than a promise — sourcing enough roles to use it is the next
-slice.
+is a ceiling rather than a promise. Sourcing now supplies those roles, and the
+sweep keeps the queue bounded by the allowance, the daily limit and one attempt
+per role.
 
 ### The browser extension
 
