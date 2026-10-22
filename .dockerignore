@@ -1,0 +1,29 @@
+# Nothing here belongs inside an image.
+
+# Installed and generated on every build
+node_modules
+dist
+java-backend/target
+
+# The local database holds real accounts. It must never be baked into an image,
+# and it must never be copied over one that has data of its own.
+java-backend/data
+*.mv.db
+*.trace.db
+
+# Secrets and local overrides
+.env
+.env.local
+.env.*.local
+
+# Repository and editor noise
+.git
+.gitignore
+.vscode
+.idea
+*.log
+
+# Tests and docs are not needed to run the application
+java-backend/src/test
+tools
+README.md

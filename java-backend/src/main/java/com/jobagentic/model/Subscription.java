@@ -1,0 +1,79 @@
+package com.jobagentic.model;
+
+import com.jobagentic.util.Timestamps;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
+import jakarta.persistence.Table;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.EqualsAndHashCode;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+import java.time.LocalDateTime;
+
+/**
+ * What an account is entitled to, and whether it has agreed to unattended
+ * applications.
+ *
+ * <p>Two separate facts, deliberately not one. The plan says how many
+ * applications a month are bought; {@code automationEnabled} says the customer
+ * has given a standing instruction to let the agent prepare and authorise them.
+ * A paid plan with automation off spends nothing, and the engine never treats
+ * payment as consent.
+ */
+@Entity
+@Table(name = "subscriptions")
+@Getter
+@Setter
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+@EqualsAndHashCode(onlyExplicitlyIncluded = true)
+public class Subscription {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @EqualsAndHashCode.Include
+    private Long id;
+
+    @Column(name = "user_id", nullable = false)
+    private Long userId;
+
+    /** One of {@link SubscriptionPlan}. */
+    @Column(name = "plan", nullable = false, length = 32)
+    private String plan;
+
+    /** One of {@link SubscriptionStatus}. */
+    @Column(name = "status", nullable = false, length = 32)
+    private String status;
+
+    @Column(name = "automation_enabled", nullable = false)
+    private boolean automationEnabled;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private LocalDateTime createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private LocalDateTime updatedAt;
+
+    @PrePersist
+    void onCreate() {
+        LocalDateTime now = Timestamps.now();
+        if (createdAt == null) {
+            createdAt = now;
+        }
+        updatedAt = now;
+    }
+
+    @PreUpdate
+    void onUpdate() {
+        updatedAt = Timestamps.now();
+    }
+}

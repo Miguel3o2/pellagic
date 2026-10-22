@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+java-backend/target/
+tools/db-migrate/out/
+
+# Database
+java-backend/data/
+*.mv.db
+*.trace.db
+
+# Local environment.
+#
+# Broad on purpose. The old list named three files and would have let a real
+# `.env.production` — the exact file a deployment is most likely to create — be
+# committed with the mail password and JWT secret in it. The example file is the
+# only one that is meant to be shared, so it is the only one allowed back.
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

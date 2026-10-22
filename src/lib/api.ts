@@ -1,0 +1,827 @@
+import type { EvaluationReport, EvidenceRow } from '../types'
+
+/**
+ * API base URL.
+ *
+ * - Development: empty string, so requests go to the Vite dev server, which
+ *   proxies /api, /oauth2 and /login/oauth2 to the backend (see vite.config.ts).
+ * - Production: set VITE_API_URL to the deployed backend origin (e.g.
+ *   https://api.example.com). Leave it empty when the API is served from the
+ *   same origin as the site.
+ */
+export const API_BASE_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '')
+
+/** fetch() rejects with an opaque TypeError when the server is unreachable. */
+async function safeFetch(url: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init)
+  } catch {
+    throw new Error(
+      'Cannot reach the server. Check your connection, or make sure the backend is running and VITE_API_URL points at it.'
+    )
+  }
+}
+
+export interface AuthResult {
+  token?: string
+  email?: string
+  name?: string
+  emailVerified?: boolean
+  requiresVerification?: boolean
+  codeDelivery?: 'email' | 'console'
+  message?: string
+}
+
+export async function login(input: { email: string; password: string }): Promise<AuthResult> {
+  const response = await safeFetch(`${API_BASE_URL}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(data.message || data.error || 'Sign-in failed')
+  return data
+}
+
+export async function registerUser(input: {
+  name: string
+  email: string
+  password: string
+}): Promise<AuthResult> {
+  const response = await safeFetch(`${API_BASE_URL}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(data.message || data.error || 'Could not create account')
+  return data
+}
+
+export async function verifyCode(input: { email: string; code: string }): Promise<AuthResult> {
+  const response = await safeFetch(`${API_BASE_URL}/api/auth/verify`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(data.message || data.error || 'Verification failed')
+  return data
+}
+
+export async function resendVerification(email: string) {
+  const response = await safeFetch(
+    `${API_BASE_URL}/api/auth/send-verification?email=${encodeURIComponent(email)}`,
+    { method: 'POST' }
+  )
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(data.message || data.error || 'Failed to resend code')
+  return data
+}
+
+/**
+ * Asks for a reset code. The answer is the same whether or not the address has
+ * an account here — deliberately, so this cannot be used to find out.
+ */
+export async function forgotPassword(email: string) {
+  const response = await safeFetch(`${API_BASE_URL}/api/auth/forgot-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  })
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(data.message || data.error || 'Could not start the reset')
+  return data as { message?: string; codeDelivery?: 'email' | 'console' }
+}
+
+/**
+ * Spends a reset code and sets a new password. The backend signs the person in
+ * on the way out, and signing in is what retires every session opened before the
+ * reset.
+ */
+export async function resetPassword(input: {
+  email: string
+  code: string
+  newPassword: string
+}): Promise<AuthResult> {
+  const response = await safeFetch(`${API_BASE_URL}/api/auth/reset-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(data.message || data.error || 'Could not reset your password')
+  return data
+}
+
+export interface AppConfig {
+  providers: string[]
+  codeDelivery: 'email' | 'console'
+  /** True when the backend has a model provider behind the opt-in AI editor. */
+  aiEditor: boolean
+  /**
+   * Domains sign-up is restricted to, e.g. ['gmail.com', 'googlemail.com'].
+   * Empty means the backend accepts any domain.
+   */
+  signupDomains: string[]
+}
+
+/** The shape to fall back on when the backend cannot be reached. */
+const FALLBACK_CONFIG: AppConfig = {
+  providers: [],
+  codeDelivery: 'console',
+  aiEditor: false,
+  signupDomains: [],
+}
+
+/** Runtime capabilities of the backend. Falls back to safe defaults when offline. */
+export async function getConfig(): Promise<AppConfig> {
+  try {
+    const response = await safeFetch(`${API_BASE_URL}/api/config`)
+    if (!response.ok) {
+      return { ...FALLBACK_CONFIG }
+    }
+    const data = await response.json()
+    return {
+      providers: Array.isArray(data.providers) ? data.providers : [],
+      codeDelivery: data.codeDelivery === 'email' ? 'email' : 'console',
+      aiEditor: data.aiEditor === true,
+      signupDomains: Array.isArray(data.signupDomains) ? data.signupDomains : [],
+    }
+  } catch {
+    return { ...FALLBACK_CONFIG }
+  }
+}
+
+function getAuthHeaders() {
+  const token = localStorage.getItem('token')
+  const headers: Record<string, string> = {}
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`
+  }
+  return headers
+}
+
+function handleUnauthorized() {
+  localStorage.removeItem('token')
+  localStorage.removeItem('user')
+  if (!window.location.pathname.startsWith('/login')) {
+    window.location.assign('/login')
+  }
+}
+
+async function ensureOk(response: Response, fallback: string): Promise<Response> {
+  if (response.ok) return response
+  if (response.status === 401) {
+    handleUnauthorized()
+    throw new Error('Your session expired. Please sign in again.')
+  }
+  const error = await response.json().catch(() => ({}))
+  throw new Error(error.error || error.message || fallback)
+}
+
+export async function extractTextFromFile(file: File) {
+  const formData = new FormData()
+  formData.append('resumeFile', file)
+
+  const response = await ensureOk(
+    await safeFetch(`${API_BASE_URL}/api/extract-text`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: formData,
+    }),
+    'Text extraction failed'
+  )
+
+  const data = await response.json()
+  return data.text
+}
+
+export async function evaluateResume(input: {
+  resumeText: string
+  resumeName: string
+  job: any
+}) {
+  const response = await ensureOk(
+    await safeFetch(`${API_BASE_URL}/api/evaluate`, {
+      method: 'POST',
+      headers: {
+        ...getAuthHeaders(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(input),
+    }),
+    'Evaluation failed'
+  )
+
+  return response.json()
+}
+
+export async function evaluateResumeWithFile(input: {
+  resumeFile: File
+  resumeName: string
+  job: any
+}) {
+  const formData = new FormData()
+  formData.append('resumeFile', input.resumeFile)
+  formData.append('resumeName', input.resumeName)
+  formData.append('job', JSON.stringify(input.job))
+
+  const response = await ensureOk(
+    await safeFetch(`${API_BASE_URL}/api/evaluate/file`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: formData,
+    }),
+    'Evaluation failed'
+  )
+
+  return response.json()
+}
+
+/**
+ * What the optional AI editor returns. `fallback` means the model's draft was
+ * thrown away for writing claims the resume could not support, and the text is
+ * the automatic editor's work instead — so the panel must not call it AI-edited.
+ */
+export type AIResumeEdit = {
+  editedResume: string
+  originalResume?: string
+  fallback?: boolean
+  note?: string
+}
+
+export async function editResumeWithAI(input: {
+  originalResume: string
+  resumeName: string
+  missingSkills: string[]
+  jobDescription: string
+  job?: unknown
+}): Promise<AIResumeEdit> {
+  const response = await ensureOk(
+    await safeFetch(`${API_BASE_URL}/api/edit-resume`, {
+      method: 'POST',
+      headers: {
+        ...getAuthHeaders(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(input),
+    }),
+    'AI editing failed'
+  )
+
+  return response.json()
+}
+
+export async function autoEditResume(input: {
+  resumeText: string
+  resumeName: string
+  job: any
+}) {
+  const response = await ensureOk(
+    await safeFetch(`${API_BASE_URL}/api/edit-resume/auto`, {
+      method: 'POST',
+      headers: {
+        ...getAuthHeaders(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(input),
+    }),
+    'Automatic resume editing failed'
+  )
+
+  return response.json()
+}
+
+export async function generatePDF(resumeText: string, resumeName: string) {
+  const response = await ensureOk(
+    await safeFetch(`${API_BASE_URL}/api/generate-pdf`, {
+      method: 'POST',
+      headers: {
+        ...getAuthHeaders(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ resumeText, resumeName }),
+    }),
+    'PDF generation failed'
+  )
+
+  return response.blob()
+}
+
+export async function generateDOCX(resumeText: string, resumeName: string) {
+  const response = await ensureOk(
+    await safeFetch(`${API_BASE_URL}/api/generate-docx`, {
+      method: 'POST',
+      headers: {
+        ...getAuthHeaders(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ resumeText, resumeName }),
+    }),
+    'DOCX generation failed'
+  )
+
+  return response.blob()
+}
+
+export async function getImprovementSuggestions(resume: string, jobDescription: string) {
+  const response = await ensureOk(
+    await safeFetch(`${API_BASE_URL}/api/improve-suggestions`, {
+      method: 'POST',
+      headers: {
+        ...getAuthHeaders(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ resume, jobDescription }),
+    }),
+    'Failed to get suggestions'
+  )
+
+  return response.json()
+}
+
+/* -------------------------------------------------------------------------
+   Account & tracker
+   These endpoints answer with a title ("error") and a sentence ("message").
+   The sentence is the useful half on a settings page, so it wins here.
+   ------------------------------------------------------------------------- */
+
+export interface AccountProfile {
+  id: number
+  email: string
+  name: string
+  emailVerified: boolean
+  provider: string
+  passwordLogin: boolean
+  createdAt: string | null
+  lastLoginAt: string | null
+}
+
+async function authedRequest<T>(
+  path: string,
+  init: RequestInit,
+  fallback: string
+): Promise<T> {
+  const response = await safeFetch(`${API_BASE_URL}${path}`, {
+    ...init,
+    headers: { ...getAuthHeaders(), ...(init.headers ?? {}) },
+  })
+
+  if (response.status === 401) {
+    handleUnauthorized()
+    throw new Error('Your session ended. Please sign in again.')
+  }
+
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(data.message || data.error || fallback)
+  return data as T
+}
+
+export function getProfile() {
+  return authedRequest<AccountProfile>('/api/auth/me', {}, 'Could not load your account')
+}
+
+export function updateProfile(name: string) {
+  return authedRequest<AccountProfile>(
+    '/api/auth/profile',
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    },
+    'Could not save your name'
+  )
+}
+
+/**
+ * Changes the password of the signed-in account. The reply carries a replacement
+ * token: this call retires the one it was made with, so the caller has to store
+ * the new one or the session it just used is over.
+ */
+export function changePassword(input: { currentPassword: string; newPassword: string }) {
+  return authedRequest<{ message: string; token?: string }>(
+    '/api/auth/password',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    },
+    'Could not change your password'
+  )
+}
+
+export function deleteAccount(input: { email: string; password?: string }) {
+  return authedRequest<{ message: string }>(
+    '/api/auth/account',
+    {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    },
+    'Could not delete your account'
+  )
+}
+
+/* -------------------------------------------------------------------------
+   The application profile
+   The answers the browser executor may repeat on a real form. `complete` is
+   the gate: while it is false, automation will not run, and `missing` says
+   which answers to give. Nothing here is inferred.
+   ---------------------------------------------------------------------- */
+
+export interface ApplicationProfile {
+  complete: boolean
+  missing: string[]
+  email: string
+  name: string
+  firstName: string | null
+  lastName: string | null
+  phone: string | null
+  location: string | null
+  linkedinUrl: string | null
+  githubUrl: string | null
+  websiteUrl: string | null
+  workAuthorized: string | null
+  requiresSponsorship: string | null
+  salaryExpectation: string | null
+  noticePeriod: string | null
+  heardAboutUs: string | null
+  updatedAt: string | null
+}
+
+export type ApplicationProfileInput = Omit<
+  ApplicationProfile,
+  'complete' | 'missing' | 'email' | 'name' | 'updatedAt'
+>
+
+export function getApplicationProfile() {
+  return authedRequest<ApplicationProfile>(
+    '/api/application-profile',
+    {},
+    'Could not load your application answers'
+  )
+}
+
+export function saveApplicationProfile(input: ApplicationProfileInput) {
+  return authedRequest<ApplicationProfile>(
+    '/api/application-profile',
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    },
+    'Could not save your application answers'
+  )
+}
+
+/* -------------------------------------------------------------------------
+   Tracker
+   The roles a person is pursuing and the report of each, once scored. Every
+   call is authenticated; the backend scopes all of them to the account on the
+   token, so an id here can never reach someone else's history.
+   ------------------------------------------------------------------------- */
+
+export type TrackerStatus = 'SAVED' | 'APPLIED' | 'INTERVIEWING' | 'OFFER' | 'REJECTED' | 'ARCHIVED'
+
+export interface TrackedJob {
+  id: number
+  jobTitle: string | null
+  company: string | null
+  location: string | null
+  jobUrl: string | null
+  source: string | null
+  resumeName: string | null
+  overall: number | null
+  confidence: number | null
+  verdict: string | null
+  status: TrackerStatus
+  notes: string | null
+  /** True once a report has been attached and can be opened again. */
+  hasReport: boolean
+  createdAt: string | null
+  updatedAt: string | null
+}
+
+export interface TrackedJobDetail {
+  job: TrackedJob
+  jobDescription: string | null
+  report: EvaluationReport | null
+}
+
+export interface NewTrackedJob {
+  jobTitle?: string
+  company?: string
+  location?: string
+  jobUrl?: string
+  jobDescription?: string
+  source?: 'LIBRARY' | 'PASTED' | 'EVALUATION'
+  resumeName?: string
+  status?: TrackerStatus
+  notes?: string
+  report?: EvaluationReport
+}
+
+export function listTrackedJobs() {
+  return authedRequest<TrackedJob[]>('/api/tracker', {}, 'Could not load your tracker')
+}
+
+export function saveTrackedJob(input: NewTrackedJob) {
+  return authedRequest<TrackedJob>(
+    '/api/tracker',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    },
+    'Could not save that role'
+  )
+}
+
+export function getTrackedJob(id: number) {
+  return authedRequest<TrackedJobDetail>(`/api/tracker/${id}`, {}, 'Could not open that saved role')
+}
+
+export function updateTrackedJob(id: number, input: { status: TrackerStatus; notes?: string }) {
+  return authedRequest<TrackedJob>(
+    `/api/tracker/${id}`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    },
+    'Could not update that role'
+  )
+}
+
+export function deleteTrackedJob(id: number) {
+  return authedRequest<{ message: string }>(
+    `/api/tracker/${id}`,
+    { method: 'DELETE' },
+    'Could not remove that role'
+  )
+}
+
+/* -------------------------------------------------------------------------
+   Resume versions
+   The account keeps the text an evaluation, a sourced role or an application
+   should use. The newest version is the current one; saving identical text is
+   a no-op, so a version really is a change.
+   ------------------------------------------------------------------------- */
+
+export interface ResumeSummary {
+  id: number
+  name: string
+  contentHash: string
+  characters: number
+  current: boolean
+  createdAt: string | null
+}
+
+export interface ResumeVersion {
+  id: number
+  name: string
+  content: string
+  contentHash: string
+  createdAt: string | null
+}
+
+export function listResumes() {
+  return authedRequest<ResumeSummary[]>('/api/resumes', {}, 'Could not load your resumes')
+}
+
+export function getResume(id: number) {
+  return authedRequest<ResumeVersion>(`/api/resumes/${id}`, {}, 'Could not open that resume')
+}
+
+/**
+ * Returns whether a row was actually written. A 200 means the text matched the
+ * current version; the UI can say so rather than pretending a new version was
+ * created.
+ */
+export async function saveResume(input: { name?: string; content: string }) {
+  const response = await ensureOk(
+    await safeFetch(`${API_BASE_URL}/api/resumes`, {
+      method: 'POST',
+      headers: {
+        ...getAuthHeaders(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(input),
+    }),
+    'Could not save your resume'
+  )
+  const resume = (await response.json()) as ResumeVersion
+  return { resume, created: response.status === 201 }
+}
+
+export function deleteResume(id: number) {
+  return authedRequest<{ message: string }>(
+    `/api/resumes/${id}`,
+    { method: 'DELETE' },
+    'Could not remove that resume'
+  )
+}
+
+/* -------------------------------------------------------------------------
+   Sourcing
+   Public postings read from employers' own applicant tracking systems. The
+   feed is shared; the match decisions and the tracker rows are the account's.
+   Saving or matching always scores against the stored resume first, so a role
+   reaches the tracker with a real report rather than an unlabelled number.
+   ------------------------------------------------------------------------- */
+
+export type SourcingProvider = 'greenhouse' | 'lever' | 'ashby'
+
+export interface SourcedJob {
+  id: number
+  provider: SourcingProvider
+  board: string
+  company: string
+  title: string
+  location: string | null
+  jobUrl: string
+  department: string | null
+  employmentType: string | null
+  remote: boolean | null
+  postedAt: string | null
+  firstSeenAt: string | null
+  lastSeenAt: string | null
+  /** True when this account has a tracker row for the posting. */
+  saved: boolean
+  trackedJobId: number | null
+  matchStatus: 'SAVED' | 'SKIPPED' | null
+  matchScore: number | null
+}
+
+export interface SourcedJobDetail {
+  job: SourcedJob
+  description: string | null
+  matchReason: string | null
+  active: boolean
+}
+
+export interface SourcedJobPage {
+  items: SourcedJob[]
+  page: number
+  limit: number
+  total: number
+  hasMore: boolean
+}
+
+export interface SourcingRefreshResult {
+  startedAt: string
+  finishedAt: string
+  boardsAttempted: number
+  boardsSucceeded: number
+  jobsSeen: number
+  jobsCreated: number
+  jobsUpdated: number
+  jobsDeactivated: number
+  activeJobs: number
+  durationMs: number
+  errors: string[]
+}
+
+export interface SourcingStatus {
+  enabled: boolean
+  schedulerEnabled: boolean
+  refreshing: boolean
+  boards: string[]
+  activeJobs: number
+  savedMatches: number
+  skippedMatches: number
+  remainingUnmatched: number
+  lastRefresh: SourcingRefreshResult | null
+}
+
+export interface SourcingMatchResult {
+  considered: number
+  saved: number
+  skipped: number
+  failed: number
+  minOverall: number
+  resumeName: string
+  remainingUnmatched: number
+  finishedAt: string
+  messages: string[]
+}
+
+export interface SaveSourcedJobResult {
+  sourcedJobId: number
+  created: boolean
+  job: TrackedJob
+}
+
+export function listSourcedJobs(input: {
+  q?: string
+  provider?: SourcingProvider | ''
+  page?: number
+  limit?: number
+} = {}) {
+  const params = new URLSearchParams()
+  if (input.q?.trim()) params.set('q', input.q.trim())
+  if (input.provider) params.set('provider', input.provider)
+  params.set('page', String(input.page ?? 0))
+  params.set('limit', String(input.limit ?? 30))
+  return authedRequest<SourcedJobPage>(
+    `/api/sourcing/jobs?${params.toString()}`,
+    {},
+    'Could not load sourced roles'
+  )
+}
+
+export function getSourcedJob(id: number) {
+  return authedRequest<SourcedJobDetail>(`/api/sourcing/jobs/${id}`, {}, 'Could not open that posting')
+}
+
+export function saveSourcedJob(id: number) {
+  return authedRequest<SaveSourcedJobResult>(
+    `/api/sourcing/jobs/${id}/save`,
+    { method: 'POST' },
+    'Could not save that posting'
+  )
+}
+
+export function matchSourcedJobs(input: {
+  limit?: number
+  minOverall?: number
+  rescoreSkipped?: boolean
+} = {}) {
+  return authedRequest<SourcingMatchResult>(
+    '/api/sourcing/match',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    },
+    'Could not match sourced roles'
+  )
+}
+
+export function refreshSourcing() {
+  return authedRequest<SourcingRefreshResult>(
+    '/api/sourcing/refresh',
+    { method: 'POST' },
+    'Could not refresh the sourcing boards'
+  )
+}
+
+export function getSourcingStatus() {
+  return authedRequest<SourcingStatus>('/api/sourcing/status', {}, 'Could not load sourcing status')
+}
+
+/* -------------------------------------------------------------------------
+   Writing from a report
+   A cover letter and an interview sheet, both derived from a finished
+   evaluation. Neither is written by a model: every claim they make is a line
+   the resume already contains, which is why they need no provider and are
+   available on every account.
+   ------------------------------------------------------------------------- */
+
+export interface CoverLetterDraft {
+  letter: string
+  /** The requirement / resume-line pairs the letter is built from, in letter order. */
+  grounding: EvidenceRow[]
+  /** Requirements the posting states that nothing in the resume answers. */
+  omitted: string[]
+  notes: string[]
+}
+
+export interface InterviewQuestion {
+  question: string
+  /** The posting line the question was framed from, so the framing can be checked. */
+  requirement: string
+  evidence: string | null
+  readiness: 'covered' | 'open'
+  note: string
+}
+
+export interface InterviewSheet {
+  questions: InterviewQuestion[]
+  notes: string[]
+}
+
+export function draftCoverLetter(input: { report: EvaluationReport; candidateName?: string }) {
+  return authedRequest<CoverLetterDraft>(
+    '/api/cover-letter',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    },
+    'Could not draft the cover letter'
+  )
+}
+
+export function prepareInterview(report: EvaluationReport) {
+  return authedRequest<InterviewSheet>(
+    '/api/interview-prep',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ report }),
+    },
+    'Could not prepare the interview questions'
+  )
+}

@@ -1,0 +1,53 @@
+# Compiled class files
+*.class
+
+# Log files
+*.log
+
+# Package Files
+*.jar
+*.war
+*.nar
+*.ear
+*.zip
+*.tar.gz
+*.rar
+
+# Maven
+target/
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+pom.xml.next
+release.properties
+dependency-reduced-pom.xml
+buildNumber.properties
+.mvn/timing.properties
+.mvn/wrapper/maven-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/
+.settings/
+.classpath
+.project
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Secrets.
+#
+# The root .gitignore covers this for the whole repository, and git applies it
+# here too. It is repeated because a submodule, a subtree export or a `git init`
+# run inside this directory would use only this file — and the thing it would
+# then expose is a mail password and a signing key.
+.env
+.env.*
+!.env.example
+
+# Spring Boot
+spring-boot-*.log

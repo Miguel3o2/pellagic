@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <rect width="32" height="32" rx="9" fill="#eef6fa"/>
+  <!-- tail flukes -->
+  <path d="M3.4 17.6 L8 14.5 L8.7 20.7 Z" fill="#0a1620"/>
+  <!-- body -->
+  <path d="M7 17.3 C10 12.7 17 11.5 24 13.3 C27.1 14.1 28.7 15.8 28.7 17.4 C28.7 20.3 24 22.7 17 22.5 C12 22.3 9 20.5 7 17.3 Z" fill="#0a1620"/>
+  <!-- dorsal fin -->
+  <path d="M15.3 12.3 C15.5 7.4 19.5 5.5 22.3 6.1 C20.6 8.4 20.8 10.7 21.7 13.1 Z" fill="#0a1620"/>
+  <!-- saddle patch -->
+  <path d="M19 12.5 C21 12.4 22.6 12.6 23.9 13.2 C22.6 14 21 14.3 19.4 14.1 Z" fill="#33b6d6" opacity="0.85"/>
+  <!-- eye patch -->
+  <ellipse cx="24.2" cy="15.6" rx="2.6" ry="1.7" transform="rotate(-14 24.2 15.6)" fill="#eef6fa"/>
+  <circle cx="24.7" cy="15.6" r="0.75" fill="#0a1620"/>
+  <!-- penguin bill -->
+  <path d="M28.7 17.2 L31 16.3 L28.8 18.7 Z" fill="#f2a33c"/>
+</svg>

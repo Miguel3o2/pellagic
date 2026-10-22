@@ -1,0 +1,151 @@
+package com.jobagentic.controller;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jobagentic.service.AIResumeEditor;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * The AI endpoint does not hand the model's answer straight to the browser. It
+ * is checked first, and a draft that rewrites the resume without marking what it
+ * changed is replaced by the automatic editor's work — with a note saying so.
+ *
+ * <p>The model is stubbed here, because the point is the wiring around it: what
+ * the user receives when a provider misbehaves, on a connection where no provider
+ * exists to misbehave.
+ */
+@SpringBootTest
+@ActiveProfiles("test")
+@AutoConfigureMockMvc(addFilters = false)
+class ResumeEditFallbackTest {
+
+    private static final String RESUME = """
+        PRIYA RAMAN
+        priya.raman@example.com
+
+        EXPERIENCE
+        Machine Learning Engineer, Lumen Labs, 2021 - 2025
+        - Packaged the inference service as a Docker image the platform team deployed.
+
+        SKILLS
+        Python, Docker
+        """;
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @MockitoBean
+    private AIResumeEditor aiResumeEditor;
+
+    private Map<String, Object> body(boolean withJob) {
+        Map<String, Object> job = new LinkedHashMap<>();
+        job.put("id", "test-role");
+        job.put("company", "Northwind");
+        job.put("title", "Senior Machine Learning Engineer");
+        job.put("seniority", "Senior");
+        job.put("domain", "Search");
+        job.put("description", "We need Kubernetes and Terraform for this ranking role.");
+
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("originalResume", RESUME);
+        body.put("resumeName", "priya-raman.txt");
+        body.put("missingSkills", List.of("Kubernetes", "Terraform"));
+        body.put("jobDescription", job.get("description"));
+        if (withJob) {
+            body.put("job", job);
+        }
+        return body;
+    }
+
+    @Test
+    void aDraftThatRewritesTheResumeIsDiscardedAndReplaced() throws Exception {
+        // Exactly the failure the guard exists for: the skill is bracketed, the
+        // invented work around it is not, and a line the resume had is gone.
+        when(aiResumeEditor.editResumeWithMissingSkills(anyString(), any(), anyString())).thenReturn("""
+            **PRIYA RAMAN**
+
+            ### EXPERIENCE
+
+            - Packaged the inference service as a Docker image; deployed the service on a Kubernetes \
+            [Kubernetes] cluster using Helm charts, with infrastructure provisioned via Terraform [Terraform].
+
+            SKILLS
+            Python, Docker, [Kubernetes], [Terraform]
+            """);
+
+        mockMvc.perform(post("/api/edit-resume")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(body(true))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.fallback").value(true))
+            .andExpect(jsonPath("$.note", containsString("discarded")))
+            .andExpect(jsonPath("$.editedResume", not(containsString("Helm"))))
+            .andExpect(jsonPath("$.editedResume", containsString("PRIYA RAMAN")));
+    }
+
+    @Test
+    void aDraftThatOnlyAddsIsPassedThrough() throws Exception {
+        when(aiResumeEditor.editResumeWithMissingSkills(anyString(), any(), anyString())).thenReturn(
+            RESUME.replace("Docker image the platform team deployed.",
+                "Docker image [and deployed it to Kubernetes] the platform team deployed."));
+
+        mockMvc.perform(post("/api/edit-resume")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(body(true))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.fallback").doesNotExist())
+            .andExpect(jsonPath("$.editedResume", containsString("[and deployed it to Kubernetes]")));
+    }
+
+    @Test
+    void markdownIsStrippedBeforeTheDraftIsReturned() throws Exception {
+        when(aiResumeEditor.editResumeWithMissingSkills(anyString(), any(), anyString())).thenReturn(
+            RESUME.replace("PRIYA RAMAN", "**PRIYA RAMAN**")
+                .replace("EXPERIENCE", "### EXPERIENCE")
+                .replace("Docker image the platform team deployed.",
+                    "Docker image [and deployed it to Kubernetes] the platform team deployed."));
+
+        mockMvc.perform(post("/api/edit-resume")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(body(true))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.editedResume", containsString("PRIYA RAMAN")))
+            .andExpect(jsonPath("$.editedResume", not(containsString("**"))))
+            .andExpect(jsonPath("$.editedResume", not(containsString("###"))));
+    }
+
+    @Test
+    void theFallbackStillWorksWhenTheCallerSentNoPosting() throws Exception {
+        when(aiResumeEditor.editResumeWithMissingSkills(anyString(), any(), anyString()))
+            .thenReturn("- entirely new prose that the resume never contained.");
+
+        mockMvc.perform(post("/api/edit-resume")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(body(false))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.fallback").value(true))
+            .andExpect(jsonPath("$.editedResume", not(containsString("entirely new prose"))));
+    }
+}

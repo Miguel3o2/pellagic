@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pelagic</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header class="head">
+      <span class="mark" aria-hidden="true">P</span>
+      <div>
+        <strong class="wordmark">Pelagic</strong>
+        <span class="meta">application runner</span>
+      </div>
+    </header>
+
+    <main id="app" class="body">
+      <p class="meta">Loading…</p>
+    </main>
+
+    <section id="settings" class="settings" hidden>
+      <div class="settings-head">
+        <strong>Connection</strong>
+        <button type="button" class="link" id="settings-close">Close</button>
+      </div>
+      <label class="field">
+        <span>API address</span>
+        <input id="api-base" type="url" spellcheck="false" placeholder="http://localhost:8080" />
+      </label>
+      <label class="field">
+        <span>Site address</span>
+        <input id="site-url" type="url" spellcheck="false" placeholder="http://localhost:5173" />
+      </label>
+      <div class="row">
+        <button type="button" class="btn" id="settings-save">Save</button>
+        <button type="button" class="btn ghost" id="disconnect">Disconnect</button>
+      </div>
+      <p class="meta" id="settings-note">
+        The extension reads the sign-in you already have on the site. It never stores a job-board
+        password and never solves a CAPTCHA.
+      </p>
+    </section>
+
+    <footer class="foot">
+      <button type="button" class="link" id="settings-toggle">Connection</button>
+      <span class="meta mono">v0.1.0</span>
+    </footer>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

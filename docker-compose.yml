@@ -1,0 +1,67 @@
+# Optional PostgreSQL for local development.
+#
+#   docker compose up -d
+#   set SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/pelagic
+#       SPRING_DATASOURCE_USERNAME=pelagic
+#       SPRING_DATASOURCE_PASSWORD=pelagic
+#
+# If another PostgreSQL already owns :5432 on your machine — a native install,
+# for example — publish this one elsewhere instead:
+#
+#   $env:POSTGRES_PORT="5433"
+#   $env:SPRING_DATASOURCE_URL="jdbc:postgresql://localhost:5433/pelagic"
+#
+# You do not need this to run the app: without it the backend uses an embedded
+# H2 database stored in java-backend/data/.
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: pelagic-postgres
+    environment:
+      POSTGRES_DB: pelagic
+      POSTGRES_USER: pelagic
+      POSTGRES_PASSWORD: pelagic
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pelagic-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pelagic -d pelagic"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # The whole application in one container: site and API on a single origin.
+  #
+  # Off by default, so a plain `docker compose up -d` still starts only the
+  # database — which is all local development needs. Start the full stack with:
+  #
+  #     docker compose --profile full up -d --build
+  #
+  # This stack sets the startup-check escape hatch on purpose: it is a local
+  # demo with no mail server, so the production checks would otherwise refuse to
+  # boot. A real deployment must not do this. Generate a secret of your own with
+  #     -join ((48..57)+(65..90)+(97..122) | Get-Random -Count 48 | ForEach-Object { [char]$_ })
+  # and pass it in as JWT_SECRET.
+  app:
+    profiles: ["full"]
+    build:
+      context: .
+    container_name: pelagic-app
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/pelagic
+      SPRING_DATASOURCE_USERNAME: pelagic
+      SPRING_DATASOURCE_PASSWORD: pelagic
+      JWT_SECRET: ${JWT_SECRET:-local-demo-only-secret-change-me-please-0000}
+      APP_ALLOW_UNSAFE_PRODUCTION: "true"
+      APP_ALLOWED_ORIGINS: http://localhost:8080
+      APP_FRONTEND_URL: http://localhost:8080
+    ports:
+      - "8080:8080"
+
+volumes:
+  pelagic-pgdata:

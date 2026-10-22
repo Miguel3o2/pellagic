@@ -1,0 +1,181 @@
+# Pelagic application runner
+
+A Manifest V3 extension for Chrome and Edge that claims one prepared
+application from your Pelagic account, fills the employer's real form in your
+own signed-in browser, and reports what happened.
+
+It is not a bot farm. The server schedules and authorises the work; this
+extension is the only thing that touches an employer's page, and it stops rather
+than guesses whenever the form asks something your profile does not answer.
+
+## What it will not do
+
+- It does not store a job-board password. It uses the sign-in you already have
+  on the Pelagic site.
+- It does not solve or bypass a CAPTCHA. A challenge ends the attempt and brings
+  the tab forward.
+- It does not guess an answer. A required field it cannot classify, a blank
+  answer, a required demographic question, a required consent checkbox, or a
+  multi-step form all end the attempt as `blocked`.
+- It does not send anything on its own until you have a plan, **automation on**,
+  and a complete set of application answers.
+
+Blocked and failed attempts cost no quota. Only a submission the form confirms
+is reported as `submitted`.
+
+## Install (unpacked, while there is no store listing)
+
+1. Open `chrome://extensions` (or `edge://extensions`).
+2. Turn on **Developer mode**.
+3. Choose **Load unpacked** and select this `extension/` folder.
+4. Pin **Pelagic** to the toolbar.
+
+Chrome will warn that the extension can read and change data on websites. That
+is what filling an employer's form requires; see **Permissions** below for the
+exact scope.
+
+## Connect
+
+1. Start the API and the site (`tools/start-backend.ps1`, `npm run dev`).
+2. Sign in at <http://localhost:5173>.
+3. Open **Account → Application answers** and fill every field. The runner will
+   not start while the panel says something is still needed.
+4. Open the extension and press **Connect**. It reads the site's existing
+   `token` from the tab you are signed in on; there is no second password.
+5. The operator gives the account a plan and turns automation on (the SQL is in
+   the root `README.md`). The popup shows the plan, the allowance and the
+   standing instruction.
+
+The **Connection** panel changes the API address (default
+`http://localhost:8080`) and the site address (default
+`http://localhost:5173`). Both are stored in `chrome.storage.local`.
+
+## What a run does
+
+The service worker ticks once a minute when the browser is open:
+
+1. Read the subscription. If automation is off, stop.
+2. Read the application answers. If incomplete, stop and say which answers are
+   missing.
+3. `POST /api/automation/tasks/claim`. A `204` means there is nothing to do.
+4. Open the job link in an inactive tab.
+5. Generate the résumé PDF from the **frozen packet's** text, so the file is the
+   document that was approved, not a later edit.
+6. Inject `filler.js` and fill only fields whose labels it recognises.
+7. Check that every visible required field has a value. If one does not, report
+   `blocked` with its label and focus the tab.
+8. Click the submit control and look for a **new** confirmation: success text
+   that was not on the page before the click, or a new confirmation URL. A
+   "thank you" line already in the posting, or an "applied" in the application
+   page's own URL, is not evidence. A confirmed submission reports `submitted`
+   and closes the tab. Anything else reports `blocked` (needs a person) or
+   `failed` (no confirmation and no way to tell).
+
+The popup's **Run one now** button performs the same pass immediately.
+
+## What it fills
+
+From **Account → Application answers**: first and last name, email, phone,
+location, LinkedIn, GitHub, website, work authorization, sponsorship, salary
+expectation, notice period, and "how did you hear about us". From the frozen
+packet: the cover letter and the résumé PDF.
+
+A field that is already filled is left alone, so browser autofill or a manual
+edit is not overwritten.
+
+It picks one form on the page — the one with a résumé upload, or one with at
+least two identity fields and an application-shaped submit — and stays inside
+it. A header search box or a footer newsletter signup is left alone, including
+its required fields.
+
+## Permissions
+
+- `storage` — the session token, the last result, the blocked-tab reference, and
+  the two addresses.
+- `tabs`, `scripting` — open the employer's page and inject the filler.
+- `alarms` — the one-minute tick.
+- Host permissions: `http://localhost:8080/*` and `http://localhost:5173/*` for
+  the local product, plus `http://*/*` and `https://*/*` because an employer's
+  form can be on any origin.
+
+There is no remote code, no analytics, and no third-party script. The only
+network calls are to the configured API.
+
+A store build should narrow the broad host permissions to an allowlist or
+request optional per-origin grants. This unpacked build keeps them broad so a
+tracked role on an unfamiliar ATS can be attempted without editing the manifest.
+
+## Privacy
+
+The Pelagic token lives in `chrome.storage.session`, which is memory-only and is
+cleared when the browser closes; it is not exposed to content scripts. The last
+result and the blocked-tab reference live there too. The two addresses live in
+`chrome.storage.local`.
+
+The extension does not read or store the employer's page beyond what it needs to
+fill fields, does not collect page contents, and does not send anything except
+the claim, the report, and the PDF request to the Pelagic API. A submitted tab is
+closed. A blocked tab is left open and focused so you can finish it; press
+**Done** in the popup to release the pause. If you close it instead, the next
+tick notices that the form is gone and resumes on its own.
+
+## Limits worth knowing
+
+- One page only. A form behind a second **Continue** step reports "more than one
+  step" rather than clicking through a flow it cannot verify.
+- Visible CAPTCHA widgets and challenge iframes stop the run. Invisible
+  reCAPTCHA/Turnstile may still be present without a visible widget; if the
+  employer rejects the submission, the run reports `blocked` or `failed`.
+- Consent checkboxes are never ticked on your behalf.
+- Demographic questions (gender, race, veteran status, disability) are not
+  stored, so a required one blocks.
+- The tab opens in the background. A site that refuses to render while hidden
+  can produce an empty form; the run then reports `blocked`.
+- A form that renders after the page loads is given six seconds to appear. A
+  page with no application form at all blocks after that.
+- Only the top-level frame is filled. A form embedded in an iframe on a wrapper
+  page reports `blocked` rather than being reached into.
+- The server queues a role once. A blocked form is not retried automatically;
+  the next sweep moves on.
+
+## Testing
+
+Pure matching rules, without a browser:
+
+```
+npm run test:extension
+```
+
+A real DOM, without an employer:
+
+```
+node tools/mock-ats-server.cjs
+```
+
+Then open <http://localhost:5199/>:
+
+- `/form?harness=1` — a clean form plus a **Run the filler** button. It should
+  fill every field, attach a one-line fake PDF, submit, and show a confirmation.
+  A footer signup on the same page must be left untouched.
+- `/form?harness=1&captcha=1` — blocks on the CAPTCHA.
+- `/form?harness=1&unknown=1` — blocks on the unanswered required question.
+- `/form?harness=1&consent=1` — blocks on the consent checkbox.
+- `/form?harness=1&multistep=1` — blocks on the Continue-only step.
+- `/search` — a job search box. It must not be mistaken for an application form;
+  both search fields stay empty.
+
+The harness serves the current `filler.js` from disk, so there is no copy to keep
+in sync.
+
+## Files
+
+| File | Purpose |
+| --- | --- |
+| `manifest.json` | MV3 manifest, permissions, service worker, popup |
+| `background.js` | tick, claim, tab, PDF, inject, confirm, report, messages |
+| `filler.js` | field classification and filling; no network access |
+| `popup.html/.css/.js` | connection, plan, run, blocked form |
+| `test/filler.test.mjs` | pure matching tests (`node --test`) |
+
+`filler.js` is injected into the extension's isolated world. It can read and
+write the page's DOM but is invisible to the page's own scripts.

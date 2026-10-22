@@ -1,0 +1,52 @@
+package com.jobagentic.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+/**
+ * The entitlement as the account sees it.
+ *
+ * <p>{@code remaining} subtracts both what has been sent and what is already
+ * prepared and waiting for a browser. Those tasks are going to be counted the
+ * moment they are reported, so showing them as available would promise quota
+ * the engine has already committed.
+ */
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class SubscriptionResponse {
+
+    /** FREE, STARTER or PRO. */
+    private String plan;
+
+    /** ACTIVE or PAUSED. */
+    private String status;
+
+    /** The standing instruction. Off until the customer turns it on. */
+    private boolean automationEnabled;
+
+    private int monthlyAllowance;
+
+    /** Applications reported sent in this calendar month. */
+    private long used;
+
+    /** Prepared and waiting for a browser, not yet counted. */
+    private long inFlight;
+
+    private long remaining;
+
+    /** The per-day ceiling that spreads the allowance out. */
+    private int dailyLimit;
+
+    /** Tasks created today, excluding roles that were skipped. */
+    private long dailyUsed;
+
+    /** First moment of the current quota month, ISO-8601. */
+    private String periodStart;
+
+    /** First moment of the next quota month, exclusive. */
+    private String periodEnd;
+}

@@ -1,0 +1,59 @@
+package com.jobagentic.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+/**
+ * One posting in the sourcing feed, without the description.
+ *
+ * <p>The description travels in the detail response instead: a page of thirty
+ * postings should not carry thirty full job descriptions. The match fields are
+ * this account's own; they are null when the person has not decided yet.
+ */
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class SourcedJobSummaryResponse {
+
+    private Long id;
+
+    private String provider;
+
+    private String board;
+
+    private String company;
+
+    private String title;
+
+    private String location;
+
+    private String jobUrl;
+
+    private String department;
+
+    private String employmentType;
+
+    private Boolean remote;
+
+    /** ISO local date-time, or null when the board did not supply one. */
+    private String postedAt;
+
+    private String firstSeenAt;
+
+    private String lastSeenAt;
+
+    /** True when this account has a tracker row for the posting. */
+    private boolean saved;
+
+    /** The tracker row, when there is one. */
+    private Long trackedJobId;
+
+    /** SAVED or SKIPPED, or null when this account has not decided. */
+    private String matchStatus;
+
+    /** The score behind the decision, or null when there is no decision. */
+    private Integer matchScore;
+}

@@ -1,0 +1,128 @@
+{
+  "$comment": [
+    "Inputs for the scoring-parity check. The TypeScript scorer in src/lib/evaluate.ts",
+    "and the Java scorer in EvaluationService.java are two implementations of one",
+    "spec, and the product promise is that they agree to the byte.",
+    "",
+    "Every case here is one someone plausibly has: a strong match, a thin one, a",
+    "resume with no email, a posting with the optional fields left out, unicode",
+    "punctuation, and a long unbroken run of text (which used to take the Java",
+    "side over a minute because of a quadratic email pattern)."
+  ],
+  "cases": [
+    {
+      "name": "strong match",
+      "input": {
+        "resumeText": "ALEX DOE\nalex.doe@example.com | (555) 123-4567\n\nEXPERIENCE\nSenior Machine Learning Engineer, Atlas Search, 2020 - 2024\n- Built retrieval and ranking with Python, PyTorch, and Elasticsearch. 6 years shipping search systems.\n- Deployed models on AWS with Docker and Kubernetes.\n\nSKILLS\nPython, PyTorch, SQL, AWS, Docker, Kubernetes, Elasticsearch, Airflow\n\nEDUCATION\nBSc Computer Science",
+        "resumeName": "alex-doe.pdf",
+        "job": {
+          "id": "parity-strong",
+          "company": "Atlas Search",
+          "title": "Staff Machine Learning Engineer",
+          "location": "Remote",
+          "type": "Full-time",
+          "seniority": "Staff",
+          "domain": "Search",
+          "posted": "2026-01-04",
+          "salary": "$210,000",
+          "description": "We are looking for a Staff Machine Learning Engineer to own retrieval and ranking.\nYou will build search and ranking systems in Python and PyTorch.\nExperience with Elasticsearch, Airflow, and AWS deployment is required.\nYou should have 6+ years of experience shipping production systems.\nFamiliarity with Docker and Kubernetes is expected.\nStrong SQL skills are required for analysis work."
+        }
+      }
+    },
+    {
+      "name": "thin match, most skills missing",
+      "input": {
+        "resumeText": "JAMIE LEE\njamie@example.com\n\nEXPERIENCE\nMarketing Coordinator, Bright Co, 2021 - 2023\n- Ran email campaigns and reported on open rates.\n\nSKILLS\nExcel, copywriting",
+        "resumeName": "jamie-lee.docx",
+        "job": {
+          "id": "parity-thin",
+          "company": "Northwind",
+          "title": "Machine Learning Engineer",
+          "location": "London",
+          "type": "Full-time",
+          "seniority": "Senior",
+          "domain": "Risk",
+          "posted": "2026-02-11",
+          "salary": "£95,000",
+          "description": "Own credit risk modelling end to end.\nBuild scorecards in Python and deploy them with Kubernetes.\nYou will work with Spark and Airflow on large datasets.\nExperience with SQL and AWS is required.\nFamiliarity with model monitoring and feature stores is a plus.\nYou should have 5+ years of relevant experience."
+        }
+      }
+    },
+    {
+      "name": "no email on the resume",
+      "input": {
+        "resumeText": "CASEY MORGAN\n555 0100\n\nEXPERIENCE\nBackend Engineer, Loop Ltd, 2019 - 2025\n- Built services in Java and PostgreSQL.\n- Owned Kafka pipelines and AWS infrastructure.\n\nSKILLS\nJava, PostgreSQL, Kafka, AWS, Terraform\n\nEDUCATION\nMSc Software Engineering",
+        "resumeName": "casey-morgan.pdf",
+        "job": {
+          "id": "parity-noemail",
+          "company": "Loop",
+          "title": "Senior Backend Engineer",
+          "location": "Berlin",
+          "type": "Full-time",
+          "seniority": "Senior",
+          "domain": "Logistics",
+          "posted": "2026-03-02",
+          "salary": "€90,000",
+          "description": "Design and run backend services for warehouse operations.\nYou will work in Java and PostgreSQL, and own Kafka topics.\nTerraform and AWS experience is required.\nYou should have 5+ years of experience with distributed systems.\nExperience with warehouse management software is a plus.\nStrong SQL and schema design skills matter here."
+        }
+      }
+    },
+    {
+      "name": "posting with optional fields left out",
+      "input": {
+        "resumeText": "ROBIN VANCE\nrobin.vance@example.com\n\nEXPERIENCE\nData Engineer, Helio, 2018 - 2025\n- Built batch and streaming pipelines with Python, Spark, and Airflow on GCP.\n- Modelled warehouses in SQL and BigQuery. 7 years of experience.\n\nSKILLS\nPython, Spark, Airflow, SQL, BigQuery, GCP, dbt",
+        "resumeName": "robin-vance.pdf",
+        "job": {
+          "id": "parity-sparse",
+          "company": "",
+          "title": "",
+          "location": "",
+          "type": "",
+          "seniority": "",
+          "domain": "",
+          "posted": "",
+          "salary": "",
+          "description": "Build and operate data pipelines for our analytics platform.\nYou will work in Python and Spark, orchestrated with Airflow.\nExperience with SQL and a cloud warehouse is required.\nYou should have 5+ years of experience in data engineering.\nFamiliarity with dbt is a plus.\nAttention to data quality is essential."
+        }
+      }
+    },
+    {
+      "name": "unicode punctuation and dashes",
+      "input": {
+        "resumeText": "SASHA IVANOVA\nsasha@example.com\n\nEXPERIENCE\nPlatform Engineer \u2014 Meridian, 2020\u20132025\n\u2022 Ran Kubernetes clusters across AWS and GCP.\n\u2022 Wrote Go and Python services; owned Terraform modules.\n\nSKILLS\nKubernetes, AWS, GCP, Go, Python, Terraform, Docker",
+        "resumeName": "sasha-ivanova.pdf",
+        "job": {
+          "id": "parity-unicode",
+          "company": "Meridian",
+          "title": "Platform Engineer",
+          "location": "Remote",
+          "type": "Contract",
+          "seniority": "Mid-Senior",
+          "domain": "Health",
+          "posted": "2026-04-19",
+          "salary": "$150,000",
+          "description": "Operate our Kubernetes platform across AWS and GCP.\nYou will write Terraform and Go, and support Python services in production.\nExperience with Docker and container security is required.\nYou should have 5+ years of experience running production platforms.\nClinical and health data handling experience is a plus.\nStrong incident response habits are essential."
+        }
+      }
+    },
+    {
+      "name": "long unbroken run of text",
+      "input": {
+        "resumeText": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "resumeName": "run.txt",
+        "job": {
+          "id": "parity-run",
+          "company": "Nowhere",
+          "title": "Anything",
+          "location": "Anywhere",
+          "type": "Full-time",
+          "seniority": "Mid",
+          "domain": "Software",
+          "posted": "2026-05-01",
+          "salary": "",
+          "description": "A role described in one long sentence with no line breaks at all so that the requirement extraction has nothing to work with and must handle it without failing and without taking minutes to do so because the whole point of this case is that a long run of text is not allowed to be a denial of service against either scorer"
+        }
+      }
+    }
+  ]
+}

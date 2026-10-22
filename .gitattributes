@@ -1,0 +1,6 @@
+# Keep source files LF even on Windows. The PowerShell entry points are allowed
+# CRLF because that is what Windows PowerShell expects from a .ps1 or .cmd file.
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.bat text eol=crlf

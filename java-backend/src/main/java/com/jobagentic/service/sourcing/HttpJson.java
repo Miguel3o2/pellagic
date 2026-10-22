@@ -1,0 +1,73 @@
+package com.jobagentic.service.sourcing;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+
+/**
+ * The narrow HTTP contract the board clients need: GET a JSON document, with a
+ * response ceiling and an honest failure.
+ *
+ * <p>The ceiling matters because these are third-party endpoints. A board that
+ * starts streaming an unbounded body, or a proxy that returns an error page
+ * forever, must not be able to grow this process until it dies. One board
+ * failing is reported and skipped; it is not allowed to take the refresh down.
+ */
+public final class HttpJson {
+
+    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
+    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
+
+    /** Comfortably above the largest board seen; small enough to bound memory. */
+    private static final int DEFAULT_MAX_BYTES = 32 * 1024 * 1024;
+
+    private HttpJson() {
+    }
+
+    public static HttpClient client() {
+        return HttpClient.newBuilder()
+            .connectTimeout(CONNECT_TIMEOUT)
+            .followRedirects(HttpClient.Redirect.NORMAL)
+            .build();
+    }
+
+    public static String get(HttpClient client, URI uri) {
+        return get(client, uri, DEFAULT_MAX_BYTES);
+    }
+
+    public static String get(HttpClient client, URI uri, int maxBytes) {
+        HttpRequest request = HttpRequest.newBuilder(uri)
+            .timeout(REQUEST_TIMEOUT)
+            .header("Accept", "application/json")
+            .header("User-Agent", "Pelagic/1.0")
+            .GET()
+            .build();
+
+        try {
+            HttpResponse<InputStream> response =
+                client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            try (InputStream body = response.body()) {
+                byte[] bytes = body.readNBytes(maxBytes + 1);
+                if (bytes.length > maxBytes) {
+                    throw new BoardFetchException("Board response from " + uri.getHost()
+                        + " was larger than " + maxBytes + " bytes.");
+                }
+                if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                    throw new BoardFetchException("Board returned HTTP " + response.statusCode()
+                        + " for " + uri + ".");
+                }
+                return new String(bytes, StandardCharsets.UTF_8);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new BoardFetchException("Reading " + uri + " was interrupted.", e);
+        } catch (IOException e) {
+            throw new BoardFetchException("Could not read " + uri + ": " + e.getMessage(), e);
+        }
+    }
+}

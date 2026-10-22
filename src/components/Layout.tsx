@@ -1,0 +1,141 @@
+import { useEffect, useState } from 'react'
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { readUser, clearSession, SESSION_EVENT, type SessionUser } from '../lib/session'
+
+const LOGO = '/images/cfe1591b1db68bfda905998882f79894.jpg'
+
+export default function Layout() {
+  const navigate = useNavigate()
+  const [user, setUser] = useState<SessionUser | null>(() => readUser())
+
+  // The account page can rename the user; keep the header honest without a reload.
+  useEffect(() => {
+    const sync = () => setUser(readUser())
+    window.addEventListener(SESSION_EVENT, sync)
+    window.addEventListener('storage', sync)
+    return () => {
+      window.removeEventListener(SESSION_EVENT, sync)
+      window.removeEventListener('storage', sync)
+    }
+  }, [])
+
+  const handleLogout = () => {
+    clearSession()
+    navigate('/')
+  }
+
+  return (
+    <div className="shell">
+      <header className="nav">
+        <NavLink to="/" className="brand" aria-label="Pelagic home">
+          <img className="brand-logo" src={LOGO} alt="" />
+          <span className="brand-name">PELAGIC</span>
+        </NavLink>
+
+        <nav className="nav-links">
+          <NavLink to="/evaluate">Evaluate</NavLink>
+          <NavLink to="/sourcing">Sourcing</NavLink>
+          <NavLink to="/tracker">Tracker</NavLink>
+          <NavLink to="/jobs">Role library</NavLink>
+          <NavLink to="/method">Method</NavLink>
+          <NavLink to="/pricing">Pricing</NavLink>
+          {user ? (
+            <>
+              <NavLink to="/account" className="nav-user">
+                {user.name || user.email}
+              </NavLink>
+              <button onClick={handleLogout} className="btn ghost sm">
+                Sign out
+              </button>
+            </>
+          ) : (
+            <Link to="/login" className="btn ghost sm">
+              Sign in
+            </Link>
+          )}
+        </nav>
+      </header>
+
+      <main>
+        <Outlet />
+      </main>
+
+      <footer className="footer">
+        <div className="footer-grid">
+          <div>
+            <div className="footer-brand">
+              <img className="brand-logo" src={LOGO} alt="" />
+              <span className="brand-name">PELAGIC</span>
+            </div>
+            <p className="footer-tag">
+              Scores a resume against a specific posting — axis by axis, with the evidence quoted back to
+              you. It reports missing skills; it never invents them.
+            </p>
+          </div>
+
+          <div>
+            <h4>Product</h4>
+            <ul>
+              <li>
+                <Link to="/evaluate">Evaluate a role</Link>
+              </li>
+              <li>
+                <Link to="/sourcing">Source roles</Link>
+              </li>
+              <li>
+                <Link to="/tracker">Your tracker</Link>
+              </li>
+              <li>
+                <Link to="/jobs">Role library</Link>
+              </li>
+              <li>
+                <Link to="/pricing">Pricing</Link>
+              </li>
+            </ul>
+          </div>
+
+          <div>
+            <h4>Method</h4>
+            <ul>
+              <li>
+                <a href="/method#pipeline">How a score is made</a>
+              </li>
+              <li>
+                <a href="/method#scoring">Axes &amp; weights</a>
+              </li>
+              <li>
+                <a href="/method#guardrails">What we will not do</a>
+              </li>
+            </ul>
+          </div>
+
+          <div>
+            <h4>Account</h4>
+            <ul>
+              {user ? (
+                <li>
+                  <Link to="/account">Your account</Link>
+                </li>
+              ) : (
+                <li>
+                  <Link to="/login">Sign in</Link>
+                </li>
+              )}
+              <li>
+                <Link to="/evaluate">Workspace</Link>
+              </li>
+              <li>
+                <Link to="/method#limits">Limits</Link>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <div className="footer-base">
+          <span>© {new Date().getFullYear()} Pelagic</span>
+          <span>Deterministic scoring · no invented experience</span>
+        </div>
+      </footer>
+    </div>
+  )
+}

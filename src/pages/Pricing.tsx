@@ -1,0 +1,324 @@
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+
+type Period = 'monthly' | 'annual'
+
+interface Plan {
+  id: string
+  name: string
+  tagline: string
+  monthly: number
+  annual: number
+  ctaLabel: string
+  to?: string
+  featured?: boolean
+  features: string[]
+}
+
+const PLANS: Plan[] = [
+  {
+    id: 'free',
+    name: 'Free',
+    tagline: 'For one honest evaluation at a time',
+    monthly: 0,
+    annual: 0,
+    ctaLabel: 'Open the workspace',
+    to: '/evaluate',
+    features: [
+      'Evaluation workspace, samples and your own posting',
+      'Five axis scores with the evidence behind them',
+      'ATS parse checks, gap list and resume versions',
+      'Sourcing and tracker on your account',
+      'No application allowance',
+    ],
+  },
+  {
+    id: 'starter',
+    name: 'Starter',
+    tagline: 'For an active search',
+    monthly: 19,
+    annual: 15,
+    ctaLabel: 'Billing not connected',
+    featured: true,
+    features: [
+      'Everything in Free',
+      '200 applications a month through the extension',
+      'Automation queue with packet approval',
+      'Application profile and follow-up limits',
+      'The same guardrails at every tier',
+    ],
+  },
+  {
+    id: 'pro',
+    name: 'Pro',
+    tagline: 'For a search at full volume',
+    monthly: 79,
+    annual: 63,
+    ctaLabel: 'Billing not connected',
+    features: [
+      'Everything in Starter',
+      '1,000 applications a month',
+      'Best-fit-first queue across sourced roles',
+      'One attempt per role, with a durable usage ledger',
+      'The same guardrails at every tier',
+    ],
+  },
+]
+
+interface FeatureGroup {
+  name: string
+  rows: { label: string; values: [string, string, string] }[]
+}
+
+const COMPARISON: FeatureGroup[] = [
+  {
+    name: 'Evaluation',
+    rows: [
+      { label: 'Evaluations', values: ['Included', 'Included', 'Included'] },
+      { label: 'Paste your own posting', values: ['Included', 'Included', 'Included'] },
+      { label: 'Sourcing from public boards', values: ['Included', 'Included', 'Included'] },
+      { label: 'Tracker with the report attached', values: ['Included', 'Included', 'Included'] },
+      { label: 'Score history', values: ['Included', 'Included', 'Included'] },
+    ],
+  },
+  {
+    name: 'Documents',
+    rows: [
+      { label: 'Resume files (PDF, DOCX, Markdown)', values: ['Included', 'Included', 'Included'] },
+      { label: 'Resume versions on your account', values: ['20 versions', '20 versions', '20 versions'] },
+      { label: 'ATS parse report', values: ['Included', 'Included', 'Included'] },
+      { label: 'Deterministic resume editor', values: ['Included', 'Included', 'Included'] },
+      { label: 'AI editor with bracketed additions', values: ['When configured', 'When configured', 'When configured'] },
+    ],
+  },
+  {
+    name: 'Applications',
+    rows: [
+      { label: 'Applications per month', values: ['0', '200', '1,000'] },
+      { label: 'Browser extension executor', values: ['—', 'Included', 'Included'] },
+      { label: 'Packet approval before submission', values: ['—', 'Included', 'Included'] },
+      { label: 'Usage ledger and quota', values: ['—', 'Included', 'Included'] },
+      { label: 'Follow-up limits', values: ['—', '7 / 14 / 21 days', '7 / 14 / 21 days'] },
+    ],
+  },
+  {
+    name: 'Guardrails',
+    rows: [
+      { label: 'Missing skills', values: ['Reported as gaps', 'Reported as gaps', 'Reported as gaps'] },
+      { label: 'Invented experience', values: ['Never', 'Never', 'Never'] },
+      { label: 'Scoring weights', values: ['Published', 'Published', 'Published'] },
+    ],
+  },
+]
+
+const FAQ = [
+  {
+    question: 'How is the score calculated?',
+    answer:
+      'Five weighted axes — skills, experience, stack, seniority and domain — blended into one number. The weights are published and the arithmetic is shown on the method page with a worked example, so you can recompute the overall figure from the parts.',
+  },
+  {
+    question: 'Will the editor write experience I do not have?',
+    answer:
+      'No. The deterministic editor re-orders your own bullets, writes a term you already used in its canonical form, and removes ATS hazards. The optional AI editor may add a skill only inside square brackets; if it writes an unmarked word the draft is discarded and the deterministic version is used. A skill that is not in your text stays a gap.',
+  },
+  {
+    question: 'Is my resume stored on your servers?',
+    answer:
+      'Yes, when you save it to your account. It is a version log: the newest row is current, duplicate text is not saved again, and the newest twenty versions are kept. The account resume is what sourcing and automation use; a report is stored only when you save the role to the tracker. The evaluation workspace also keeps a draft in this browser tab.',
+  },
+  {
+    question: 'Why is billing not switched on?',
+    answer:
+      'No payment provider is wired up, so Starter and Pro cannot be bought from this page yet. An operator grants a plan manually for now. Free is usable today, and nothing here asks for a card.',
+  },
+  {
+    question: 'What actually runs today?',
+    answer:
+      'Parsing, scoring, sourcing, the tracker, resume versions, the application profile and the automation queue run against the backend. The extension is the executor; the server does not submit forms. The AI editor is enabled only when a model key is configured, and billing is not connected.',
+  },
+]
+
+export default function Pricing() {
+  const [period, setPeriod] = useState<Period>('monthly')
+
+  return (
+    <div className="page">
+      <div className="page-head">
+        <p className="eyebrow">Pricing</p>
+        <h1>Pay for the search, not for a horoscope.</h1>
+        <p className="lede">
+          Scoring, sourcing and a versioned resume are included. The paid tiers add an application
+          allowance and the automation queue. Billing is not connected in this build, so nothing here asks
+          for a card; Free is usable now.
+        </p>
+      </div>
+
+      <div className="billing">
+        <div className="segmented" role="group" aria-label="Billing period">
+          <button
+            type="button"
+            className={`seg ${period === 'monthly' ? 'on' : ''}`}
+            aria-pressed={period === 'monthly'}
+            onClick={() => setPeriod('monthly')}
+          >
+            Monthly
+          </button>
+          <button
+            type="button"
+            className={`seg ${period === 'annual' ? 'on' : ''}`}
+            aria-pressed={period === 'annual'}
+            onClick={() => setPeriod('annual')}
+          >
+            Annual
+          </button>
+        </div>
+        <p className="meta">Annual billing is about 20% cheaper once billing is connected — {period === 'annual' ? 'shown below' : 'switch to see it'}.</p>
+      </div>
+
+      <div className="grid-3">
+        {PLANS.map((plan) => {
+          const price = period === 'annual' ? plan.annual : plan.monthly
+          return (
+            <article className={`price ${plan.featured ? 'featured' : ''}`} key={plan.id}>
+              <div className="price-head">
+                <p className="meta">{plan.name}</p>
+                {plan.featured && <span className="tag strong-tag">Most popular</span>}
+              </div>
+              <div className="amt">{price === 0 ? 'Free' : <>${price} <small>/ month</small></>}</div>
+              <p className="meta price-billing">
+                {price === 0
+                  ? 'No card, and nothing to cancel'
+                  : period === 'annual'
+                    ? `would be $${price * 12} once a year`
+                    : 'not chargeable today'}
+              </p>
+              <p className="meta">{plan.tagline}</p>
+
+              <ul>
+                {plan.features.map((feature) => (
+                  <li key={feature}>{feature}</li>
+                ))}
+              </ul>
+
+              {plan.to ? (
+                <Link className="btn ghost wide" to={plan.to}>
+                  {plan.ctaLabel}
+                </Link>
+              ) : (
+                <button className="btn ghost wide" type="button" disabled>
+                  {plan.ctaLabel}
+                </button>
+              )}
+            </article>
+          )
+        })}
+      </div>
+
+      <p className="meta" style={{ marginTop: '1.4rem' }}>
+        Every tier reports missing skills as gaps. None of them insert experience you did not write.
+      </p>
+
+      <section className="section" id="compare">
+        <div className="section-head">
+          <div>
+            <p className="eyebrow">Compare</p>
+            <h2>What each tier will include</h2>
+          </div>
+          <p className="lede">
+            Written as capabilities rather than a wall of ticks, because the useful question is how much
+            of each thing you get — not whether it exists.
+          </p>
+        </div>
+
+        <div className="table-wrap">
+          <table className="compare">
+            <thead>
+              <tr>
+                <th scope="col">Capability</th>
+                <th scope="col">Free</th>
+                <th scope="col" className="col-featured">
+                  Starter
+                </th>
+                <th scope="col">Pro</th>
+              </tr>
+            </thead>
+            {COMPARISON.map((group) => (
+              <tbody key={group.name}>
+                <tr className="group-row">
+                  <th scope="rowgroup" colSpan={4}>
+                    {group.name}
+                  </th>
+                </tr>
+                {group.rows.map((row) => (
+                  <tr key={row.label}>
+                    <th scope="row">{row.label}</th>
+                    {row.values.map((value, index) => (
+                      <td key={index} className={value === '—' ? 'absent' : undefined}>
+                        {value}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            ))}
+          </table>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="section-head">
+          <div>
+            <p className="eyebrow">Included everywhere</p>
+            <h2>The parts that are not for sale</h2>
+          </div>
+        </div>
+
+        <div className="points">
+          <div className="point">
+            <span className="num">01</span>
+            <h3>Gaps stay gaps</h3>
+            <p>
+              A skill the posting wants and the resume lacks is reported as a gap, on every tier, with no
+              upsell that quietly fills it in.
+            </p>
+          </div>
+          <div className="point">
+            <span className="num">02</span>
+            <h3>Weights stay public</h3>
+            <p>
+              The five axes and their weights are on the method page. No tier gets a secret model that
+              scores you differently.
+            </p>
+          </div>
+          <div className="point">
+            <span className="num">03</span>
+            <h3>Your text stays yours</h3>
+            <p>
+              Resume versions are stored on your account so sourcing and automation can use them. They
+              are not training data, and model calls happen only when you press an AI action.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="section-head">
+          <div>
+            <p className="eyebrow">Questions</p>
+            <h2>Before you pay for anything</h2>
+          </div>
+        </div>
+
+        <div className="faq">
+          {FAQ.map((item) => (
+            <details key={item.question}>
+              <summary>{item.question}</summary>
+              <p>{item.answer}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+    </div>
+  )
+}

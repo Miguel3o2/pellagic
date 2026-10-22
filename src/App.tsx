@@ -1,0 +1,83 @@
+import { Route, Routes, Navigate } from 'react-router-dom'
+import Layout from './components/Layout'
+import Home from './pages/Home'
+import Evaluate from './pages/Evaluate'
+import Report from './pages/Report'
+import Jobs from './pages/Jobs'
+import Tracker from './pages/Tracker'
+import Sourcing from './pages/Sourcing'
+import Method from './pages/Method'
+import Pricing from './pages/Pricing'
+import Account from './pages/Account'
+import Login from './pages/Login'
+import Verify from './pages/Verify'
+import Reset from './pages/Reset'
+import AuthCallback from './pages/AuthCallback'
+import NotFound from './pages/NotFound'
+
+function ProtectedRoute({ children }: { children: React.ReactNode }) {
+  const token = localStorage.getItem('token')
+  if (!token) {
+    return <Navigate to="/login" replace />
+  }
+  return <>{children}</>
+}
+
+export default function App() {
+  return (
+    <Routes>
+      <Route path="/login" element={<Login />} />
+      <Route path="/verify" element={<Verify />} />
+      <Route path="/reset" element={<Reset />} />
+      <Route path="/auth/callback" element={<AuthCallback />} />
+
+      <Route element={<Layout />}>
+        <Route path="/" element={<Home />} />
+        <Route
+          path="/evaluate"
+          element={
+            <ProtectedRoute>
+              <Evaluate />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/report"
+          element={
+            <ProtectedRoute>
+              <Report />
+            </ProtectedRoute>
+          }
+        />
+        <Route path="/jobs" element={<Jobs />} />
+        <Route
+          path="/sourcing"
+          element={
+            <ProtectedRoute>
+              <Sourcing />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/tracker"
+          element={
+            <ProtectedRoute>
+              <Tracker />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/account"
+          element={
+            <ProtectedRoute>
+              <Account />
+            </ProtectedRoute>
+          }
+        />
+        <Route path="/method" element={<Method />} />
+        <Route path="/pricing" element={<Pricing />} />
+        <Route path="*" element={<NotFound />} />
+      </Route>
+    </Routes>
+  )
+}
