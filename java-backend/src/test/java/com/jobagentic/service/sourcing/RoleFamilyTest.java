@@ -70,7 +70,14 @@ class RoleFamilyTest {
             RoleFamily.familiesIn("Credit Risk Analyst Commercial Underwriter"));
         assertEquals(Set.of(Family.OPERATIONS),
             RoleFamily.familiesIn("Operations Program Manager, Consumer Support"));
+        assertEquals(Set.of(Family.OPERATIONS),
+            RoleFamily.familiesIn("Recruiting Coordinator"));
         assertEquals(Set.of(Family.SUPPORT),
             RoleFamily.familiesIn("Product Support Specialist, APAC"));
+    }
+
+    @Test
+    void blocksRecruitingTitlesForAnEngineeringResume() {
+        assertEquals("operations", RoleFamily.mismatch(ML_RESUME, "Recruiting Coordinator"));
     }
 }

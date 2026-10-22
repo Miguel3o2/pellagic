@@ -19,7 +19,7 @@ source: the headers, the status codes and the timings below came from
 
 | What | Command |
 | --- | --- |
-| Backend tests (276) | `cd java-backend && .\mvnw.cmd test` |
+| Backend tests (277) | `cd java-backend && .\mvnw.cmd test` |
 | Frontend build and typecheck | `npm run build` |
 | Known CVEs, both halves | `npm run check:dependencies` |
 | Credentials in the working tree | `npm run check:secrets` |
@@ -164,12 +164,12 @@ change the answer.
 
 | Concern | Status | What it is |
 | --- | --- | --- |
-| Backend suite | 276 tests, green | `.\mvnw.cmd test`. Controller, service and provider-client layers, including the hardening regressions below. |
+| Backend suite | 277 tests, green | `.\mvnw.cmd test`. Controller, service and provider-client layers, including the hardening regressions below. |
 | Applied-at backfill | Done | `AppliedAtBackfillTest` inserts an APPLIED row with an event, one older than the event log, and one still SAVED, then runs the real `V11` file. The event date wins, `updated_at` is the fallback, SAVED stays null, and a second run changes nothing. |
 | The two scorers agree | Done | `ScoringParityTest` replays `tools/scoring-cases.json` through the Java scorer and requires an exact field-by-field match against `tools/scoring-golden.json`, which the TypeScript scorer generates. Only the report id, its timestamp and the line naming which engine ran are excluded, because those cannot agree by construction. |
 | …and it earned its place | Found 5 real bugs | Writing it exposed divergences that had been in the product the whole time: straight quotes on the Java side where TypeScript used typographic ones in the action and ATS text; `sentenceWindow` splitting on the punctuation itself rather than the whitespace after it, so the evidence quoted back to the user began mid-email-address; `evidence` written as `null` where TypeScript omitted the key; `jobSeniority` resolving key order differently because Java iterated a `HashMap`; and, worst, a posting labelled "Mid-Senior" scoring as one rank or another depending on hash order, which means the same resume could get a different overall score after a server restart. All five are fixed, and the test now holds them. |
 | Hardening regressions | Done | `HttpHardeningTest`, `AuthEnumerationTest`, `SpaFallbackFilterPathTest`, `DownloadNamesTest`, `FileExtractionServiceSignatureTest`, `EvaluationUtilsEmailTest`, `OneTimeCodeServiceLoggingTest`, `ResumeEditGuardTest`, `ResumeEditFallbackTest` - each named for an observed failure rather than an imagined one. |
-| Sourcing | Done | `SourcingClientTest` parses Greenhouse, Lever and Ashby fixtures; `SourcingServiceTest` pins upsert, dedupe and deactivate semantics; `SourcingTest` covers auth, save-without-resume, the `hasResume` status flag that disables matching, scoring into the tracker, threshold saving, a confidently cross-family title skipped with its score and reason, remembered skips and only-skips re-scoring; `RoleFamilyTest` pins the classifier. Live refresh read 6/6 boards (1,428 postings seen, 758 active); a live re-score of the three newest unmatched roles skipped finance 73, operations 78 and sales 67 with reasons, saving none; and the rendered Sourcing and Account pages were checked against that data. |
+| Sourcing | Done | `SourcingClientTest` parses Greenhouse, Lever and Ashby fixtures; `SourcingServiceTest` pins upsert, dedupe and deactivate semantics; `SourcingTest` covers auth, save-without-resume, the `hasResume` status flag that disables matching, scoring into the tracker, threshold saving, a confidently cross-family title skipped with its score and reason, remembered skips and only-skips re-scoring; `RoleFamilyTest` pins the classifier, including the recruiting title that slipped through a live run. Live refresh read 6/6 boards (1,428 postings seen, 758 active); a live re-score of the three newest unmatched roles skipped finance 73, operations 78 and sales 67 with reasons, saving none; and the rendered Sourcing and Account pages were checked against that data. |
 | Frontend | Build clean | `tsc` and `vite build`, 63 modules, no warnings. |
 | Score stability under a hostile input | Done | The 100 KB timing probe above is the regression for the quadratic pattern. |
 | Coverage measurement | **Not built** | No threshold is asserted, because a number that is enforced invites writing tests for the number. |

@@ -85,8 +85,8 @@ public final class RoleFamily {
             families.add(Family.ENGINEERING);
         }
         if (hasAny(t, "operations", "program manager", "project manager",
-            "chief of staff", "business analyst", "recruiter", "people operations",
-            "talent")) {
+            "chief of staff", "business analyst", "recruiter", "recruiting",
+            "recruitment", "people operations", "talent")) {
             families.add(Family.OPERATIONS);
         }
         if (hasAny(t, "finance", "financial", "accountant", "accounting",
