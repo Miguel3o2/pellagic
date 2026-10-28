@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import AuthBrand from '../components/AuthBrand'
 import {
   API_BASE_URL,
   forgotPassword,
@@ -146,7 +147,7 @@ export default function Login() {
     <div className="auth">
       <aside className="auth-art">
         <img className="bg" src="/images/cfe1591b1db68bfda905998882f79894.jpg" alt="" />
-        <span className="brand-name">PELAGIC</span>
+        <span className="brand-name">Pelagic</span>
         <div>
           <h2>Five axes, quoted evidence, no invented experience.</h2>
           <p className="meta" style={{ marginTop: '1rem' }}>
@@ -156,6 +157,7 @@ export default function Login() {
       </aside>
 
       <div className="auth-body">
+        <AuthBrand />
         <div className="auth-card">
           <h1>
             {mode === 'signin' ? 'Sign in' : mode === 'signup' ? 'Create your account' : 'Reset your password'}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import AuthBrand from '../components/AuthBrand'
 import { forgotPassword, getConfig, resetPassword } from '../lib/api'
 import { writeToken } from '../lib/session'
 
@@ -91,7 +92,7 @@ export default function Reset() {
       <div className="auth">
         <aside className="auth-art">
           <img className="bg" src="/images/cfe1591b1db68bfda905998882f79894.jpg" alt="" />
-          <span className="brand-name">PELAGIC</span>
+          <span className="brand-name">Pelagic</span>
           <div>
             <h2>Five axes, quoted evidence, no invented experience.</h2>
             <p className="meta" style={{ marginTop: '1rem' }}>
@@ -101,6 +102,7 @@ export default function Reset() {
         </aside>
 
         <div className="auth-body">
+          <AuthBrand />
           <div className="auth-card">
             <h1>Reset your password</h1>
             <p className="sub">
@@ -121,7 +123,7 @@ export default function Reset() {
     <div className="auth">
       <aside className="auth-art">
         <img className="bg" src="/images/cfe1591b1db68bfda905998882f79894.jpg" alt="" />
-        <span className="brand-name">PELAGIC</span>
+        <span className="brand-name">Pelagic</span>
         <div>
           <h2>Choose a new password. Every other session ends.</h2>
           <p className="meta" style={{ marginTop: '1rem' }}>
@@ -131,6 +133,7 @@ export default function Reset() {
       </aside>
 
       <div className="auth-body">
+        <AuthBrand />
         <div className="auth-card">
           <h1>Choose a new password</h1>
           <p className="sub">

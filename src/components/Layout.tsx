@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { readUser, clearSession, SESSION_EVENT, type SessionUser } from '../lib/session'
 
 const LOGO = '/images/cfe1591b1db68bfda905998882f79894.jpg'
 
 export default function Layout() {
   const navigate = useNavigate()
+  const location = useLocation()
   const [user, setUser] = useState<SessionUser | null>(() => readUser())
+  const [menuOpen, setMenuOpen] = useState(false)
 
   // The account page can rename the user; keep the header honest without a reload.
   useEffect(() => {
@@ -19,20 +21,43 @@ export default function Layout() {
     }
   }, [])
 
+  // A route change is the end of a mobile menu's useful life.
+  useEffect(() => {
+    setMenuOpen(false)
+  }, [location.pathname])
+
   const handleLogout = () => {
     clearSession()
+    setMenuOpen(false)
     navigate('/')
   }
 
   return (
     <div className="shell">
-      <header className="nav">
+      <header className={`nav${menuOpen ? ' is-open' : ''}`}>
         <NavLink to="/" className="brand" aria-label="Pelagic home">
           <img className="brand-logo" src={LOGO} alt="" />
-          <span className="brand-name">PELAGIC</span>
+          <span className="brand-name">Pelagic</span>
         </NavLink>
 
-        <nav className="nav-links">
+        <button
+          type="button"
+          className="nav-toggle"
+          aria-expanded={menuOpen}
+          aria-controls="primary-nav"
+          onClick={() => setMenuOpen((open) => !open)}
+        >
+          <span className="visually-hidden">{menuOpen ? 'Close menu' : 'Open menu'}</span>
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            {menuOpen ? (
+              <path d="M5 5l14 14M19 5L5 19" fill="none" stroke="currentColor" strokeWidth="1.8" />
+            ) : (
+              <path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" strokeWidth="1.8" />
+            )}
+          </svg>
+        </button>
+
+        <nav id="primary-nav" className="nav-links" aria-label="Primary">
           <NavLink to="/evaluate">Evaluate</NavLink>
           <NavLink to="/sourcing">Sourcing</NavLink>
           <NavLink to="/tracker">Tracker</NavLink>
@@ -49,7 +74,7 @@ export default function Layout() {
               </button>
             </>
           ) : (
-            <Link to="/login" className="btn ghost sm">
+            <Link to="/login" className="btn sm">
               Sign in
             </Link>
           )}
@@ -65,7 +90,7 @@ export default function Layout() {
           <div>
             <div className="footer-brand">
               <img className="brand-logo" src={LOGO} alt="" />
-              <span className="brand-name">PELAGIC</span>
+              <span className="brand-name">Pelagic</span>
             </div>
             <p className="footer-tag">
               Scores a resume against a specific posting — axis by axis, with the evidence quoted back to

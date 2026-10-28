@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { JOBS, SAMPLE_RESUME } from '../data/jobs'
 import { evaluateResume } from '../lib/evaluate'
+import { readUser } from '../lib/session'
 
 const VERDICT_LABEL: Record<string, string> = {
   strong: 'Strong match',
@@ -16,61 +17,80 @@ const FEATURED = JOBS.map((job) => ({
 }))
 
 export default function Home() {
+  const user = readUser()
+
   return (
     <>
       <section className="hero">
-        <div>
-          <p className="eyebrow">Resume × job posting</p>
-          <h1>Know the fit before you apply.</h1>
-          <p className="lede">
-            Pelagic scores a real resume against a real posting — skills, stack, tenure, seniority and
-            domain — then shows the sentence each verdict came from. Not a mystery percentage, and not a
-            rewriter that invents experience.
-          </p>
-          <div className="hero-actions">
-            <Link className="btn" to="/evaluate">
-              Evaluate a role
-            </Link>
-            <Link className="btn ghost" to="/method">
-              How scoring works
-            </Link>
-          </div>
-          <p className="hero-note">
-            Sign in to open the workspace. Bring a .pdf, .docx, .md or plain-text resume.
-          </p>
-        </div>
-
-        <div className="fit-card">
-          <div className="fit-card-head">
-            <span className="meta">
-              {SAMPLE.job.company} — {SAMPLE.job.title}
-            </span>
-            <span className="verdict-tag">{VERDICT_LABEL[SAMPLE.verdict]}</span>
-          </div>
-          <div className="fit-card-body">
-            <div className="fit-score">
-              <b>{SAMPLE.overall}</b>
-              <span className="meta">/ 100 overall fit · confidence {SAMPLE.confidence}</span>
+        <div className="hero-panel">
+          <div className="hero-copy">
+            <p className="eyebrow">Resume × job posting</p>
+            <h1>Know the fit before you apply.</h1>
+            <p className="lede">
+              Pelagic scores a real resume against a real posting — skills, stack, tenure, seniority and
+              domain — then shows the sentence each verdict came from. Not a mystery percentage, and not a
+              rewriter that invents experience.
+            </p>
+            <div className="hero-actions">
+              <Link className="btn" to="/evaluate">
+                Evaluate a role
+              </Link>
+              <Link className="btn ghost" to="/method">
+                How scoring works
+              </Link>
             </div>
-            <div className="axis-mini">
-              {SAMPLE.axes.map((axis) => (
-                <div key={axis.key}>
-                  <label>
-                    <span>{axis.label}</span>
-                    <span className="n">{axis.score}</span>
-                  </label>
-                  <div className="bar">
-                    <i style={{ width: `${axis.score}%` }} />
-                  </div>
+            <p className="hero-note">
+              {user ? 'Your workspace is ready.' : 'Sign in to open the workspace.'} Bring a .pdf, .docx,
+              .md or plain-text resume.
+            </p>
+            <div className="hero-sources" aria-label="Public applicant tracking systems used by sourcing">
+              <span>Public ATS feeds</span>
+              <span>Greenhouse</span>
+              <span>Lever</span>
+              <span>Ashby</span>
+            </div>
+          </div>
+
+          <div className="hero-visual">
+            <div className="fit-card">
+              <div className="fit-card-head">
+                <div className="fit-card-ident">
+                  <span className="meta">Sample report</span>
+                  <span className="fit-role">
+                    {SAMPLE.job.company} — {SAMPLE.job.title}
+                  </span>
                 </div>
-              ))}
+                <span className="verdict-tag">{VERDICT_LABEL[SAMPLE.verdict]}</span>
+              </div>
+              <div className="fit-card-body">
+                <div className="fit-score">
+                  <b>{SAMPLE.overall}</b>
+                  <span className="meta">/ 100 overall fit · confidence {SAMPLE.confidence}</span>
+                </div>
+                <div className="axis-mini">
+                  {SAMPLE.axes.map((axis) => (
+                    <div key={axis.key}>
+                      <label>
+                        <span>{axis.label}</span>
+                        <span className="n">{axis.score}</span>
+                      </label>
+                      <div className="bar">
+                        <i style={{ width: `${axis.score}%` }} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <p className="fit-card-note">
+                The same evidence, gaps and next actions are in the full report.
+              </p>
             </div>
           </div>
         </div>
       </section>
 
       <section className="section">
-        <div className="section-head">
+        <div className="section-head centered">
           <div>
             <p className="eyebrow">Method</p>
             <h2>Three steps, every one of them inspectable</h2>
@@ -148,8 +168,8 @@ export default function Home() {
         </p>
       </section>
 
-      <section className="section alt">
-        <div className="section-head">
+      <section className="section soft">
+        <div className="section-head centered">
           <div>
             <p className="eyebrow">Boundaries</p>
             <h2>What the score refuses to do</h2>
@@ -192,20 +212,22 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="section">
-        <p className="eyebrow">Start</p>
-        <h2>Score your first posting in a minute</h2>
-        <p className="lede">
-          Pick a role from the library or paste your own description. Keep your resume; you will get a
-          report you can defend in a screen.
-        </p>
-        <div className="hero-actions">
-          <Link className="btn" to="/evaluate">
-            Open the workspace
-          </Link>
-          <Link className="btn ghost" to="/jobs">
-            Browse the role library
-          </Link>
+      <section className="section cta">
+        <div className="cta-panel">
+          <p className="eyebrow">Start</p>
+          <h2>Score your first posting in a minute</h2>
+          <p className="lede">
+            Pick a role from the library or paste your own description. Keep your resume; you will get a
+            report you can defend in a screen.
+          </p>
+          <div className="hero-actions">
+            <Link className="btn" to="/evaluate">
+              Open the workspace
+            </Link>
+            <Link className="btn ghost" to="/jobs">
+              Browse the role library
+            </Link>
+          </div>
         </div>
       </section>
     </>

@@ -255,7 +255,7 @@ export default function Report() {
 
           <section className="report-block">
             <p className="meta">Evidence against the posting</p>
-            <table className="table">
+            <table className="table evidence-table">
               <thead>
                 <tr>
                   <th>Requirement</th>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import AuthBrand from '../components/AuthBrand'
 import { getConfig, resendVerification, verifyCode } from '../lib/api'
 import { writeToken } from '../lib/session'
 
@@ -67,7 +68,7 @@ export default function Verify() {
     <div className="auth">
       <aside className="auth-art">
         <img className="bg" src="/images/cfe1591b1db68bfda905998882f79894.jpg" alt="" />
-        <span className="brand-name">PELAGIC</span>
+        <span className="brand-name">Pelagic</span>
         <div>
           <h2>Confirm the address, then we score.</h2>
           <p className="meta" style={{ marginTop: '1rem' }}>
@@ -77,6 +78,7 @@ export default function Verify() {
       </aside>
 
       <div className="auth-body">
+        <AuthBrand />
         <div className="auth-card">
           <h1>Verify your email</h1>
           <p className="sub">
