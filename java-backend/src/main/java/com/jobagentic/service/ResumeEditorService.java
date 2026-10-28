@@ -209,7 +209,7 @@ public class ResumeEditorService {
     private void alignKeywords(List<Line> lines, List<String> matched, List<ResumeChange> changes) {
         String whole = EvaluationUtils.normalize(join(lines, false));
         List<String> displays = matched.stream()
-            .filter(term -> !whole.contains(term))
+            .filter(term -> !EvaluationUtils.containsTerm(whole, term))
             .map(this::display)
             .toList();
         if (displays.isEmpty()) {
@@ -339,12 +339,12 @@ public class ResumeEditorService {
 
     private int exactCoverage(List<String> required, String text) {
         String normalized = EvaluationUtils.normalize(text);
-        return (int) required.stream().filter(normalized::contains).count();
+        return (int) required.stream().filter(term -> EvaluationUtils.containsTerm(normalized, term)).count();
     }
 
     private int relevance(String line, Set<String> terms) {
         String normalized = EvaluationUtils.normalize(line);
-        return (int) terms.stream().filter(normalized::contains).count();
+        return (int) terms.stream().filter(term -> EvaluationUtils.containsTerm(normalized, term)).count();
     }
 
     private boolean sameOrder(List<Line> a, List<Line> b) {

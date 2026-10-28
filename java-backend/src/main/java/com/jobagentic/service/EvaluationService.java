@@ -62,7 +62,7 @@ public class EvaluationService {
 
         double yearRatio = resumeYears >= jobYears ? 1.0 : (double) resumeYears / Math.max(jobYears, 1);
         int experience = EvaluationUtils.clamp(
-            40 + yearRatio * 50 + (resume.contains("production") ? 6 : 0),
+            40 + yearRatio * 50 + (EvaluationUtils.containsTerm(resume, "production") ? 6 : 0),
             32, 96
         );
 
@@ -74,15 +74,15 @@ public class EvaluationService {
         String[] domainNeedles = domainText.toLowerCase().split("[/,]| and ");
         long domainHits = Arrays.stream(domainNeedles)
             .filter(d -> !d.trim().isEmpty())
-            .filter(d -> resume.contains(d.trim().split(" ")[0]))
+            .filter(d -> EvaluationUtils.containsTerm(resume, d.trim().split(" ")[0]))
             .count();
 
         boolean extraDomain =
             (domainText.toLowerCase().contains("health") &&
-             (resume.contains("clinical") || resume.contains("health"))) ||
-            (domainText.toLowerCase().contains("search") && resume.contains("search")) ||
-            (domainText.toLowerCase().contains("risk") && resume.contains("risk")) ||
-            (domainText.toLowerCase().contains("logistics") && resume.contains("warehouse"));
+             (EvaluationUtils.containsTerm(resume, "clinical") || EvaluationUtils.containsTerm(resume, "health"))) ||
+            (domainText.toLowerCase().contains("search") && EvaluationUtils.containsTerm(resume, "search")) ||
+            (domainText.toLowerCase().contains("risk") && EvaluationUtils.containsTerm(resume, "risk")) ||
+            (domainText.toLowerCase().contains("logistics") && EvaluationUtils.containsTerm(resume, "warehouse"));
 
         int domain = EvaluationUtils.clamp((int) (48 + domainHits * 12 + (extraDomain ? 18 : 0)), 32, 96);
 

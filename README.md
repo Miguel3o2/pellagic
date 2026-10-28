@@ -284,9 +284,11 @@ The backend ships with safe local defaults; production must set the secrets.
 | `MAIL_FROM` | `SPRING_MAIL_USERNAME` | From address. Following the mail account is what Gmail requires |
 | `SIGNUP_ALLOWED_DOMAINS` | `gmail.com,googlemail.com` | Comma-separated allow-list for sign-up. Empty means any domain |
 | `SIGNUP_VERIFY_MX` | `true` | Also require the domain to have mail records, so typos and invented domains are refused |
-| `RATE_LIMIT_ENABLED` | `true` | Throttle the credential endpoints per client IP |
-| `RATE_LIMIT_AUTH_REQUESTS` | `20` | Attempts allowed per window, per endpoint |
+| `RATE_LIMIT_ENABLED` | `true` | Throttle credential and provider-backed AI endpoints per client IP |
+| `RATE_LIMIT_AUTH_REQUESTS` | `20` | Attempts allowed per window, per credential endpoint |
 | `RATE_LIMIT_AUTH_WINDOW_SECONDS` | `300` | Length of that window |
+| `RATE_LIMIT_AI_REQUESTS` | `30` | Provider-backed AI requests allowed per window, per endpoint |
+| `RATE_LIMIT_AI_WINDOW_SECONDS` | `3600` | Length of that window |
 | `SOURCING_ENABLED` | `true` | Turn the public-board feed and its routes on or off |
 | `SOURCING_BOARDS` | Stripe, Datadog, Figma, Linear, PostHog, Spotify | Comma-separated `provider:token` boards; providers are `greenhouse`, `lever`, `ashby` |
 | `SOURCING_SCHEDULER_ENABLED` | `true` | Run the background refresh; a manual refresh still works when this is off |

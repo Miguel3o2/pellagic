@@ -18,11 +18,14 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Sliding-window rate limit for the endpoints that check credentials.
+ * Sliding-window rate limit for the endpoints that check credentials and the
+ * endpoints that spend money at a model provider.
  *
  * <p>Without it, a password and a 6-digit code can both be guessed as fast as
  * the network allows. The limit is per client IP and per endpoint, so a flood
- * against /login cannot lock anyone out of /verify.
+ * against /login cannot lock anyone out of /verify. The AI endpoints are
+ * separate: a normal session can make several edits, but a script cannot turn
+ * one account into an unbounded provider bill.
  *
  * <p>State is in memory, which is the right trade for a single instance and
  * deliberately not a claim about a cluster: behind several instances each one
@@ -38,7 +41,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
      * pair is limited for the second reason: a code can be guessed, and a mailbox
      * can be used as a free way to send someone mail they did not ask for.
      */
-    private static final List<String> LIMITED_PATHS = List.of(
+    private static final List<String> AUTH_PATHS = List.of(
         "/api/auth/login",
         "/api/auth/register",
         "/api/auth/verify",
@@ -48,39 +51,56 @@ public class RateLimitFilter extends OncePerRequestFilter {
         "/api/auth/reset-password"
     );
 
+    /**
+     * The two routes that forward text to an optional provider. The local
+     * deterministic editor is not here: it costs CPU, not a provider request,
+     * and its input is already bounded by the request DTOs.
+     */
+    private static final List<String> AI_PATHS = List.of(
+        "/api/edit-resume",
+        "/api/improve-suggestions"
+    );
+
     /** Upper bound on tracked buckets, so a spray of addresses cannot exhaust memory. */
     private static final int MAX_TRACKED_KEYS = 10_000;
 
     private final Map<String, Deque<Long>> attempts = new ConcurrentHashMap<>();
     private final boolean enabled;
-    private final int limit;
-    private final long windowMillis;
+    private final Limit authLimit;
+    private final Limit aiLimit;
+    private final long maxWindowMillis;
+
+    private record Limit(int requests, long windowMillis) {}
 
     public RateLimitFilter(@Value("${app.rate-limit.enabled:true}") boolean enabled,
-                           @Value("${app.rate-limit.auth.requests:20}") int limit,
-                           @Value("${app.rate-limit.auth.window-seconds:300}") long windowSeconds) {
+                           @Value("${app.rate-limit.auth.requests:20}") int authRequests,
+                           @Value("${app.rate-limit.auth.window-seconds:300}") long authWindowSeconds,
+                           @Value("${app.rate-limit.ai.requests:30}") int aiRequests,
+                           @Value("${app.rate-limit.ai.window-seconds:3600}") long aiWindowSeconds) {
         this.enabled = enabled;
-        this.limit = limit;
-        this.windowMillis = windowSeconds * 1000L;
+        this.authLimit = new Limit(authRequests, authWindowSeconds * 1000L);
+        this.aiLimit = new Limit(aiRequests, aiWindowSeconds * 1000L);
+        this.maxWindowMillis = Math.max(authLimit.windowMillis(), aiLimit.windowMillis());
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request,
                                     HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
-        if (!enabled || !isLimited(request)) {
+        Limit limit = limitFor(request);
+        if (!enabled || limit == null) {
             filterChain.doFilter(request, response);
             return;
         }
 
         String client = clientAddress(request);
-        if (isOverLimit(client + " " + request.getRequestURI())) {
+        if (isOverLimit(client + " " + request.getRequestURI(), limit)) {
             logger.warn("Rate limit reached for {} on {}", client, request.getRequestURI());
             response.setStatus(429);
             response.setContentType("application/json");
             response.setCharacterEncoding("UTF-8");
             response.getWriter().write("{\"error\":\"Too many requests\","
-                + "\"message\":\"Too many attempts. Wait a few minutes and try again.\","
+                + "\"message\":\"Too many requests. Wait a few minutes and try again.\","
                 + "\"status\":429}");
             return;
         }
@@ -88,20 +108,29 @@ public class RateLimitFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
-    private boolean isLimited(HttpServletRequest request) {
-        return !"OPTIONS".equals(request.getMethod())
-            && LIMITED_PATHS.contains(request.getRequestURI());
+    private Limit limitFor(HttpServletRequest request) {
+        if ("OPTIONS".equals(request.getMethod())) {
+            return null;
+        }
+        String path = request.getRequestURI();
+        if (AUTH_PATHS.contains(path)) {
+            return authLimit;
+        }
+        if (AI_PATHS.contains(path)) {
+            return aiLimit;
+        }
+        return null;
     }
 
-    private boolean isOverLimit(String key) {
+    private boolean isOverLimit(String key, Limit limit) {
         long now = System.currentTimeMillis();
         Deque<Long> timestamps = attempts.computeIfAbsent(key, ignored -> new ArrayDeque<>());
 
         synchronized (timestamps) {
-            while (!timestamps.isEmpty() && now - timestamps.peekFirst() > windowMillis) {
+            while (!timestamps.isEmpty() && now - timestamps.peekFirst() > limit.windowMillis()) {
                 timestamps.pollFirst();
             }
-            if (timestamps.size() >= limit) {
+            if (timestamps.size() >= limit.requests()) {
                 return true;
             }
             timestamps.addLast(now);
@@ -119,7 +148,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
             Deque<Long> timestamps = entry.getValue();
             synchronized (timestamps) {
                 Long lastAttempt = timestamps.peekLast();
-                return lastAttempt == null || now - lastAttempt > windowMillis;
+                return lastAttempt == null || now - lastAttempt > maxWindowMillis;
             }
         });
     }

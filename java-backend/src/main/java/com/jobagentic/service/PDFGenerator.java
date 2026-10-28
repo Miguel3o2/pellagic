@@ -78,6 +78,15 @@ public class PDFGenerator {
             ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
             document.save(outputStream);
             return outputStream.toByteArray();
+        } catch (IllegalArgumentException e) {
+            // Helvetica is one of PDF's standard fonts and only covers Latin-1.
+            // An emoji or a CJK name makes PDFBox reject the text deep in the
+            // writer, which used to surface as a generic 500. The caller can act
+            // on this message; the original cause stays in the log.
+            throw new IllegalArgumentException(
+                "The PDF font cannot encode some characters in this resume. "
+                    + "Remove emoji or non-Latin characters, or download the DOCX instead.",
+                e);
         }
     }
 }

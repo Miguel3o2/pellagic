@@ -55,6 +55,27 @@ class ResumeEditGuardTest {
     }
 
     @Test
+    @DisplayName("short skills are checked too, not just words of four characters or more")
+    void unmarkedShortSkillIsRejected() {
+        String draft = RESUME.replace(
+            "Python, PyTorch, SQL, Docker",
+            "Python, PyTorch, SQL, Docker, AWS");
+
+        assertThat(ResumeEditGuard.violations(RESUME, draft))
+            .anySatisfy(problem -> assertThat(problem).contains("aws"));
+    }
+
+    @Test
+    @DisplayName("a bracketed short skill is an allowed, marked addition")
+    void bracketedShortSkillIsAllowed() {
+        String draft = RESUME.replace(
+            "Python, PyTorch, SQL, Docker",
+            "Python, PyTorch, SQL, Docker, [AWS]");
+
+        assertThat(ResumeEditGuard.violations(RESUME, draft)).isEmpty();
+    }
+
+    @Test
     @DisplayName("the real failure: skills bracketed, the invented work around them left unmarked")
     void unmarkedInventionIsRejected() {
         // Taken from what the Groq model actually returned for this resume and

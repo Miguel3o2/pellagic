@@ -2,6 +2,8 @@ package com.jobagentic.dto;
 
 import com.jobagentic.model.JobPosting;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -23,15 +25,19 @@ import java.util.List;
 @AllArgsConstructor
 public class ResumeEditRequest {
 
+    @NotBlank(message = "Resume text is required")
     @Size(max = 100_000, message = "Resume text is too long (limit 100,000 characters)")
     private String originalResume;
 
     @Size(max = 255, message = "Resume name is too long")
     private String resumeName;
 
+    @NotNull(message = "Missing skills are required")
     @Size(max = 50, message = "Too many missing skills")
-    private List<@Size(max = 100, message = "Skill name is too long") String> missingSkills;
+    private List<@NotBlank(message = "Skill name is required")
+                 @Size(max = 100, message = "Skill name is too long") String> missingSkills;
 
+    @NotBlank(message = "Job description is required")
     @Size(max = 100_000, message = "Job description is too long (limit 100,000 characters)")
     private String jobDescription;
 

@@ -19,7 +19,7 @@ source: the headers, the status codes and the timings below came from
 
 | What | Command |
 | --- | --- |
-| Backend tests (277) | `cd java-backend && .\mvnw.cmd test` |
+| Backend tests (296) | `cd java-backend && .\mvnw.cmd test` |
 | Frontend build and typecheck | `npm run build` |
 | Known CVEs, both halves | `npm run check:dependencies` |
 | Credentials in the working tree | `npm run check:secrets` |
@@ -41,7 +41,7 @@ source: the headers, the status codes and the timings below came from
 | Codes never reach the log | Fixed | When the mail server refused, the sender used to "fall back" to printing the code in the application log — so a mail outage, a rotated app password or a rate limit turned every in-flight signup and password reset into a working account-takeover for anyone who could read a log. The fallback is gone; a failed send is reported and the person asks for another. The console channel still exists for the no-mail-server case, which `ProductionGuard` refuses under `prod`. |
 | Session invalidation | Done | JWTs carry a `ver` claim compared against `User.tokenVersion`. Changing a password bumps it and returns a replacement token, so every other session dies; completing a password reset does the same. A token minted before the change is refused. |
 | Token lifetime | Done | 24 hours (`jwt.expiration`), with the version check as the revocation mechanism. |
-| Brute force | Done | `RateLimitFilter`: 20 attempts per 300 s per client IP per endpoint, sliding window, 429 with a JSON body. Per endpoint so that a flood against one route cannot lock anyone out of another. |
+| Brute force | Done | `RateLimitFilter`: 20 attempts per 300 s per client IP per endpoint, sliding window, 429 with a JSON body. Per endpoint so that a flood against one route cannot lock anyone out of another. Provider-backed AI routes have a separate 30-per-hour budget, so a normal edit session is not affected by an authentication flood and a script cannot turn one account into an unbounded provider bill. |
 | OAuth token handoff | Done | The post-login redirect carries the token in the URL **fragment**, which never reaches the server or a `Referer` header, and the callback reads it and clears the address bar with `replaceState`. |
 | Signup domain policy | Done | Gmail only by default (`app.signup.allowed-domains`), MX-checked via JNDI. One account per mailbox: `EmailAddress.canonical()` plus a unique `email_canonical` column. A DNS failure allows the address rather than blocking it — a resolver blip should not stop a signup. |
 | MFA | **Not built** | A password plus a mailbox is the whole of it. TOTP needs enrolment, recovery codes and a UI, and for a single-account product the cost is real while the benefit over a strong password on a verified mailbox is smaller than it looks. Worth revisiting if this ever serves more than a handful of people. |
@@ -56,6 +56,10 @@ source: the headers, the status codes and the timings below came from
 | A pathological resume cannot stall the scorer | Fixed | The email pattern had no leading boundary, so the engine retried it at every position in a long run of text with no `@` in it — quadratic. A 100 KB resume took about 85 seconds to reject. Both scorers now use the same leading-boundary form. Measured after the fix: 100 KB in **0.11 s**. |
 | Missing optional job fields | Fixed | A posting with no seniority, domain or salary is normal and is what a pasted advert often looks like. `jobSeniority` threw on a null label and turned the whole evaluation into a 500; it now returns the neutral rank, and the address helpers are null-safe on both sides. |
 | Upload content, not just its name | Done | `FileExtractionService` checks the extension **and** the magic bytes (`%PDF`, `PK\x03\x04`, the legacy OLE header), caps the file at 10 MB and the extracted text at 200,000 characters. An extension is a claim; the bytes are the evidence. |
+| Skill terms are whole words | Fixed | Both scorers used a plain substring test, so "storage" counted as RAG, "research" as search, "algorithm" as Go and "philosophy" as HIPAA. `containsTerm` now requires non-alphanumeric boundaries, and the parity contract has a case built from those collisions. This changes scores for the better: a false hit was hiding a real gap. |
+| The multipart evaluation path validates its posting | Fixed | `/api/evaluate/file` built a new `ObjectMapper` and never checked the parsed `JobPosting`, so malformed JSON and a posting with no description became a 500. It now uses the shared mapper, validates the DTO, and returns a 400 that names the field. |
+| AI input bounds | Done | `/api/edit-resume`, `/api/improve-suggestions` and the document endpoints use bounded DTOs; missing fields are a 400. The AI editor also caps the combined prompt at 40,000 characters and rejects an oversized request before the provider is called. An unconfigured provider is a 503, not a 500. The edit path asks for temperature 0; suggestions may vary. |
+| Document generation | Done | PDF and DOCX requests are bounded instead of taking an unbounded map. PDFBox's standard Helvetica cannot encode emoji or CJK, which used to surface as a generic 500; it now returns a 400 that points at the DOCX alternative. |
 | Client errors are not server errors | Fixed | A request that was wrong before any handler ran — a missing query parameter, a body with the wrong content type, the wrong verb — fell through to the catch-all and came back as **500 "Something went wrong"**, and wrote a stack trace for every malformed probe. That is a lie about whose fault it was, and it buries the real errors. Now 400, 405 and 415, with one message that does not name the parameter or the type it wanted. |
 | Nothing internal in an error body | Done | The catch-all logs the exception server-side and returns a fixed sentence. Verified: no class names, no packages, no paths, no SQL. |
 | Cross-site scripting | Done | React escapes by default and there is no `dangerouslySetInnerHTML` anywhere in `src/`. The CSP is the second layer: `script-src 'self'`, no `unsafe-inline` for scripts, `object-src 'none'`. Scored HTML cannot become script. |
@@ -164,11 +168,11 @@ change the answer.
 
 | Concern | Status | What it is |
 | --- | --- | --- |
-| Backend suite | 277 tests, green | `.\mvnw.cmd test`. Controller, service and provider-client layers, including the hardening regressions below. |
+| Backend suite | 296 tests, green | `.\mvnw.cmd test`. Controller, service and provider-client layers, including the hardening regressions below. |
 | Applied-at backfill | Done | `AppliedAtBackfillTest` inserts an APPLIED row with an event, one older than the event log, and one still SAVED, then runs the real `V11` file. The event date wins, `updated_at` is the fallback, SAVED stays null, and a second run changes nothing. |
 | The two scorers agree | Done | `ScoringParityTest` replays `tools/scoring-cases.json` through the Java scorer and requires an exact field-by-field match against `tools/scoring-golden.json`, which the TypeScript scorer generates. Only the report id, its timestamp and the line naming which engine ran are excluded, because those cannot agree by construction. |
-| …and it earned its place | Found 5 real bugs | Writing it exposed divergences that had been in the product the whole time: straight quotes on the Java side where TypeScript used typographic ones in the action and ATS text; `sentenceWindow` splitting on the punctuation itself rather than the whitespace after it, so the evidence quoted back to the user began mid-email-address; `evidence` written as `null` where TypeScript omitted the key; `jobSeniority` resolving key order differently because Java iterated a `HashMap`; and, worst, a posting labelled "Mid-Senior" scoring as one rank or another depending on hash order, which means the same resume could get a different overall score after a server restart. All five are fixed, and the test now holds them. |
-| Hardening regressions | Done | `HttpHardeningTest`, `AuthEnumerationTest`, `SpaFallbackFilterPathTest`, `DownloadNamesTest`, `FileExtractionServiceSignatureTest`, `EvaluationUtilsEmailTest`, `OneTimeCodeServiceLoggingTest`, `ResumeEditGuardTest`, `ResumeEditFallbackTest` - each named for an observed failure rather than an imagined one. |
+| …and it earned its place | Found 5 real bugs | Writing it exposed divergences that had been in the product the whole time: straight quotes on the Java side where TypeScript used typographic ones in the action and ATS text; `sentenceWindow` splitting on the punctuation itself rather than the whitespace after it, so the evidence quoted back to the user began mid-email-address; `evidence` written as `null` where TypeScript omitted the key; `jobSeniority` resolving key order differently because Java iterated a `HashMap`; and, worst, a posting labelled "Mid-Senior" scoring as one rank or another depending on hash order, which means the same resume could get a different overall score after a server restart. All five are fixed, and the test now holds them. A later audit added the substring-collision case: both implementations agreed, but both were wrong, which is exactly what a parity contract cannot catch on its own. |
+| Hardening regressions | Done | `HttpHardeningTest`, `AuthEnumerationTest`, `SpaFallbackFilterPathTest`, `DownloadNamesTest`, `FileExtractionServiceSignatureTest`, `EvaluationUtilsEmailTest`, `EvaluationUtilsTest`, `OneTimeCodeServiceLoggingTest`, `ResumeEditGuardTest`, `ResumeEditFallbackTest`, `AiRateLimitFilterTest`, `EvaluationFileControllerTest`, `DocumentGenerationControllerTest` - each named for an observed failure or a concrete boundary rather than an imagined one. |
 | Sourcing | Done | `SourcingClientTest` parses Greenhouse, Lever and Ashby fixtures; `SourcingServiceTest` pins upsert, dedupe and deactivate semantics; `SourcingTest` covers auth, save-without-resume, the `hasResume` status flag that disables matching, scoring into the tracker, threshold saving, a confidently cross-family title skipped with its score and reason, remembered skips and only-skips re-scoring; `RoleFamilyTest` pins the classifier, including the recruiting title that slipped through a live run. Live refresh read 6/6 boards (1,428 postings seen, 758 active); a live re-score of the three newest unmatched roles skipped finance 73, operations 78 and sales 67 with reasons, saving none; and the rendered Sourcing and Account pages were checked against that data. |
 | Frontend | Build clean | `tsc` and `vite build`, 63 modules, no warnings. |
 | Score stability under a hostile input | Done | The 100 KB timing probe above is the regression for the quadratic pattern. |
@@ -190,6 +194,34 @@ decide.
 | Markdown | Added | Models answer in markdown — `**bold**`, `###` headings, `---` rules — while a resume is plain text, and this application runs its own ATS checks on that text. The sanitiser unwraps a code fence, drops a chat opener, and strips the markup. |
 | A discarded draft is still an answer | Added | The endpoint falls back to the deterministic editor, whose work is truthful by construction, and returns `fallback: true` with a `note` explaining what the model did. The panel retitles itself **Automatic edit (AI draft discarded)**. A panel headed "AI-edited resume" holding the local editor's output would be a lie about its own provenance. |
 | A provider named in a guide | Found stale | The README's Groq example named `llama-3.3-70b-versatile`, which Groq no longer serves. The model is now chosen by asking `GET /models` with the key — which is what the README told you to do, one paragraph below its own example. |
+| Provider calls are bounded | Done | The two AI routes require their fields and use bounded DTOs. The editor caps the combined prompt at 40,000 characters, rejects an oversized request before calling the provider, and has a separate 30-per-hour per-IP budget. An unconfigured provider is a 503. The edit path asks for temperature 0, because the same input should not produce a different draft each time. |
+| Short skills are not exempt | Added | The guard originally compared words of four characters or more, so an unmarked `AWS`, `SQL`, `Go` or `RAG` could pass. It now compares tokens of two characters or more against a function-word list; a bracketed short skill is still an allowed, marked addition. |
+| A provider failure is not a server bug | Fixed | An unconfigured editor used to reach the catch-all and return 500 from the suggestion endpoint. It now returns 503, and an oversized prompt returns 400 with a message the caller can act on. |
+
+## Model training and self-improvement
+
+Researched in October 2026; **not built**, deliberately.
+
+- **Groq** exposes `/v1/fine_tunings` in its API reference, but the fine-tuning
+  section is marked **closed beta**. Creating a LoRA job needs an `input_file_id`,
+  a `base_model`, and access arranged through contact/sales. A free Groq key is
+  not a training path. <https://console.groq.com/docs/models>
+- **OpenAI** still documents supervised and reinforcement fine-tuning, but parts
+  of the platform tooling are being moved to a legacy surface. Even where it is
+  available, it is a hosted service with its own data-retention terms.
+- **Locally**, Hugging Face PEFT and TRL support LoRA and supervised instruction
+  tuning. That needs a GPU, a curated dataset, an evaluation set, and a training
+  job that a single-image CPU deployment does not have.
+
+A loop that feeds itself different resumes and trains on the results would learn
+the deterministic scorer's biases, not ground truth, and it would put customer
+resumes into training data. We are not doing that without a privacy and
+data-governance decision. If the model path is pursued, the defensible version is
+offline: synthetic or explicitly consented resumes, the scorer kept as the label
+and the guard, a small reranker or classifier rather than a generative editor,
+and held-out human-reviewed pairs for evaluation. The product's promise is that
+it never invents experience; a self-training loop that drifts would break that
+promise faster than it improves a score.
 
 ## Known residual risks
 

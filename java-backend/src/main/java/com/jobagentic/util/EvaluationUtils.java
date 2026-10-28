@@ -125,11 +125,48 @@ public class EvaluationUtils {
         // Fixed-width lookbehind, so this compiles on any Java regex engine.
         String[] parts = text.split("(?<=[.!?\\n])\\s+");
         for (String part : parts) {
-            if (part.toLowerCase().contains(needle.toLowerCase())) {
+            if (containsTerm(part, needle)) {
                 return part.replaceAll("\\s+", " ").trim();
             }
         }
         return null;
+    }
+
+    /**
+     * Whether a whole term occurs, rather than a term-shaped run inside a longer
+     * word. Mirrors {@code containsTerm} in {@code src/lib/evaluate.ts}. The
+     * scorer used to use a plain substring test, so "storage" counted as RAG,
+     * "research" as search and "philosophy" as HIPAA. Boundaries are
+     * alphanumeric, which keeps "s3", "scikit-learn" and "a/b testing" working
+     * while stopping those collisions.
+     */
+    public static boolean containsTerm(String haystack, String needle) {
+        if (haystack == null || needle == null) {
+            return false;
+        }
+        String text = haystack.toLowerCase(Locale.ROOT);
+        String term = needle.trim().toLowerCase(Locale.ROOT);
+        if (term.isEmpty() || term.length() > text.length()) {
+            return false;
+        }
+        int from = 0;
+        while (from <= text.length() - term.length()) {
+            int at = text.indexOf(term, from);
+            if (at < 0) {
+                return false;
+            }
+            char before = at > 0 ? text.charAt(at - 1) : ' ';
+            char after = at + term.length() < text.length() ? text.charAt(at + term.length()) : ' ';
+            if (!isWordChar(before) && !isWordChar(after)) {
+                return true;
+            }
+            from = at + 1;
+        }
+        return false;
+    }
+
+    private static boolean isWordChar(char ch) {
+        return (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9');
     }
 
     public static Map<String, Object> findSkill(String haystack, SkillDefinition skill) {
@@ -138,7 +175,7 @@ public class EvaluationUtils {
         needles.addAll(Arrays.asList(skill.getAliases()));
 
         for (String needle : needles) {
-            if (haystack.contains(needle)) {
+            if (containsTerm(haystack, needle)) {
                 String evidence = sentenceWindow(haystack, needle.trim());
                 Map<String, Object> result = new HashMap<>();
                 result.put("status", KeywordStatus.MATCHED);
@@ -149,7 +186,7 @@ public class EvaluationUtils {
 
         String[] cousins = SkillsConstants.FAMILY_HITS.getOrDefault(skill.getTerm(), new String[0]);
         for (String cousin : cousins) {
-            if (haystack.contains(cousin)) {
+            if (containsTerm(haystack, cousin)) {
                 Map<String, Object> result = new HashMap<>();
                 result.put("status", KeywordStatus.PARTIAL);
                 return result;

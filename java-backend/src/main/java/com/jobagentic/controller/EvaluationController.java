@@ -1,9 +1,13 @@
 package com.jobagentic.controller;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jobagentic.dto.CoverLetterRequest;
 import com.jobagentic.dto.CoverLetterResponse;
+import com.jobagentic.dto.DocumentRequest;
 import com.jobagentic.dto.EvaluationRequest;
 import com.jobagentic.dto.ErrorResponse;
+import com.jobagentic.dto.ImprovementSuggestionsRequest;
 import com.jobagentic.dto.InterviewPrepRequest;
 import com.jobagentic.dto.InterviewPrepResponse;
 import com.jobagentic.dto.ResumeEditRequest;
@@ -20,7 +24,9 @@ import com.jobagentic.service.PDFGenerator;
 import com.jobagentic.service.ResumeEditGuard;
 import com.jobagentic.service.ResumeEditorService;
 import com.jobagentic.util.DownloadNames;
+import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Valid;
+import jakarta.validation.Validator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,6 +41,7 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @RestController
 @RequestMapping("/api")
@@ -50,6 +57,8 @@ public class EvaluationController {
     private final DOCXGenerator docxGenerator;
     private final CoverLetterService coverLetterService;
     private final InterviewPrepService interviewPrepService;
+    private final ObjectMapper objectMapper;
+    private final Validator validator;
 
     @Autowired
     public EvaluationController(EvaluationService evaluationService,
@@ -59,7 +68,9 @@ public class EvaluationController {
                                 PDFGenerator pdfGenerator,
                                 DOCXGenerator docxGenerator,
                                 CoverLetterService coverLetterService,
-                                InterviewPrepService interviewPrepService) {
+                                InterviewPrepService interviewPrepService,
+                                ObjectMapper objectMapper,
+                                Validator validator) {
         this.evaluationService = evaluationService;
         this.fileExtractionService = fileExtractionService;
         this.aiResumeEditor = aiResumeEditor;
@@ -68,6 +79,8 @@ public class EvaluationController {
         this.docxGenerator = docxGenerator;
         this.coverLetterService = coverLetterService;
         this.interviewPrepService = interviewPrepService;
+        this.objectMapper = objectMapper;
+        this.validator = validator;
     }
 
     @GetMapping("/health")
@@ -134,10 +147,53 @@ public class EvaluationController {
                         .build());
             }
 
-            String resumeText = fileExtractionService.extractText(resumeFile);
+            if (resumeName.isBlank() || resumeName.length() > 255) {
+                return ResponseEntity.badRequest()
+                    .body(ErrorResponse.builder()
+                        .error("Resume name is required")
+                        .message("Provide a resume name of at most 255 characters")
+                        .status(HttpStatus.BAD_REQUEST.value())
+                        .build());
+            }
 
-            com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
-            com.jobagentic.model.JobPosting job = mapper.readValue(jobJson, com.jobagentic.model.JobPosting.class);
+            JobPosting job;
+            try {
+                job = objectMapper.readValue(jobJson, JobPosting.class);
+            } catch (JsonProcessingException e) {
+                return ResponseEntity.badRequest()
+                    .body(ErrorResponse.builder()
+                        .error("Invalid job posting")
+                        .message("The job field must be valid JSON for a posting")
+                        .status(HttpStatus.BAD_REQUEST.value())
+                        .build());
+            }
+            if (job == null) {
+                return ResponseEntity.badRequest()
+                    .body(ErrorResponse.builder()
+                        .error("Invalid job posting")
+                        .message("The job field must contain a posting")
+                        .status(HttpStatus.BAD_REQUEST.value())
+                        .build());
+            }
+
+            Set<ConstraintViolation<JobPosting>> violations = validator.validate(job);
+            if (!violations.isEmpty()) {
+                StringBuilder detail = new StringBuilder();
+                for (ConstraintViolation<JobPosting> violation : violations) {
+                    if (detail.length() > 0) {
+                        detail.append("; ");
+                    }
+                    detail.append(violation.getPropertyPath()).append(": ").append(violation.getMessage());
+                }
+                return ResponseEntity.badRequest()
+                    .body(ErrorResponse.builder()
+                        .error("Invalid job posting")
+                        .message(detail.toString())
+                        .status(HttpStatus.BAD_REQUEST.value())
+                        .build());
+            }
+
+            String resumeText = fileExtractionService.extractText(resumeFile);
 
             EvaluationRequest request = EvaluationRequest.builder()
                 .resumeText(resumeText)
@@ -196,6 +252,13 @@ public class EvaluationController {
                     .error("AI editor unavailable")
                     .message(e.getMessage())
                     .status(HttpStatus.SERVICE_UNAVAILABLE.value())
+                    .build());
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest()
+                .body(ErrorResponse.builder()
+                    .error("AI request too large")
+                    .message(e.getMessage())
+                    .status(HttpStatus.BAD_REQUEST.value())
                     .build());
         } catch (Exception e) {
             return failure(HttpStatus.INTERNAL_SERVER_ERROR, "AI resume editing failed", e);
@@ -287,18 +350,12 @@ public class EvaluationController {
     }
 
     @PostMapping("/generate-pdf")
-    public ResponseEntity<?> generatePDF(@RequestBody Map<String, String> request) {
+    public ResponseEntity<?> generatePDF(@Valid @RequestBody DocumentRequest request) {
         try {
-            String resumeText = request.get("resumeText");
-            String resumeName = request.getOrDefault("resumeName", "edited-resume.pdf");
-
-            if (resumeText == null || resumeText.trim().isEmpty()) {
-                return ResponseEntity.badRequest()
-                    .body(ErrorResponse.builder()
-                        .error("Resume text is required")
-                        .message("No resume text provided")
-                        .status(HttpStatus.BAD_REQUEST.value())
-                        .build());
+            String resumeText = request.getResumeText();
+            String resumeName = request.getResumeName();
+            if (resumeName == null || resumeName.isBlank()) {
+                resumeName = "edited-resume.pdf";
             }
 
             byte[] pdfBytes = pdfGenerator.generateResumePDF(resumeText, resumeName);
@@ -312,6 +369,13 @@ public class EvaluationController {
                 .headers(headers)
                 .body(pdfBytes);
 
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest()
+                .body(ErrorResponse.builder()
+                    .error("PDF generation failed")
+                    .message(e.getMessage())
+                    .status(HttpStatus.BAD_REQUEST.value())
+                    .build());
         } catch (IOException e) {
             return failure(HttpStatus.INTERNAL_SERVER_ERROR, "PDF generation failed", e);
         } catch (Exception e) {
@@ -320,18 +384,12 @@ public class EvaluationController {
     }
 
     @PostMapping("/generate-docx")
-    public ResponseEntity<?> generateDOCX(@RequestBody Map<String, String> request) {
+    public ResponseEntity<?> generateDOCX(@Valid @RequestBody DocumentRequest request) {
         try {
-            String resumeText = request.get("resumeText");
-            String resumeName = request.getOrDefault("resumeName", "edited-resume.docx");
-
-            if (resumeText == null || resumeText.trim().isEmpty()) {
-                return ResponseEntity.badRequest()
-                    .body(ErrorResponse.builder()
-                        .error("Resume text is required")
-                        .message("No resume text provided")
-                        .status(HttpStatus.BAD_REQUEST.value())
-                        .build());
+            String resumeText = request.getResumeText();
+            String resumeName = request.getResumeName();
+            if (resumeName == null || resumeName.isBlank()) {
+                resumeName = "edited-resume.docx";
             }
 
             byte[] docxBytes = docxGenerator.generateResumeDocx(resumeText);
@@ -352,27 +410,31 @@ public class EvaluationController {
     }
 
     @PostMapping("/improve-suggestions")
-    public ResponseEntity<?> getImprovementSuggestions(@RequestBody Map<String, String> request) {
+    public ResponseEntity<?> getImprovementSuggestions(
+            @Valid @RequestBody ImprovementSuggestionsRequest request) {
         try {
-            String resume = request.get("resume");
-            String jobDescription = request.get("jobDescription");
-
-            if (resume == null || jobDescription == null) {
-                return ResponseEntity.badRequest()
-                    .body(ErrorResponse.builder()
-                        .error("Resume and job description are required")
-                        .message("Missing required fields")
-                        .status(HttpStatus.BAD_REQUEST.value())
-                        .build());
-            }
-
-            String suggestions = aiResumeEditor.suggestResumeImprovements(resume, jobDescription);
+            String suggestions = aiResumeEditor.suggestResumeImprovements(
+                request.getResume(), request.getJobDescription());
 
             Map<String, String> response = new HashMap<>();
             response.put("suggestions", suggestions);
 
             return ResponseEntity.ok(response);
 
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(ErrorResponse.builder()
+                    .error("AI editor unavailable")
+                    .message(e.getMessage())
+                    .status(HttpStatus.SERVICE_UNAVAILABLE.value())
+                    .build());
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest()
+                .body(ErrorResponse.builder()
+                    .error("AI request too large")
+                    .message(e.getMessage())
+                    .status(HttpStatus.BAD_REQUEST.value())
+                    .build());
         } catch (Exception e) {
             return failure(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to generate suggestions", e);
         }

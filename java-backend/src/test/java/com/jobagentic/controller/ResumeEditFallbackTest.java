@@ -148,4 +148,37 @@ class ResumeEditFallbackTest {
             .andExpect(jsonPath("$.fallback").value(true))
             .andExpect(jsonPath("$.editedResume", not(containsString("entirely new prose"))));
     }
+
+    @Test
+    void missingRequiredFieldsAreRejectedBeforeTheProvider() throws Exception {
+        Map<String, Object> request = body(true);
+        request.remove("originalResume");
+
+        mockMvc.perform(post("/api/edit-resume")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(request)))
+            .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void suggestionsReportUnavailableWhenTheProviderIsOff() throws Exception {
+        when(aiResumeEditor.suggestResumeImprovements(anyString(), anyString()))
+            .thenThrow(new IllegalStateException("The AI editor is switched off."));
+
+        mockMvc.perform(post("/api/improve-suggestions")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of(
+                    "resume", RESUME,
+                    "jobDescription", "We need Kubernetes and Terraform."))))
+            .andExpect(status().isServiceUnavailable())
+            .andExpect(jsonPath("$.error").value("AI editor unavailable"));
+    }
+
+    @Test
+    void suggestionsRequireBothDocuments() throws Exception {
+        mockMvc.perform(post("/api/improve-suggestions")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"resume\":\"only a resume\"}"))
+            .andExpect(status().isBadRequest());
+    }
 }

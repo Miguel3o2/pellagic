@@ -6,8 +6,9 @@
     "",
     "Every case here is one someone plausibly has: a strong match, a thin one, a",
     "resume with no email, a posting with the optional fields left out, unicode",
-    "punctuation, and a long unbroken run of text (which used to take the Java",
-    "side over a minute because of a quadratic email pattern)."
+    "punctuation, a long unbroken run of text (which used to take the Java side",
+    "over a minute because of a quadratic email pattern), and a resume whose",
+    "words merely contain short skill names (research, storage, algorithm)."
   ],
   "cases": [
     {
@@ -121,6 +122,25 @@
           "posted": "2026-05-01",
           "salary": "",
           "description": "A role described in one long sentence with no line breaks at all so that the requirement extraction has nothing to work with and must handle it without failing and without taking minutes to do so because the whole point of this case is that a long run of text is not allowed to be a denial of service against either scorer"
+        }
+      }
+    },
+    {
+      "name": "short skill names do not match inside longer words",
+      "input": {
+        "resumeText": "TAYLOR REED\ntaylor@example.com\n\nEXPERIENCE\nResearch Engineer, Storage Corp, 2020 - 2025\n- Worked on algorithms, going from average storage to reactive systems.\n- Partnered with philosophy and specs teams; complied with laws.\n\nSKILLS\nResearch, storage, algorithms, philosophy",
+        "resumeName": "taylor-reed.pdf",
+        "job": {
+          "id": "parity-collisions",
+          "company": "Signal",
+          "title": "Search Engineer",
+          "location": "Remote",
+          "type": "Full-time",
+          "seniority": "Senior",
+          "domain": "Search",
+          "posted": "2026-06-01",
+          "salary": "",
+          "description": "We need a Go engineer to build RAG pipelines and search relevance, using React and NLP.\nYou will work with HIPAA data on AWS."
         }
       }
     }

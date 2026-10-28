@@ -101,16 +101,43 @@ function jobSeniority(label: string | undefined) {
   return best === null ? 3 : SENIORITY_RANK[best]
 }
 
+function isWordChar(ch: string) {
+  return (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9')
+}
+
+/**
+ * Whether a whole term occurs, rather than a term-shaped run inside a longer
+ * word. "go" is a skill; "algorithm" is not a mention of it. The scorer used to
+ * use a plain substring test, so "storage" counted as RAG, "research" as search
+ * and "philosophy" as HIPAA. Boundaries are alphanumeric, which keeps "s3",
+ * "scikit-learn" and "a/b testing" working while stopping those collisions.
+ */
+function containsTerm(haystack: string, needle: string) {
+  const term = needle.trim().toLowerCase()
+  if (!term) return false
+  const text = haystack.toLowerCase()
+  let from = 0
+  while (from <= text.length - term.length) {
+    const at = text.indexOf(term, from)
+    if (at === -1) return false
+    const before = at > 0 ? text[at - 1]! : ''
+    const after = at + term.length < text.length ? text[at + term.length]! : ''
+    if (!isWordChar(before) && !isWordChar(after)) return true
+    from = at + 1
+  }
+  return false
+}
+
 function sentenceWindow(text: string, needle: string) {
   const parts = text.split(/(?<=[.!?\n])\s+/)
-  const hit = parts.find((p) => p.toLowerCase().includes(needle.toLowerCase()))
+  const hit = parts.find((p) => containsTerm(p, needle))
   return hit ? hit.replace(/\s+/g, ' ').trim() : undefined
 }
 
 function findSkill(haystack: string, skill: SkillDef): { status: KeywordStatus; evidence?: string } {
   const needles = [skill.term, ...skill.aliases]
   for (const needle of needles) {
-    if (haystack.includes(needle)) {
+    if (containsTerm(haystack, needle)) {
       return { status: 'matched', evidence: sentenceWindow(haystack, needle.trim()) }
     }
   }
@@ -170,19 +197,19 @@ export function evaluateResume(input: EvaluationInput): EvaluationReport {
   const resumeYears = yearsMentioned(input.resumeText) ?? 0
   const jobYears = yearsMentioned(input.job.description) ?? 5
   const yearRatio = resumeYears >= jobYears ? 1 : resumeYears / Math.max(jobYears, 1)
-  const experience = clamp(40 + yearRatio * 50 + (resume.includes('production') ? 6 : 0))
+  const experience = clamp(40 + yearRatio * 50 + (containsTerm(resume, 'production') ? 6 : 0))
 
   const seniorityGap = resumeSeniority(input.resumeText) - jobSeniority(input.job.seniority)
   const seniority = clamp(70 + seniorityGap * 8)
 
   const domainText = input.job.domain ?? ''
   const domainNeedles = domainText.toLowerCase().split(/[/,]| and /)
-  const domainHits = domainNeedles.filter((d) => d.trim() && resume.includes(d.trim().split(' ')[0]!))
+  const domainHits = domainNeedles.filter((d) => d.trim() && containsTerm(resume, d.trim().split(' ')[0]!))
   const extraDomain =
-    (domainText.toLowerCase().includes('health') && (resume.includes('clinical') || resume.includes('health'))) ||
-    (domainText.toLowerCase().includes('search') && resume.includes('search')) ||
-    (domainText.toLowerCase().includes('risk') && resume.includes('risk')) ||
-    (domainText.toLowerCase().includes('logistics') && resume.includes('warehouse'))
+    (domainText.toLowerCase().includes('health') && (containsTerm(resume, 'clinical') || containsTerm(resume, 'health'))) ||
+    (domainText.toLowerCase().includes('search') && containsTerm(resume, 'search')) ||
+    (domainText.toLowerCase().includes('risk') && containsTerm(resume, 'risk')) ||
+    (domainText.toLowerCase().includes('logistics') && containsTerm(resume, 'warehouse'))
   const domain = clamp(48 + domainHits.length * 12 + (extraDomain ? 18 : 0))
 
   const skills = coverageScore(keywords, ['skills', 'method'])

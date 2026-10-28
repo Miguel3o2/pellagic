@@ -29,6 +29,14 @@ public class AIResumeEditor {
     /** OpenAI's own endpoint. Any other value means a provider was chosen on purpose. */
     static final String DEFAULT_BASE_URL = "https://api.openai.com/v1";
 
+    /**
+     * A resume and posting fit comfortably below this; a body that does not is
+     * either not a resume or an attempt to make the provider do the parsing.
+     * Keeping the cap here as well as on the DTOs covers both documents at once,
+     * which per-field limits cannot do.
+     */
+    static final int MAX_PROMPT_CHARS = 40_000;
+
     private final OkHttpClient httpClient;
     private final String apiKey;
     private final String baseUrl;
@@ -66,12 +74,15 @@ public class AIResumeEditor {
 
     public String editResumeWithMissingSkills(String originalResume, List<String> missingSkills, String jobDescription) {
         String prompt = buildEditPrompt(originalResume, missingSkills, jobDescription);
-        return complete(prompt);
+        // Editing is a transformation of text the applicant supplied, not a
+        // creative task. Sampling here only makes the same request produce a
+        // different draft, so this path asks for the least random answer.
+        return complete(prompt, 0.0);
     }
 
     public String suggestResumeImprovements(String resume, String jobDescription) {
         String prompt = buildSuggestionPrompt(resume, jobDescription);
-        return complete(prompt);
+        return complete(prompt, 0.7);
     }
 
     private boolean hasKey() {
@@ -89,17 +100,23 @@ public class AIResumeEditor {
         return trimmed;
     }
 
-    private String complete(String userPrompt) {
+    private String complete(String userPrompt, double temperature) {
         if (!isConfigured()) {
             throw new IllegalStateException(
                 "The AI editor is switched off. Set OPENAI_API_KEY for a hosted provider, or point "
                     + "OPENAI_BASE_URL at any OpenAI-compatible server (a local one needs no key). "
                     + "Use the automatic editor instead — it runs locally and never invents experience.");
         }
+        if (userPrompt.length() > MAX_PROMPT_CHARS) {
+            throw new IllegalArgumentException(
+                "This request is too large for the AI editor (limit "
+                    + MAX_PROMPT_CHARS + " characters across the resume and job description). "
+                    + "Shorten either document and try again.");
+        }
         try {
             JsonObject requestBody = new JsonObject();
             requestBody.addProperty("model", model);
-            requestBody.addProperty("temperature", 0.7);
+            requestBody.addProperty("temperature", temperature);
             requestBody.addProperty("max_tokens", 2000);
 
             JsonObject systemMessage = new JsonObject();
@@ -179,7 +196,8 @@ public class AIResumeEditor {
         StringBuilder prompt = new StringBuilder();
         prompt.append("Rewrite nothing. Add the missing skills below to the resume, where — and only where — the ")
             .append("resume already shows the work that would use them.\n\n");
-        prompt.append("MISSING SKILLS: ").append(String.join(", ", missingSkills)).append("\n\n");
+        List<String> gaps = missingSkills == null ? List.of() : missingSkills;
+        prompt.append("MISSING SKILLS: ").append(String.join(", ", gaps)).append("\n\n");
         prompt.append("JOB DESCRIPTION: ").append(jobDescription).append("\n\n");
         prompt.append("ORIGINAL RESUME:\n").append(resume).append("\n\n");
         prompt.append("RULES:\n");

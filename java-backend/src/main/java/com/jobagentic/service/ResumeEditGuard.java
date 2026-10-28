@@ -58,22 +58,28 @@ public final class ResumeEditGuard {
     private static final Pattern QUOTE = Pattern.compile("^[ \\t]*>[ \\t]?");
 
     /**
-     * The words the two rules compare. Four characters or more, so that
-     * articles, conjunctions and prepositions cannot make an honest rewrite
-     * look like a fabrication, and short skill tokens like "SQL" are simply
-     * not what the check is for.
+     * The words the two rules compare. Two characters or more, so short skill
+     * tokens — SQL, AWS, GCP, NLP, RAG, Go, S3 — are checked too. The function
+     * words below keep ordinary articles and connectors from making an honest
+     * rewrite look like a fabrication.
      */
-    private static final Pattern WORD = Pattern.compile("[a-z0-9+#]{4,}");
+    private static final Pattern WORD = Pattern.compile("[a-z0-9+#]{2,}");
 
     /**
-     * Words a model may vary without changing what is being claimed. Kept short
-     * and limited to function words: everything with meaning is checked.
+     * Words a model may vary without changing what is being claimed. Kept to
+     * function words and common connectors: everything with meaning is checked.
      */
     private static final Set<String> FUNCTION_WORDS = Set.of(
-        "with", "that", "this", "from", "your", "will", "have", "been", "they", "them",
-        "their", "when", "were", "what", "also", "into", "than", "then", "there", "these",
-        "those", "over", "under", "about", "after", "before", "while", "where", "which",
-        "does", "each", "some", "such", "more", "most", "only", "both", "same", "well");
+        "a", "all", "am", "an", "and", "any", "are", "as", "at", "be", "been", "being",
+        "but", "by", "can", "could", "did", "do", "does", "for", "from", "had", "has",
+        "have", "he", "her", "here", "him", "his", "how", "if", "in", "into", "is",
+        "it", "its", "may", "me", "might", "must", "my", "no", "nor", "not", "of",
+        "off", "on", "onto", "or", "our", "out", "over", "per", "shall", "she",
+        "should", "so", "some", "such", "than", "that", "the", "their", "them", "then",
+        "there", "these", "they", "this", "those", "to", "too", "under", "up", "us",
+        "very", "via", "was", "we", "were", "what", "when", "where", "which", "while",
+        "who", "why", "will", "with", "would", "yet", "you", "your", "about", "after",
+        "also", "before", "both", "each", "more", "most", "only", "same", "well");
 
     /** Openers a model adds in front of the resume. Not resume content. */
     private static final List<Pattern> PREAMBLE = List.of(

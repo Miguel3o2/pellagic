@@ -382,8 +382,8 @@
       "output": {
         "actions": [
           {
-            "title": "Lead with the ranking/search artifacts",
-            "body": "The posting cares about metrics and serving constraints. Move NDCG, latency, and evaluation design above generic “built models.”",
+            "title": "Surface sql only if true",
+            "body": "If you used these tools, name them next to the system they served. If you did not, leave them off. Keyword stuffing is detectable and unethical.",
             "impact": "high"
           },
           {
@@ -442,7 +442,7 @@
           {
             "key": "stack",
             "label": "Tooling / stack",
-            "score": 96,
+            "score": 79,
             "weight": 0.2,
             "rationale": "Enough of the requested stack is present to pass a first technical screen."
           },
@@ -510,8 +510,7 @@
           {
             "term": "sql",
             "family": "stack",
-            "status": "matched",
-            "evidence": "casey morgan 555 0100 experience backend engineer, loop ltd, 2019 - 2025 - built services in java and postgresql."
+            "status": "missing"
           },
           {
             "term": "aws",
@@ -531,7 +530,7 @@
           "A high score means the document is recoverable against this posting. It is not a hiring recommendation and it cannot see unpublished work.",
           "Never add skills you cannot defend in a screen. The backend should refuse to “optimize” toward fabrication."
         ],
-        "overall": 62,
+        "overall": 59,
         "resumeName": "casey-morgan.pdf",
         "verdict": "fair"
       }
@@ -700,7 +699,7 @@
       "output": {
         "actions": [
           {
-            "title": "Surface nlp, hipaa only if true",
+            "title": "Surface hipaa only if true",
             "body": "If you used these tools, name them next to the system they served. If you did not, leave them off. Keyword stuffing is detectable and unethical.",
             "impact": "high"
           },
@@ -746,7 +745,7 @@
           {
             "key": "skills",
             "label": "Skills overlap",
-            "score": 38,
+            "score": 62,
             "weight": 0.35,
             "rationale": "Several role-defining skills are thin or absent. Do not invent them—pull real work forward or skip the role."
           },
@@ -862,11 +861,6 @@
             "evidence": "• wrote go and python services; owned terraform modules."
           },
           {
-            "term": "nlp",
-            "family": "skills",
-            "status": "missing"
-          },
-          {
             "term": "hipaa",
             "family": "domain",
             "status": "missing"
@@ -883,9 +877,9 @@
           "A high score means the document is recoverable against this posting. It is not a hiring recommendation and it cannot see unpublished work.",
           "Never add skills you cannot defend in a screen. The backend should refuse to “optimize” toward fabrication."
         ],
-        "overall": 54,
+        "overall": 63,
         "resumeName": "sasha-ivanova.pdf",
-        "verdict": "weak"
+        "verdict": "fair"
       }
     },
     {
@@ -1000,6 +994,162 @@
         ],
         "overall": 56,
         "resumeName": "run.txt",
+        "verdict": "weak"
+      }
+    },
+    {
+      "name": "short skill names do not match inside longer words",
+      "output": {
+        "actions": [
+          {
+            "title": "Surface aws, nlp, rag, hipaa only if true",
+            "body": "If you used these tools, name them next to the system they served. If you did not, leave them off. Keyword stuffing is detectable and unethical.",
+            "impact": "high"
+          },
+          {
+            "title": "Quantify the on-call / production contract",
+            "body": "Staff postings filter for people who have owned failure. One bullet on incidents, SLOs, or rollback beats three bullets on architectures.",
+            "impact": "high"
+          },
+          {
+            "title": "Translate domain language",
+            "body": "Map your work onto Search terms without fabricating industry years.",
+            "impact": "med"
+          }
+        ],
+        "ats": [
+          {
+            "label": "Parseable contact",
+            "pass": true,
+            "detail": "Email is plain text—ATS can route you."
+          },
+          {
+            "label": "Canonical sections",
+            "pass": true,
+            "detail": "Experience / skills / education headings are present."
+          },
+          {
+            "label": "Dated history",
+            "pass": true,
+            "detail": "Year tokens are present for tenure inference."
+          },
+          {
+            "label": "Line-level achievements",
+            "pass": true,
+            "detail": "Bullet structure is ATS-safe."
+          },
+          {
+            "label": "Layout risk",
+            "pass": true,
+            "detail": "No obvious multi-column wreckage in the pasted text."
+          }
+        ],
+        "axes": [
+          {
+            "key": "skills",
+            "label": "Skills overlap",
+            "score": 38,
+            "weight": 0.35,
+            "rationale": "Several role-defining skills are thin or absent. Do not invent them—pull real work forward or skip the role."
+          },
+          {
+            "key": "experience",
+            "label": "Experience depth",
+            "score": 40,
+            "weight": 0.25,
+            "rationale": "Tenure is hard to parse. Add explicit dates and years on the resume if they are true."
+          },
+          {
+            "key": "stack",
+            "label": "Tooling / stack",
+            "score": 38,
+            "weight": 0.2,
+            "rationale": "Stack mismatch is the cheapest honest fix: name the tools you actually used, with context."
+          },
+          {
+            "key": "seniority",
+            "label": "Seniority fit",
+            "score": 62,
+            "weight": 0.1,
+            "rationale": "The posting sits above the latest title on the resume. Scope of ownership matters more than the word Staff."
+          },
+          {
+            "key": "domain",
+            "label": "Domain / industry",
+            "score": 48,
+            "weight": 0.1,
+            "rationale": "Domain transfer is possible, but the posting will filter for in-industry vocabulary unless you translate your work."
+          }
+        ],
+        "confidence": 66,
+        "evidence": [
+          {
+            "requirement": "We need a Go engineer to build RAG pipelines and search relevance, using React and NLP.",
+            "quote": "Research Engineer, Storage Corp, 2020 - 2025",
+            "strength": "strong"
+          },
+          {
+            "requirement": "You will work with HIPAA data on AWS.",
+            "quote": null,
+            "strength": "none"
+          }
+        ],
+        "job": {
+          "id": "parity-collisions",
+          "company": "Signal",
+          "title": "Search Engineer",
+          "location": "Remote",
+          "type": "Full-time",
+          "seniority": "Senior",
+          "domain": "Search",
+          "posted": "2026-06-01",
+          "salary": "",
+          "description": "We need a Go engineer to build RAG pipelines and search relevance, using React and NLP.\nYou will work with HIPAA data on AWS."
+        },
+        "keywords": [
+          {
+            "term": "aws",
+            "family": "stack",
+            "status": "missing"
+          },
+          {
+            "term": "nlp",
+            "family": "skills",
+            "status": "missing"
+          },
+          {
+            "term": "rag",
+            "family": "skills",
+            "status": "missing"
+          },
+          {
+            "term": "hipaa",
+            "family": "domain",
+            "status": "missing"
+          },
+          {
+            "term": "search",
+            "family": "domain",
+            "status": "missing"
+          },
+          {
+            "term": "typescript",
+            "family": "stack",
+            "status": "missing"
+          },
+          {
+            "term": "go",
+            "family": "stack",
+            "status": "missing"
+          }
+        ],
+        "notes": [
+          "This scorer run is a lexical + ontology overlap model with simple seniority/tenure heuristics. It is a stand-in for the later retrieval + cross-encoder stack.",
+          "A high score means the document is recoverable against this posting. It is not a hiring recommendation and it cannot see unpublished work.",
+          "Never add skills you cannot defend in a screen. The backend should refuse to “optimize” toward fabrication."
+        ],
+        "overall": 42,
+        "resumeName": "taylor-reed.pdf",
         "verdict": "weak"
       }
     }

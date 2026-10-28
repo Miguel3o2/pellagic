@@ -128,6 +128,31 @@ class AIResumeEditorTest {
     }
 
     @Test
+    @DisplayName("the edit path asks for a deterministic answer; suggestions may vary")
+    void temperatureMatchesTheTask() {
+        AIResumeEditor editor = editor("sk-test", baseUrl);
+
+        editor.editResumeWithMissingSkills("resume", List.of("Go"), "job");
+        assertThat(last.get().body()).contains("\"temperature\":0.0");
+
+        editor.suggestResumeImprovements("resume", "job");
+        assertThat(last.get().body()).contains("\"temperature\":0.7");
+    }
+
+    @Test
+    @DisplayName("an oversized prompt is rejected before the provider is called")
+    void oversizedPromptFailsBeforeProvider() {
+        AIResumeEditor editor = editor("sk-test", baseUrl);
+
+        assertThatThrownBy(() -> editor.editResumeWithMissingSkills(
+            "x".repeat(AIResumeEditor.MAX_PROMPT_CHARS), List.of("Go"), "job"))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("too large");
+
+        assertThat(last.get()).isNull();
+    }
+
+    @Test
     @DisplayName("a provider error surfaces its status and body instead of a stack trace")
     void providerErrorIsSurfaced() throws IOException {
         HttpServer failing = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
