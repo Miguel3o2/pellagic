@@ -11,6 +11,11 @@
     "check:secrets": "node tools/check-secrets.mjs",
     "check:scoring-parity": "node tools/generate-scoring-golden.mjs && echo \"Regenerated tools/scoring-golden.json. Now run the backend test ScoringParityTest.\"",
     "test:extension": "node --test extension/test/filler.test.mjs",
+    "ml:generate": "node ml/generate_dataset.mjs",
+    "ml:setup": "powershell -NoProfile -ExecutionPolicy Bypass -File ml/setup.ps1",
+    "ml:smoke": "powershell -NoProfile -ExecutionPolicy Bypass -File ml/smoke.ps1",
+    "ml:train": "powershell -NoProfile -ExecutionPolicy Bypass -File ml/train.ps1",
+    "ml:evaluate": "powershell -NoProfile -ExecutionPolicy Bypass -File ml/evaluate.ps1",
     "check": "npm run build && npm run check:secrets && npm run check:dependencies"
   },
   "dependencies": {

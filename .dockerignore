@@ -23,7 +23,9 @@ java-backend/data
 .idea
 *.log
 
-# Tests and docs are not needed to run the application
+# Tests, docs, and offline training are not needed to run the application
 java-backend/src/test
 tools
+ml
+.venv-ml
 README.md

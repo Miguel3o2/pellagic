@@ -200,7 +200,7 @@ decide.
 
 ## Model training and self-improvement
 
-Researched in October 2026; **not built**, deliberately.
+Researched in October 2026; **offline harness built**, not wired into production.
 
 - **Groq** exposes `/v1/fine_tunings` in its API reference, but the fine-tuning
   section is marked **closed beta**. Creating a LoRA job needs an `input_file_id`,
@@ -209,19 +209,41 @@ Researched in October 2026; **not built**, deliberately.
 - **OpenAI** still documents supervised and reinforcement fine-tuning, but parts
   of the platform tooling are being moved to a legacy surface. Even where it is
   available, it is a hosted service with its own data-retention terms.
-- **Locally**, Hugging Face PEFT and TRL support LoRA and supervised instruction
-  tuning. That needs a GPU, a curated dataset, an evaluation set, and a training
-  job that a single-image CPU deployment does not have.
+- **Locally**, the harness now exists in `ml/`. It generates synthetic
+  resume/posting pairs, labels them with `src/lib/evaluate.ts` through Vite SSR,
+  and fine-tunes `cross-encoder/ms-marco-MiniLM-L-6-v2` (~22M parameters) with a
+  reinitialized linear regression head. The GTX 1660 Ti path uses fp16, batch 8,
+  gradient accumulation 4, and max length 512. The commands are
+  `npm run ml:generate`, `npm run ml:setup`, `npm run ml:smoke`,
+  `npm run ml:train`, and `npm run ml:evaluate`.
+- **First full run.** Three epochs finished in about 7.4 minutes on the GTX
+  1660 Ti. On the held-out test split (n=200) the model reached MAE 6.60, RMSE
+  8.33, Pearson 0.739, Spearman 0.746, within-5 0.46, within-10 0.79, and
+  verdict accuracy 0.535. The best validation epoch reached MAE 5.44 and
+  Spearman 0.791. These are agreement with the deterministic teacher on unseen
+  synthetic job groups, not hiring quality. The 53.5% verdict agreement is not
+  good enough to rank or replace production results, so the checkpoint remains
+  offline.
+- **Why a reranker rather than a generative editor.** The model predicts a fit
+  score; it never writes resume text. A generative self-training loop would put
+  the no-invention promise at risk and would need a larger model and a much
+  stronger evaluation. The 22M cross-encoder fits 6 GB and leaves the
+  deterministic editor and `ResumeEditGuard` untouched.
+- **The label is the teacher, not ground truth.** Synthetic pairs are split by
+  job group. Test metrics measure agreement with the deterministic scorer on
+  unseen synthetic postings, not hiring quality. The dataset card in
+  `ml/DATASET.md` records the label range and the template/teacher biases.
 
-A loop that feeds itself different resumes and trains on the results would learn
-the deterministic scorer's biases, not ground truth, and it would put customer
-resumes into training data. We are not doing that without a privacy and
-data-governance decision. If the model path is pursued, the defensible version is
-offline: synthetic or explicitly consented resumes, the scorer kept as the label
-and the guard, a small reranker or classifier rather than a generative editor,
-and held-out human-reviewed pairs for evaluation. The product's promise is that
-it never invents experience; a self-training loop that drifts would break that
-promise faster than it improves a score.
+A production loop that feeds itself different customer resumes and trains on the
+results would learn the deterministic scorer's biases, not ground truth, and it
+would put customer resumes into training data. We are not doing that without a
+privacy and data-governance decision. The built harness is deliberately offline:
+synthetic resumes, the scorer kept as the label and the guard, a small reranker
+rather than a generative editor, and no API wiring. A production use would need
+human-reviewed pairs, calibration, a feature flag, and a way to keep the
+deterministic score visible. The product's promise is that it never invents
+experience; a self-training loop that drifts would break that promise faster than
+it improves a score.
 
 ## Known residual risks
 

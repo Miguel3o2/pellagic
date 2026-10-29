@@ -25,6 +25,16 @@ java-backend/data/
 *.log
 npm-debug.log*
 
+# Offline ML harness. Data, checkpoints, and run logs are reproducible from
+# ml/generate_dataset.mjs and ml/train.py; they are not product source.
+.venv-ml/
+ml/data/
+ml/models/
+ml/runs/
+ml/.cache/
+__pycache__/
+*.py[cod]
+
 # Editors / OS
 .vscode/
 .idea/

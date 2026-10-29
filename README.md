@@ -671,6 +671,38 @@ entries are printed with their review date and reason, and any new advisory stil
 fails the gate. Right now it covers two unreachable `spring-webmvc 6.2.19` paths,
 so `npm run check:dependencies` exits 0.
 
+### Offline model harness (optional, GPU)
+
+`ml/` is an offline experiment, not a product dependency. The product still
+scores every resume with the deterministic TypeScript and Java scorers; nothing
+in `ml/` is imported by the API, frontend, or extension.
+
+The harness generates synthetic resume/posting pairs, labels them with
+`src/lib/evaluate.ts` through Vite SSR, and fine-tunes a small cross-encoder
+(`cross-encoder/ms-marco-MiniLM-L-6-v2`, ~22M parameters) with a regression
+head. It is shaped for a 6 GB GTX 1660 Ti: fp16, batch 8, gradient accumulation
+4, max length 512. It reads no customer resume, tracker row, or account data.
+
+```powershell
+npm run ml:generate   # synthetic data in ml/data/ (ignored)
+npm run ml:setup      # .venv-ml with Python 3.11 + CUDA PyTorch
+npm run ml:smoke      # short GPU check
+npm run ml:train      # full run in ml/models/pelagic-reranker
+npm run ml:evaluate   # held-out metrics
+```
+
+The model predicts a fit score only. It does not write resume text, so it cannot
+invent experience; the deterministic editor and `ResumeEditGuard` are unchanged.
+
+The full 3-epoch run finished in about 7.4 minutes on the GTX 1660 Ti. On the
+held-out test split (n=200) it reached MAE 6.60, Spearman 0.746, within-10 0.79,
+and verdict accuracy 0.535; the best validation epoch reached MAE 5.44 and
+Spearman 0.791. These are agreement with the deterministic scorer on synthetic
+postings, not hiring quality. The 53.5% verdict agreement is the weakest number
+and is one reason the checkpoint stays offline. See [`ml/README.md`](ml/README.md)
+and [`ml/DATASET.md`](ml/DATASET.md) for the hardware notes, dataset card, and
+the boundary against training on customer data.
+
 ---
 
 ## Pages
@@ -1153,6 +1185,7 @@ java-backend/
   src/main/resources/
     db/migration/         Flyway migrations (the source of truth for the schema)
 docs/                     Product documentation, written for users
+ml/                       Offline synthetic-data + cross-encoder harness (not in the API)
 public/                   Static assets (favicon, images)
 docker-compose.yml        Optional local PostgreSQL
 tools/                    Local helpers: mock OpenAI-compatible server, mock SMTP

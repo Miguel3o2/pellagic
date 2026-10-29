@@ -1,0 +1,18 @@
+# Python dependencies for the offline reranker harness.
+#
+# PyTorch is installed separately by setup.ps1 from the CUDA wheel index, so it
+# is intentionally absent here. Install these first, then the CUDA torch wheel;
+# that keeps pip from resolving a CPU-only torch from PyPI.
+transformers>=4.46,<5
+numpy>=1.26,<3
+tqdm>=4.66,<5
+
+# PyTorch dependencies that are not always pulled by the CUDA index. Installing
+# them from PyPI first keeps the torch wheel install from trying to resolve them
+# against download.pytorch.org.
+filelock>=3.13,<4
+typing-extensions>=4.10,<5
+sympy>=1.13,<2
+networkx>=2.5,<4
+jinja2>=3.1,<4
+fsspec>=0.8.5,<2027
