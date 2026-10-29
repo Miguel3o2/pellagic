@@ -60,8 +60,56 @@ services:
       APP_ALLOW_UNSAFE_PRODUCTION: "true"
       APP_ALLOWED_ORIGINS: http://localhost:8080
       APP_FRONTEND_URL: http://localhost:8080
+      # The sidecar is off unless explicitly enabled. When the reranker profile
+      # is running, the app reaches it by service name.
+      RERANKER_ENABLED: ${RERANKER_ENABLED:-false}
+      RERANKER_URL: ${RERANKER_URL:-http://reranker:8090}
+      RERANKER_TOKEN: ${RERANKER_TOKEN:-}
     ports:
       - "8080:8080"
+
+  # Optional model sidecar. It is not part of the default stack and is not
+  # baked into the single app image. Start it explicitly with:
+  #
+  #   docker compose --profile reranker up -d --build reranker
+  #
+  # The checkpoint is mounted read-only from ml/models/pelagic-reranker. It is
+  # ignored by git; train it first with `npm run ml:train` or copy it there.
+  # For the GPU variant, use docker-compose.reranker-gpu.yml (see ml/README.md).
+  reranker:
+    profiles: ["reranker"]
+    build:
+      context: ./ml
+      dockerfile: Dockerfile
+      args:
+        BASE_IMAGE: ${RERANKER_BASE_IMAGE:-python:3.11-slim}
+        INSTALL_TORCH: ${RERANKER_INSTALL_TORCH:-1}
+        TORCH_INDEX_URL: ${RERANKER_TORCH_INDEX_URL:-https://download.pytorch.org/whl/cpu}
+    image: pelagic-reranker:${RERANKER_TAG:-cpu}
+    container_name: pelagic-reranker
+    init: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${RERANKER_PORT:-8090}:8090"
+    environment:
+      RERANKER_MODEL: /models/pelagic-reranker
+      RERANKER_DEVICE: ${RERANKER_DEVICE:-auto}
+      RERANKER_TOKEN: ${RERANKER_TOKEN:-}
+      HF_HOME: /tmp/huggingface
+    volumes:
+      - ./ml/models/pelagic-reranker:/models/pelagic-reranker:ro
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
 
 volumes:
   pelagic-pgdata:

@@ -744,6 +744,32 @@ the report page shows **Model second opinion · experimental**. The report's
 slow, or malformed, the field is omitted and the deterministic report is
 returned unchanged.
 
+#### Container (optional)
+
+The sidecar also has a separate container image; the main app image is still the
+single-origin site + API. The checkpoint is mounted, not baked in.
+
+```powershell
+# CPU
+docker compose --profile reranker up -d --build reranker
+
+# GPU (GTX 1660 Ti)
+docker compose -f docker-compose.yml -f docker-compose.reranker-gpu.yml --profile reranker up -d --build reranker
+```
+
+Set `RERANKER_TOKEN` to the same value for the sidecar and the app. The sidecar
+publishes on `127.0.0.1:8090` by default; `RERANKER_PORT` changes the host port.
+To run the full app with the sidecar:
+
+```powershell
+$env:RERANKER_ENABLED='true'
+$env:RERANKER_TOKEN='shared-secret'
+docker compose --profile full --profile reranker up -d --build
+```
+
+See [`ml/README.md`](ml/README.md) for the GPU requirements and the mount
+details.
+
 ---
 
 ## Pages

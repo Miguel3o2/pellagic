@@ -394,7 +394,8 @@ For anyone comparing against an earlier build:
   page aligned to the real Free/Starter/Pro allowances, the dependency
   checker's exact-version allow-list, and the optional advisory reranker
   (`ml/serve.py`, `RerankerService`, `EvaluationReport.reranker`, and the
-  experimental report panel).
+  experimental report panel), the optional sidecar container profile
+  (`ml/Dockerfile`, `docker-compose.reranker-gpu.yml`).
 - Fixed: account enumeration on five endpoints; login timing; a live verification
   code written to the log on a mail failure; a quadratic email pattern that stalled
   the scorer for 85 seconds; a null seniority that turned a 400 into a 500; internal

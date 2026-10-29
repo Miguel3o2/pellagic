@@ -1,0 +1,8 @@
+# Keep the image small and make the checkpoint an explicit runtime mount.
+models/
+data/
+runs/
+.venv-ml/
+__pycache__/
+*.pyc
+*.log

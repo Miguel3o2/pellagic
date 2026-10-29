@@ -193,6 +193,51 @@ and is not included in the default single-image Docker deployment. Run it on the
 host (or a private sidecar) and point `RERANKER_URL` at it. Do not put it on a
 public port without a token and a network boundary.
 
+## Container (optional)
+
+The sidecar has its own image and is not part of the single app image. The app
+image still serves the site and API from one origin; the model is an optional
+separate service.
+
+CPU:
+
+```powershell
+# checkpoint must exist at ml/models/pelagic-reranker
+$env:RERANKER_TOKEN='shared-secret'   # optional but recommended
+docker compose --profile reranker up -d --build reranker
+```
+
+GPU (GTX 1660 Ti):
+
+```powershell
+$env:RERANKER_TOKEN='shared-secret'
+docker compose -f docker-compose.yml -f docker-compose.reranker-gpu.yml --profile reranker up -d --build reranker
+```
+
+The GPU override uses `pytorch/pytorch:2.7.1-cuda12.8-cudnn9-runtime` and needs
+Docker Desktop with GPU support, or Linux with the NVIDIA Container Toolkit. It
+sets `RERANKER_DEVICE=cuda`; the CPU image leaves it on `auto`, which resolves to
+CPU when no CUDA device is visible.
+
+The checkpoint is mounted read-only from `ml/models/pelagic-reranker`; it is not
+baked into the image. Set `RERANKER_PORT` to publish a different host port (the
+container still listens on 8090). The service is published on `127.0.0.1` by
+default. `RERANKER_TOKEN` is read by both the sidecar and the app. For a real
+deployment, inject that token from your secret store rather than leaving it in a
+shell history or a compose file.
+
+To run the app and the sidecar together:
+
+```powershell
+$env:RERANKER_ENABLED='true'
+$env:RERANKER_TOKEN='shared-secret'
+docker compose --profile full --profile reranker up -d --build
+```
+
+The app reaches the sidecar at `http://reranker:8090` by service name. If you
+run the sidecar on the host instead, set `RERANKER_URL` to
+`http://host.docker.internal:8090` (Docker Desktop) and enable it explicitly.
+
 ## What this does not do
 
 - It does not train on customer resumes. That needs a privacy and data-governance

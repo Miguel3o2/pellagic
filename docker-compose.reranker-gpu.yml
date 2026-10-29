@@ -1,0 +1,23 @@
+# GPU override for the optional reranker sidecar.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.reranker-gpu.yml `
+#     --profile reranker up -d --build reranker
+#
+# Requires Docker Desktop with GPU support (or Linux with the NVIDIA Container
+# Toolkit). The CUDA base already contains PyTorch, so INSTALL_TORCH is 0.
+services:
+  reranker:
+    build:
+      args:
+        BASE_IMAGE: ${RERANKER_BASE_IMAGE:-pytorch/pytorch:2.7.1-cuda12.8-cudnn9-runtime}
+        INSTALL_TORCH: "0"
+    image: pelagic-reranker:${RERANKER_TAG:-cuda}
+    environment:
+      RERANKER_DEVICE: cuda
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

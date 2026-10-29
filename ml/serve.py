@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import hmac
 import json
+import os
 import sys
 import threading
 import time
@@ -68,14 +69,30 @@ def parse_args() -> argparse.Namespace:
         description="Serve the Pelagic cross-encoder reranker over HTTP.",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
-    parser.add_argument("--model", default=str(DEFAULT_MODEL), help="Checkpoint directory")
-    parser.add_argument("--host", default="127.0.0.1", help="Bind address")
-    parser.add_argument("--port", type=int, default=8090)
-    parser.add_argument("--device", default="auto", help="auto, cuda, cuda:0, or cpu")
+    parser.add_argument(
+        "--model",
+        default=os.environ.get("RERANKER_MODEL", str(DEFAULT_MODEL)),
+        help="Checkpoint directory",
+    )
+    parser.add_argument(
+        "--host",
+        default=os.environ.get("RERANKER_HOST", "127.0.0.1"),
+        help="Bind address",
+    )
+    parser.add_argument("--port", type=int, default=int(os.environ.get("RERANKER_PORT", "8090")))
+    parser.add_argument(
+        "--device",
+        default=os.environ.get("RERANKER_DEVICE", "auto"),
+        help="auto, cuda, cuda:0, or cpu",
+    )
     parser.add_argument("--max-length", type=int, default=512)
     parser.add_argument("--max-chars", type=int, default=40_000, help="Maximum resume + posting characters")
     parser.add_argument("--max-body-bytes", type=int, default=200_000)
-    parser.add_argument("--token", default="", help="Optional bearer token required for /score")
+    parser.add_argument(
+        "--token",
+        default=os.environ.get("RERANKER_TOKEN", ""),
+        help="Optional bearer token required for /score",
+    )
     parser.add_argument("--fp16", dest="fp16", action="store_true", default=True)
     parser.add_argument("--no-fp16", dest="fp16", action="store_false")
     return parser.parse_args()
