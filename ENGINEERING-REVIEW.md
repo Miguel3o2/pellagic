@@ -200,7 +200,8 @@ decide.
 
 ## Model training and self-improvement
 
-Researched in October 2026; **offline harness built**, not wired into production.
+Researched in October 2026; **offline harness built**, with an opt-in advisory
+sidecar. The sidecar is not part of the default deployment.
 
 - **Groq** exposes `/v1/fine_tunings` in its API reference, but the fine-tuning
   section is marked **closed beta**. Creating a LoRA job needs an `input_file_id`,
@@ -215,15 +216,23 @@ Researched in October 2026; **offline harness built**, not wired into production
   reinitialized linear regression head. The GTX 1660 Ti path uses fp16, batch 8,
   gradient accumulation 4, and max length 512. The commands are
   `npm run ml:generate`, `npm run ml:setup`, `npm run ml:smoke`,
-  `npm run ml:train`, and `npm run ml:evaluate`.
+  `npm run ml:train`, `npm run ml:evaluate`, and `npm run ml:serve`.
 - **First full run.** Three epochs finished in about 7.4 minutes on the GTX
   1660 Ti. On the held-out test split (n=200) the model reached MAE 6.60, RMSE
   8.33, Pearson 0.739, Spearman 0.746, within-5 0.46, within-10 0.79, and
   verdict accuracy 0.535. The best validation epoch reached MAE 5.44 and
   Spearman 0.791. These are agreement with the deterministic teacher on unseen
   synthetic job groups, not hiring quality. The 53.5% verdict agreement is not
-  good enough to rank or replace production results, so the checkpoint remains
-  offline.
+  good enough to rank or replace production results, so the checkpoint is not a
+  default dependency. It can be enabled as an advisory second opinion instead.
+- **Online, but advisory.** `ml/serve.py` exposes `GET /health` and
+  `POST /score` on `127.0.0.1:8090` by default. `RerankerService` calls it only
+  when `RERANKER_ENABLED=true`, with a timeout and a character ceiling. Any
+  failure is fail-open. `EvaluationReport.reranker` is optional; the report's
+  `overall` and `verdict` never change, and the UI labels the signal
+  experimental. The sidecar does not log or persist request bodies and does not
+  train on requests. The checkpoint is not in the default Docker image; run the
+  sidecar on the host or a private network and point `RERANKER_URL` at it.
 - **Why a reranker rather than a generative editor.** The model predicts a fit
   score; it never writes resume text. A generative self-training loop would put
   the no-invention promise at risk and would need a larger model and a much
@@ -237,13 +246,13 @@ Researched in October 2026; **offline harness built**, not wired into production
 A production loop that feeds itself different customer resumes and trains on the
 results would learn the deterministic scorer's biases, not ground truth, and it
 would put customer resumes into training data. We are not doing that without a
-privacy and data-governance decision. The built harness is deliberately offline:
-synthetic resumes, the scorer kept as the label and the guard, a small reranker
-rather than a generative editor, and no API wiring. A production use would need
-human-reviewed pairs, calibration, a feature flag, and a way to keep the
-deterministic score visible. The product's promise is that it never invents
-experience; a self-training loop that drifts would break that promise faster than
-it improves a score.
+privacy and data-governance decision. The built harness trains offline on
+synthetic resumes, keeps the scorer as the label and the guard, and uses a small
+reranker rather than a generative editor. The online sidecar is opt-in, advisory,
+and fail-open; it does not feed requests back into training. A production ranking
+use would still need human-reviewed pairs and calibration. The product's promise
+is that it never invents experience; a self-training loop that drifts would break
+that promise faster than it improves a score.
 
 ## Known residual risks
 
@@ -356,6 +365,13 @@ discovered:
     raises volume and false positives together; raising it hides roles the person
     might have wanted.
 
+17. **The optional sidecar sees the documents it scores.** When
+    `RERANKER_ENABLED=true`, the resume and posting text are sent to the model
+    service for that request. It is loopback by default, can require a bearer
+    token, and does not persist or train on the text; keeping it on a private
+    network is the operator's responsibility. The feature is off by default, and
+    a failure leaves the deterministic report unchanged.
+
 ## What was changed during this review
 
 For anyone comparing against an earlier build:
@@ -375,8 +391,10 @@ For anyone comparing against an earlier build:
   filler, popup, and a mock ATS harness), `V11`'s applied-at backfill,
   `flyway-database-postgresql`, the private PostgreSQL start/stop scripts, the
   H2-to-PostgreSQL copy helper, the operator plan-assignment command, the pricing
-  page aligned to the real Free/Starter/Pro allowances, and the dependency
-  checker's exact-version allow-list.
+  page aligned to the real Free/Starter/Pro allowances, the dependency
+  checker's exact-version allow-list, and the optional advisory reranker
+  (`ml/serve.py`, `RerankerService`, `EvaluationReport.reranker`, and the
+  experimental report panel).
 - Fixed: account enumeration on five endpoints; login timing; a live verification
   code written to the log on a mail failure; a quadratic email pattern that stalled
   the scorer for 85 seconds; a null seniority that turned a 400 into a 500; internal

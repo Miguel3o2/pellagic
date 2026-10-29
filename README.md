@@ -280,6 +280,11 @@ The backend ships with safe local defaults; production must set the secrets.
 | `OPENAI_API_KEY` | *(unset)* | Optional. Key for the AI editor; unset means those endpoints return 503 |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | Optional. Any OpenAI-compatible endpoint (Groq, OpenRouter, Gemini, Ollama) |
 | `OPENAI_MODEL` | `gpt-4` | Optional. Model id the chosen provider serves |
+| `RERANKER_ENABLED` | `false` | Optional. Attach the local cross-encoder's advisory second opinion to reports |
+| `RERANKER_URL` | `http://127.0.0.1:8090` | Sidecar address; loopback by default |
+| `RERANKER_TOKEN` | *(empty)* | Optional bearer token shared with the sidecar |
+| `RERANKER_TIMEOUT_MS` | `3000` | Per-call timeout; a slow sidecar is skipped, not waited on |
+| `RERANKER_MAX_CHARS` | `40000` | Resume + posting ceiling for the advisory call |
 | `SPRING_MAIL_HOST` / `_PORT` / `_USERNAME` / `_PASSWORD` | *(unset)* | **Required in production** — without them nobody can verify an account |
 | `MAIL_FROM` | `SPRING_MAIL_USERNAME` | From address. Following the mail account is what Gmail requires |
 | `SIGNUP_ALLOWED_DOMAINS` | `gmail.com,googlemail.com` | Comma-separated allow-list for sign-up. Empty means any domain |
@@ -562,10 +567,11 @@ credentials are configured. `AI edit` and `Suggestions` stay disabled until a
 model key is set — see
 [AI editing with a free provider](#ai-editing-with-a-free-provider-optional);
 leaving them off is a perfectly reasonable choice, since the deterministic editor
-still works. And billing is not implemented: Starter and Pro are real
-entitlements granted with `tools/set-plan.ps1`, while the pricing page says billing
-is not connected rather than showing a checkout that would fail. Connect a
-provider before charging.
+still works. The cross-encoder sidecar is also optional and advisory; it is off
+unless `RERANKER_ENABLED=true` and a trained checkpoint is running. And billing is
+not implemented: Starter and Pro are real entitlements granted with
+`tools/set-plan.ps1`, while the pricing page says billing is not connected rather
+than showing a checkout that would fail. Connect a provider before charging.
 
 ---
 
@@ -609,7 +615,9 @@ never touch your development data. They cover the resume editor, DOCX
 generation, security/authorization, the account API (rename, change password,
 delete), the tracker (saving a role before and after it is scored, refresh
 rather than duplicate, pipeline moves, cross-account isolation, and that
-deleting an account takes its saved roles with it), the sourcing feed (provider
+deleting an account takes its saved roles with it), the optional reranker
+sidecar (disabled, a successful signal, malformed replies, and the size guard),
+the sourcing feed (provider
 fixtures, upsert/dedupe/deactivate, save-without-resume, a bounded match that
 saves only at or above the threshold, a cross-family title skipped with its
 score and a reason, remembered skips, re-scoring only skips, and auth on the
@@ -671,11 +679,12 @@ entries are printed with their review date and reason, and any new advisory stil
 fails the gate. Right now it covers two unreachable `spring-webmvc 6.2.19` paths,
 so `npm run check:dependencies` exits 0.
 
-### Offline model harness (optional, GPU)
+### Model harness and optional sidecar (GPU)
 
-`ml/` is an offline experiment, not a product dependency. The product still
-scores every resume with the deterministic TypeScript and Java scorers; nothing
-in `ml/` is imported by the API, frontend, or extension.
+`ml/` is an optional experiment, not a default product dependency. The product
+scores every resume with the deterministic TypeScript and Java scorers. The API
+can attach an advisory second opinion from a local sidecar when it is explicitly
+enabled; nothing in `ml/` is imported by the API, frontend, or extension.
 
 The harness generates synthetic resume/posting pairs, labels them with
 `src/lib/evaluate.ts` through Vite SSR, and fine-tunes a small cross-encoder
@@ -689,6 +698,7 @@ npm run ml:setup      # .venv-ml with Python 3.11 + CUDA PyTorch
 npm run ml:smoke      # short GPU check
 npm run ml:train      # full run in ml/models/pelagic-reranker
 npm run ml:evaluate   # held-out metrics
+npm run ml:serve      # optional HTTP sidecar on 127.0.0.1:8090
 ```
 
 The model predicts a fit score only. It does not write resume text, so it cannot
@@ -698,10 +708,41 @@ The full 3-epoch run finished in about 7.4 minutes on the GTX 1660 Ti. On the
 held-out test split (n=200) it reached MAE 6.60, Spearman 0.746, within-10 0.79,
 and verdict accuracy 0.535; the best validation epoch reached MAE 5.44 and
 Spearman 0.791. These are agreement with the deterministic scorer on synthetic
-postings, not hiring quality. The 53.5% verdict agreement is the weakest number
-and is one reason the checkpoint stays offline. See [`ml/README.md`](ml/README.md)
+postings, not hiring quality. The 53.5% verdict agreement is the weakest number,
+which is why the online path is opt-in and advisory rather than a replacement
+for the deterministic score. See [`ml/README.md`](ml/README.md)
 and [`ml/DATASET.md`](ml/DATASET.md) for the hardware notes, dataset card, and
 the boundary against training on customer data.
+
+#### Serve it online (opt-in)
+
+The sidecar is a small Python HTTP service that keeps the checkpoint in memory.
+It is not part of the default Docker image; run it on the host (or a private
+sidecar) and point the backend at it.
+
+```powershell
+# Terminal 1: the model, on the GPU if one is available
+npm run ml:serve
+
+# Terminal 2: the backend, with the advisory signal enabled
+$env:RERANKER_ENABLED='true'
+$env:RERANKER_URL='http://127.0.0.1:8090'
+# $env:RERANKER_TOKEN='shared-secret'   # if the sidecar is not loopback-only
+.\tools\start-backend.ps1
+```
+
+The sidecar exposes `GET /health` and `POST /score`. A score request is
+`{"resume": "...", "job_text": "..."}` and returns the model's 0-100 score,
+verdict, model name, device, latency, and a boundary note. It binds to
+`127.0.0.1:8090` by default, rejects bodies over its configured limit, and
+optionally requires a bearer token. It does not log or persist request bodies
+and does not train on requests.
+
+When enabled, an evaluation response gains an optional `reranker` object, and
+the report page shows **Model second opinion · experimental**. The report's
+`overall` and `verdict` do not change. If the sidecar is off, unreachable,
+slow, or malformed, the field is omitted and the deterministic report is
+returned unchanged.
 
 ---
 

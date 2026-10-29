@@ -58,6 +58,8 @@ class EvaluationJsonContractTest {
 
         JsonNode report = objectMapper.readTree(result.getResponse().getContentAsString());
 
+        assertFalse(report.has("reranker"), "the optional sidecar is off by default and must not add a field");
+
         String verdict = report.get("verdict").asText();
         assertTrue(
             verdict.equals("strong") || verdict.equals("good")

@@ -40,6 +40,16 @@ A sentence or two per axis, explaining the specific number on *this* run rather
 than offering generic advice. If the note says the stack is thin, it is because
 the term overlap for tooling was genuinely low.
 
+## Model second opinion (when enabled)
+
+Some deployments run an optional experimental model alongside the deterministic
+scorer. When it is enabled, the report may show **Model second opinion ·
+experimental** with a second score and band. It is advisory only: **Overall fit**
+and **Verdict** above still come from the deterministic scorer and do not change
+because of it. The model was trained on synthetic examples, so treat its number
+as a prompt to look closer, not as a second verdict. If the service is off or
+unavailable, the panel is simply absent.
+
 ## Keyword coverage
 
 Every term the posting actually asks for, with one of three states:

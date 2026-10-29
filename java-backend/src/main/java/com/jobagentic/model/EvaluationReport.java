@@ -1,5 +1,6 @@
 package com.jobagentic.model;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -25,4 +26,12 @@ public class EvaluationReport {
     private List<AtsCheck> ats;
     private List<ActionItem> actions;
     private List<String> notes;
+
+    /**
+     * Optional second opinion from the cross-encoder sidecar. Null means the
+     * sidecar is off, unreachable, or declined the input; the deterministic
+     * overall and verdict are authoritative either way.
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private RerankerSignal reranker;
 }

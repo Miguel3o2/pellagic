@@ -167,7 +167,13 @@ prepared applications with the packet each one would send, and a ledger of
 applications actually sent. Each role also keeps
 a short history of the moves you made on it — saved, applied for, interviewing —
 with the date each one happened, which is what lets the tracker tell you a role
-has been waiting nine days. Nothing else, and none of it is shared with anyone.
+has been waiting nine days. Nothing else is stored.
+
+If the operator has enabled the experimental second-opinion model, the resume and
+posting text for that evaluation are sent to the model service for that request.
+That is the only outbound copy, and the service does not persist it or use it for
+training. If the model is off or unavailable, nothing is sent. The deterministic
+score is always computed inside the app and remains the report's score.
 
 The browser extension keeps the Pelagic sign-in token, the last result and the
 tab of a form waiting for you in the browser's session-only extension storage,

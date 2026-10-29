@@ -242,6 +242,19 @@ export default function Report() {
             ))}
           </section>
 
+          {report.reranker && (
+            <section className="report-block">
+              <p className="meta">Model second opinion · experimental</p>
+              <p>
+                <strong>{report.reranker.score}/100</strong> —{' '}
+                {VERDICT[report.reranker.verdict] ?? report.reranker.verdict}.
+              </p>
+              <p className="meta">
+                {report.reranker.note} Model: {report.reranker.model}.
+              </p>
+            </section>
+          )}
+
           <section className="report-block">
             <p className="meta">Keyword coverage</p>
             <div className="keywords">

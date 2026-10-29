@@ -50,6 +50,17 @@ export interface ActionItem {
   impact: 'high' | 'med'
 }
 
+/**
+ * An optional second opinion from the cross-encoder sidecar. It is advisory:
+ * `overall` and `verdict` above are still the deterministic product score.
+ */
+export interface RerankerSignal {
+  score: number
+  verdict: Verdict
+  model: string
+  note: string
+}
+
 export interface EvaluationReport {
   id: string
   createdAt: string
@@ -64,6 +75,7 @@ export interface EvaluationReport {
   ats: AtsCheck[]
   actions: ActionItem[]
   notes: string[]
+  reranker?: RerankerSignal
 }
 
 export interface EvaluationInput {

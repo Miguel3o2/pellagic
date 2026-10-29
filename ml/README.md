@@ -1,8 +1,11 @@
-# Offline reranker harness
+# Reranker harness and optional sidecar
 
-This directory is an **offline experiment**, not a production service. The
-product still scores every resume with the deterministic TypeScript and Java
-scorers. Nothing in `ml/` is imported by the API, the frontend, or the extension.
+This directory contains an **offline experiment** and an **optional local
+sidecar**. The product scores every resume with the deterministic TypeScript and
+Java scorers. The sidecar is off by default; when the backend is explicitly
+configured to use it, it adds an advisory second opinion and never changes the
+report's `overall` or `verdict`. Nothing in `ml/` is imported by the API,
+frontend, or extension.
 
 The harness exists to answer one narrow question: can a small cross-encoder
 learn to agree with the deterministic scorer on held-out, synthetic
@@ -62,6 +65,7 @@ npm run ml:generate   # writes ml/data/synthetic.jsonl (ignored by git)
 npm run ml:setup      # creates .venv-ml and installs CUDA PyTorch + deps
 npm run ml:smoke      # one short GPU epoch, output in ml/runs/smoke-reranker
 npm run ml:train      # full run, output in ml/models/pelagic-reranker
+npm run ml:serve      # optional HTTP sidecar on 127.0.0.1:8090
 ```
 
 `ml:setup` installs the CUDA 12.8 wheel by default. If your driver needs a
@@ -127,7 +131,8 @@ over-predicts slightly. Train loss fell from 0.0278 to 0.0112 to 0.0073 across
 the three epochs. These numbers are agreement with the deterministic scorer on
 unseen synthetic job groups, not hiring quality. The verdict bucket is the
 weakest result: at 53.5% it is not good enough to drive a production decision or
-to replace the scorer. The checkpoint is deliberately not wired into the API.
+to replace the scorer. The checkpoint is not part of the default deployment; the
+optional sidecar below exposes it as an advisory signal only.
 
 ## Evaluate and predict
 
@@ -140,16 +145,67 @@ npm run ml:evaluate
 `predict.py` also accepts `--resume` and `--job` text files, or `--resume-text`
 and `--job-text`. It prints one score and verdict, with a boundary note.
 
+## Online sidecar (opt-in)
+
+`serve.py` is a standard-library HTTP server around the same checkpoint. It
+keeps the model in memory and is safe to leave running while the backend scores
+reports. It binds to loopback by default.
+
+```powershell
+npm run ml:serve
+# or, with an explicit device and token:
+npm run ml:serve -- --device cuda --token shared-secret
+```
+
+Endpoints:
+
+| Method | Path | Body / result |
+| --- | --- | --- |
+| `GET` | `/health` | model name, device, configured limits, boundary note |
+| `POST` | `/score` | `{"resume": "...", "job_text": "..."}` → `{score, verdict, model, device, elapsed_ms, boundary}` |
+
+The server rejects an empty body, non-string fields, a missing `resume` or
+`job_text`, a body over `--max-body-bytes`, and a pair over `--max-chars`
+(default 40,000 characters). It serializes inference behind a lock, uses fp16
+when the selected device is CUDA, and returns a generic error without echoing
+document text. `--token` adds a bearer check; use it whenever the sidecar is
+reachable by anything other than the backend process.
+
+The backend side is feature-flagged and fail-open:
+
+```powershell
+$env:RERANKER_ENABLED='true'
+$env:RERANKER_URL='http://127.0.0.1:8090'
+$env:RERANKER_TOKEN='shared-secret'   # if the sidecar uses one
+$env:RERANKER_TIMEOUT_MS='3000'
+$env:RERANKER_MAX_CHARS='40000'
+```
+
+When enabled, `/api/evaluate` and `/api/evaluate/file` attach an optional
+`reranker` object to the report. The report page shows it as **Model second
+opinion · experimental**. The deterministic `overall` and `verdict` are never
+changed. If the sidecar is disabled, unavailable, times out, returns a malformed
+body, or the pair is too large, the object is omitted and the deterministic
+report is returned unchanged.
+
+The sidecar does not log or persist request bodies, does not train on requests,
+and is not included in the default single-image Docker deployment. Run it on the
+host (or a private sidecar) and point `RERANKER_URL` at it. Do not put it on a
+public port without a token and a network boundary.
+
 ## What this does not do
 
 - It does not train on customer resumes. That needs a privacy and data-governance
   decision first.
-- It does not replace `src/lib/evaluate.ts` or `EvaluationService.java`.
+- It does not replace `src/lib/evaluate.ts` or `EvaluationService.java`. The
+  optional sidecar is advisory; `overall` and `verdict` remain deterministic.
 - It does not generate resume edits or add skills. The deterministic editor and
   `ResumeEditGuard` remain the only path that touches a resume.
-- It is not wired into the API. A production reranker would need human-reviewed
-  pairs, calibration, a feature flag, and a way to keep the deterministic score
-  visible as the guard.
+- It does not feed inference requests back into training. The checkpoint is
+  trained only on the synthetic dataset.
+- It is not part of the default Docker image. A production ranking use would
+  still need human-reviewed pairs, calibration, and a way to keep the
+  deterministic score visible as the guard.
 
 ## Troubleshooting
 

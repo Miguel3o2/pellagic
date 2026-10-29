@@ -21,6 +21,7 @@ import com.jobagentic.service.EvaluationService;
 import com.jobagentic.service.FileExtractionService;
 import com.jobagentic.service.InterviewPrepService;
 import com.jobagentic.service.PDFGenerator;
+import com.jobagentic.service.RerankerService;
 import com.jobagentic.service.ResumeEditGuard;
 import com.jobagentic.service.ResumeEditorService;
 import com.jobagentic.util.DownloadNames;
@@ -57,6 +58,7 @@ public class EvaluationController {
     private final DOCXGenerator docxGenerator;
     private final CoverLetterService coverLetterService;
     private final InterviewPrepService interviewPrepService;
+    private final RerankerService rerankerService;
     private final ObjectMapper objectMapper;
     private final Validator validator;
 
@@ -69,6 +71,7 @@ public class EvaluationController {
                                 DOCXGenerator docxGenerator,
                                 CoverLetterService coverLetterService,
                                 InterviewPrepService interviewPrepService,
+                                RerankerService rerankerService,
                                 ObjectMapper objectMapper,
                                 Validator validator) {
         this.evaluationService = evaluationService;
@@ -79,6 +82,7 @@ public class EvaluationController {
         this.docxGenerator = docxGenerator;
         this.coverLetterService = coverLetterService;
         this.interviewPrepService = interviewPrepService;
+        this.rerankerService = rerankerService;
         this.objectMapper = objectMapper;
         this.validator = validator;
     }
@@ -93,6 +97,7 @@ public class EvaluationController {
     public ResponseEntity<?> evaluateResume(@Valid @RequestBody EvaluationRequest request) {
         try {
             EvaluationReport report = evaluationService.evaluateResume(request);
+            rerankerService.enrich(report, request.getResumeText(), request.getJob());
             return ResponseEntity.ok(report);
         } catch (Exception e) {
             return failure(HttpStatus.INTERNAL_SERVER_ERROR, "Evaluation failed", e);
@@ -202,6 +207,7 @@ public class EvaluationController {
                 .build();
 
             EvaluationReport report = evaluationService.evaluateResume(request);
+            rerankerService.enrich(report, request.getResumeText(), request.getJob());
             return ResponseEntity.ok(report);
 
         } catch (IllegalArgumentException e) {

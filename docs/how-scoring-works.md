@@ -89,6 +89,9 @@ Being straight about the limits is part of the design:
   match for that posting. It says nothing about whether you will get the job.
 - **Postings vary.** A vague posting produces a vague report, because there is
   less to match against.
+- **The optional second opinion is not the score.** A deployment may show an
+  experimental model signal beside the report. It never changes the deterministic
+  overall fit or verdict; if it is absent, nothing is missing from the score.
 
 ## The browser and the server agree
 
