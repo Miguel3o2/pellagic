@@ -1,4 +1,5 @@
-import { Route, Routes, Navigate } from 'react-router-dom'
+import { useEffect } from 'react'
+import { Route, Routes, Navigate, useLocation } from 'react-router-dom'
 import Analytics from './components/Analytics'
 import Layout from './components/Layout'
 import Home from './pages/Home'
@@ -30,10 +31,36 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>
 }
 
+/**
+ * A route change should read as a route change.
+ *
+ * <p>Without this, clicking a footer link while scrolled to the bottom keeps
+ * the new page at the old scroll offset. The URL changes, the page renders,
+ * and the visitor sees the middle of it — which looks exactly like a dead
+ * link. A hash still wins, so Method's section links keep working.
+ */
+function ScrollToTop() {
+  const { pathname, hash } = useLocation()
+
+  useEffect(() => {
+    if (hash) {
+      const target = document.getElementById(hash.slice(1))
+      if (target) {
+        target.scrollIntoView()
+        return
+      }
+    }
+    window.scrollTo(0, 0)
+  }, [pathname, hash])
+
+  return null
+}
+
 export default function App() {
   return (
     <>
       <Analytics />
+      <ScrollToTop />
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/verify" element={<Verify />} />
