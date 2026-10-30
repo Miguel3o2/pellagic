@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { readUser, clearSession, SESSION_EVENT, type SessionUser } from '../lib/session'
 
@@ -9,6 +9,8 @@ export default function Layout() {
   const location = useLocation()
   const [user, setUser] = useState<SessionUser | null>(() => readUser())
   const [menuOpen, setMenuOpen] = useState(false)
+  const [learnOpen, setLearnOpen] = useState(false)
+  const learnRef = useRef<HTMLDivElement>(null)
 
   // The account page can rename the user; keep the header honest without a reload.
   useEffect(() => {
@@ -24,7 +26,28 @@ export default function Layout() {
   // A route change is the end of a mobile menu's useful life.
   useEffect(() => {
     setMenuOpen(false)
+    setLearnOpen(false)
   }, [location.pathname])
+
+  // The Learn menu is a popover on wide screens and an inline group on small
+  // ones. Close it when the pointer goes elsewhere, or when Escape is pressed.
+  useEffect(() => {
+    if (!learnOpen) return
+    const onPointerDown = (event: MouseEvent) => {
+      if (learnRef.current && !learnRef.current.contains(event.target as Node)) {
+        setLearnOpen(false)
+      }
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setLearnOpen(false)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [learnOpen])
 
   const handleLogout = () => {
     clearSession()
@@ -62,7 +85,36 @@ export default function Layout() {
           <NavLink to="/sourcing">Sourcing</NavLink>
           <NavLink to="/tracker">Tracker</NavLink>
           <NavLink to="/jobs">Role library</NavLink>
-          <NavLink to="/method">Method</NavLink>
+          <div className={`nav-menu${learnOpen ? ' is-open' : ''}`} ref={learnRef}>
+            <button
+              type="button"
+              className="nav-menu-toggle"
+              aria-expanded={learnOpen}
+              aria-haspopup="true"
+              onClick={() => setLearnOpen((open) => !open)}
+            >
+              Learn
+              <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true">
+                <path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" />
+              </svg>
+            </button>
+            {learnOpen && (
+              <div className="nav-menu-panel" role="menu">
+                <NavLink to="/method" role="menuitem">
+                  <span>Method</span>
+                  <small>The axes, weights and arithmetic</small>
+                </NavLink>
+                <NavLink to="/anatomy" role="menuitem">
+                  <span>Score anatomy</span>
+                  <small>Open a real report, piece by piece</small>
+                </NavLink>
+                <NavLink to="/field-guide" role="menuitem">
+                  <span>Field guide</span>
+                  <small>How to read a score before you apply</small>
+                </NavLink>
+              </div>
+            )}
+          </div>
           <NavLink to="/pricing">Pricing</NavLink>
           {user && <NavLink to="/billing">Billing</NavLink>}
           {user ? (
@@ -124,7 +176,13 @@ export default function Layout() {
             <h4>Method</h4>
             <ul>
               <li>
-                <a href="/method#pipeline">How a score is made</a>
+                <Link to="/method">How a score is made</Link>
+              </li>
+              <li>
+                <Link to="/anatomy">Anatomy of a score</Link>
+              </li>
+              <li>
+                <Link to="/field-guide">Field guide</Link>
               </li>
               <li>
                 <a href="/method#scoring">Axes &amp; weights</a>

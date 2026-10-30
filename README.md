@@ -869,9 +869,11 @@ details.
 
 | Route | What it is | Sign-in |
 | --- | --- | --- |
-| `/` | Home — hero, the three method points, the demo role feed | — |
+| `/` | Home — hero, the three method points, field-note teasers, and the demo role feed | — |
 | `/jobs` | Role library — search, domain and seniority filters, ordering, a detail panel with axes and gaps, and save-to-tracker | — |
 | `/method` | Method — the four stages, the axis weights, and a worked example computed live in the page | — |
+| `/anatomy` | Score anatomy — a live specimen selector that opens the axis arithmetic, evidence quotes, and gaps for all six bundled postings | — |
+| `/field-guide` | Field guide — an interactive pre-flight checklist, three questions to ask a score, translated fit bands, and limits | — |
 | `/pricing` | Pricing — monthly/annual toggle, capability comparison, FAQ | — |
 | `/evaluate` | Workspace — score a resume against a posting | required |
 | `/tracker` | Tracker - saved roles, the report behind each, and where it stands | required |
@@ -880,9 +882,9 @@ details.
 | `/account` | Profile, resume versions, application answers, password, session, delete account | required |
 | `/login`, `/verify`, `/reset`, `/auth/callback` | Sign-in, emailed code, choosing a new password, OAuth return | — |
 
-The role library, home page and method page score their sample resume **in the
-browser** so the lists render instantly; the workspace posts the same input to
-`/api/evaluate`. The two scorers are the same model — `src/lib/evaluate.ts` and
+The role library, home page, method page, score anatomy and field guide score
+their sample resume **in the browser** so the lists render instantly; the
+workspace posts the same input to `/api/evaluate`. The two scorers are the same model — `src/lib/evaluate.ts` and
 `java-backend/…/service/EvaluationService.java` — and are kept deliberately
 identical, rounding included, so one resume–posting pair gives the same number
 whichever side computes it.

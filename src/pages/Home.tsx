@@ -132,6 +132,46 @@ export default function Home() {
       <section className="section">
         <div className="section-head">
           <div>
+            <p className="eyebrow">Field notes</p>
+            <h2>Don’t just read the number. Read the specimen.</h2>
+          </div>
+          <p className="lede">
+            Two new ways into the same arithmetic: a live report opened up piece by piece, and a short
+            field guide for the moment before you send.
+          </p>
+        </div>
+
+        <div className="guide-teasers">
+          <Link className="guide-teaser" to="/anatomy">
+            <span className="guide-teaser-kicker">Score anatomy · specimen 01</span>
+            <span className="guide-teaser-title">
+              {FEATURED[0].job.company} — {FEATURED[0].job.title}
+            </span>
+            <span className="guide-teaser-score">
+              <b>{FEATURED[0].report.overall}</b>
+              <span className="meta">overall fit · confidence {FEATURED[0].report.confidence}</span>
+            </span>
+            <span className="guide-teaser-foot">
+              Open the axes, the evidence and the gaps <span aria-hidden="true">→</span>
+            </span>
+          </Link>
+
+          <Link className="guide-teaser guide-teaser-alt" to="/field-guide">
+            <span className="guide-teaser-kicker">Field guide · edition 01</span>
+            <span className="guide-teaser-title">How to read a fit score without letting it read you.</span>
+            <span className="guide-teaser-note">
+              Six pre-flight checks, three questions, and the bands translated into decisions.
+            </span>
+            <span className="guide-teaser-foot">
+              Read the field guide <span aria-hidden="true">→</span>
+            </span>
+          </Link>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="section-head">
+          <div>
             <p className="eyebrow">Demo corpus</p>
             <h2>One resume, six postings</h2>
           </div>
