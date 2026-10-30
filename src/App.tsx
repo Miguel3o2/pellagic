@@ -10,6 +10,7 @@ import Sourcing from './pages/Sourcing'
 import Method from './pages/Method'
 import Anatomy from './pages/Anatomy'
 import FieldGuide from './pages/FieldGuide'
+import About from './pages/About'
 import Pricing from './pages/Pricing'
 import Privacy from './pages/Privacy'
 import Terms from './pages/Terms'
@@ -93,6 +94,7 @@ export default function App() {
           <Route path="/method" element={<Method />} />
           <Route path="/anatomy" element={<Anatomy />} />
           <Route path="/field-guide" element={<FieldGuide />} />
+          <Route path="/about" element={<About />} />
           <Route path="/pricing" element={<Pricing />} />
           <Route path="/privacy" element={<Privacy />} />
           <Route path="/terms" element={<Terms />} />

@@ -5010,7 +5010,7 @@ button.pill.on {
 }
 
 .anatomy-hero .eyebrow {
-  color: var(--on-dark-muted);
+  color: #cbd5e1;
 }
 
 .anatomy-hero .eyebrow::before {
@@ -6061,5 +6061,456 @@ button.pill.on {
 
   .guide-cover {
     transform: none;
+  }
+}
+
+/* =====================================================================
+   About
+   ---------------------------------------------------------------------
+   The public "why" page. It borrows the dark specimen cover from the
+   score anatomy page, then opens into a quieter editorial layout: one
+   argument, five rules, the name, and the guardrails.
+   ===================================================================== */
+
+.about-page {
+  padding-top: 2rem;
+}
+
+.about-hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(18rem, 0.85fr);
+  gap: 2rem;
+  align-items: stretch;
+  padding: 3.5rem;
+  overflow: hidden;
+  border-radius: 28px;
+  background:
+    radial-gradient(80% 90% at 92% 4%, rgba(37, 99, 235, 0.24), transparent 58%),
+    var(--abyss);
+  color: var(--white);
+}
+
+.about-hero::after {
+  content: '';
+  position: absolute;
+  inset: auto -10% -65% 35%;
+  height: 90%;
+  background: radial-gradient(circle, rgba(51, 182, 214, 0.16), transparent 62%);
+  pointer-events: none;
+}
+
+.about-hero-copy {
+  position: relative;
+  z-index: 1;
+}
+
+.about-hero h1 {
+  max-width: 12ch;
+  margin: 0;
+  color: var(--white);
+  font-size: clamp(2.8rem, 4.8vw, 4.5rem);
+  font-weight: 700;
+  letter-spacing: -0.045em;
+  line-height: 1.02;
+}
+
+.about-hero .lede {
+  max-width: 38rem;
+  color: var(--on-dark-muted);
+}
+
+.about-hero .eyebrow {
+  color: #cbd5e1;
+}
+
+.about-hero .eyebrow::before {
+  background: var(--cyan-2);
+}
+
+.about-hero .btn {
+  border-color: var(--white);
+  background: var(--white);
+  color: var(--abyss);
+}
+
+.about-hero .btn:hover {
+  border-color: var(--cyan-2);
+  background: var(--cyan-2);
+  color: var(--abyss);
+}
+
+.about-hero .btn.ghost {
+  border-color: var(--line-dark);
+  background: transparent;
+  color: var(--on-dark);
+}
+
+.about-hero .btn.ghost:hover {
+  border-color: rgba(255, 255, 255, 0.32);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--on-dark);
+}
+
+.about-card {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  padding: 2rem;
+  border: 1px solid var(--line-dark);
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.about-card .meta {
+  color: var(--on-dark-muted);
+}
+
+.about-card-title {
+  margin: 0.2rem 0 0;
+  color: var(--white);
+  font-size: clamp(1.4rem, 2.2vw, 1.9rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.about-card-split {
+  display: grid;
+  gap: 0.8rem;
+  margin-top: 0.3rem;
+}
+
+.about-card-split > div {
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--line-dark);
+}
+
+.about-card-label {
+  display: block;
+  margin-bottom: 0.25rem;
+  color: var(--cyan-2);
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.about-card-split p {
+  margin: 0;
+  color: var(--on-dark-muted);
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.about-card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.9rem;
+  margin: auto 0 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line-dark);
+  color: var(--on-dark-muted);
+  font-family: var(--mono);
+  font-size: 0.7rem;
+}
+
+/* ---- About: the argument ------------------------------------------ */
+
+.about-section {
+  margin-top: 3.5rem;
+}
+
+.about-why {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(16rem, 0.85fr);
+  gap: 3rem;
+  align-items: start;
+}
+
+.about-why-copy h2 {
+  margin-bottom: 0.8rem;
+  font-size: clamp(1.8rem, 3vw, 2.5rem);
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+}
+
+.about-why-copy p {
+  color: var(--text-2);
+}
+
+.about-quote {
+  padding: 2rem;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: #f4f6f8;
+}
+
+.about-quote blockquote {
+  margin: 0 0 1rem;
+  color: var(--ink);
+  font-size: clamp(1.6rem, 2.6vw, 2.2rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.12;
+}
+
+.about-quote .meta {
+  margin: 0;
+}
+
+/* ---- About: principles -------------------------------------------- */
+
+.about-principles {
+  display: grid;
+  gap: 0;
+  margin-top: 1.5rem;
+  border-top: 1px solid var(--line);
+}
+
+.about-principle {
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr) 14rem;
+  gap: 1.5rem;
+  padding: 1.5rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.about-principle-number {
+  padding-top: 0.2rem;
+  color: var(--cyan);
+  font-family: var(--mono);
+  font-size: 0.85rem;
+}
+
+.about-principle h3 {
+  margin: 0 0 0.4rem;
+  font-size: 1.1rem;
+  line-height: 1.3;
+}
+
+.about-principle p {
+  color: var(--text-2);
+  font-size: 0.93rem;
+}
+
+.about-principle-note {
+  align-self: start;
+  padding-left: 1rem;
+  border-left: 2px solid var(--line-2);
+  color: var(--muted) !important;
+  font-size: 0.8rem !important;
+  font-style: italic;
+}
+
+/* ---- About: the name ---------------------------------------------- */
+
+.about-name {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 2.5rem;
+  align-items: center;
+  margin-top: 3.5rem;
+  padding: 3rem;
+  border: 1px solid #e4ddd0;
+  border-radius: 26px;
+  background:
+    radial-gradient(80% 90% at 8% 0%, rgba(180, 83, 9, 0.12), transparent 52%),
+    linear-gradient(135deg, #f3efe6, #fbfaf7 62%);
+}
+
+.about-name .eyebrow {
+  color: #8a5a2b;
+}
+
+.about-name .eyebrow::before {
+  background: #b45309;
+}
+
+.about-word {
+  margin: 0.4rem 0 0;
+  color: #b45309;
+  font-size: clamp(3.4rem, 7vw, 6rem);
+  font-weight: 700;
+  letter-spacing: -0.06em;
+  line-height: 0.9;
+}
+
+.about-pronunciation {
+  margin: 0.5rem 0 0;
+  color: #8a5a2b;
+  font-family: var(--mono);
+  font-size: 0.8rem;
+}
+
+.about-name-copy .about-definition {
+  margin-top: 0;
+  color: var(--ink);
+  font-size: clamp(1.3rem, 2.2vw, 1.7rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.about-name-copy p {
+  color: var(--text-2);
+}
+
+/* ---- About: the build --------------------------------------------- */
+
+.about-build {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+
+.about-build-card {
+  padding: 1.5rem;
+  border-top: 2px solid var(--ink);
+  border-radius: 0 0 18px 18px;
+  background: #fafafa;
+}
+
+.about-build-card .meta {
+  margin-bottom: 0.7rem;
+}
+
+.about-build-card h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1.05rem;
+  line-height: 1.3;
+}
+
+.about-build-card p {
+  color: var(--text-2);
+  font-size: 0.9rem;
+}
+
+/* ---- About: guardrails and close ---------------------------------- */
+
+.about-wont {
+  margin-top: 3.5rem;
+  padding: 2.5rem;
+  border-radius: 24px;
+  background: var(--ink);
+  color: var(--on-dark);
+}
+
+.about-wont .eyebrow {
+  color: var(--on-dark-muted);
+}
+
+.about-wont .eyebrow::before {
+  background: var(--cyan-2);
+}
+
+.about-wont h2 {
+  color: var(--white);
+}
+
+.about-wont-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem 2rem;
+  margin: 1.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.about-wont-list li {
+  display: flex;
+  gap: 0.7rem;
+  padding: 0.7rem 0;
+  border-top: 1px solid var(--line-dark);
+  color: var(--on-dark-muted);
+  font-size: 0.92rem;
+}
+
+.about-wont-list li::before {
+  content: '×';
+  color: var(--cyan-2);
+  font-family: var(--mono);
+}
+
+.about-cta {
+  margin-top: 3.5rem;
+  padding: 2.5rem;
+  border: 1px solid #e4ddd0;
+  border-radius: 24px;
+  background: linear-gradient(135deg, #f3efe6, #fff);
+}
+
+.about-cta h2 {
+  max-width: 18ch;
+}
+
+/* ---- About: responsive -------------------------------------------- */
+
+@media (max-width: 1024px) {
+  .about-hero,
+  .about-why,
+  .about-name {
+    grid-template-columns: 1fr;
+  }
+
+  .about-hero {
+    padding: 2.5rem;
+  }
+
+  .about-build {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .about-principle {
+    grid-template-columns: 3rem minmax(0, 1fr);
+  }
+
+  .about-principle-note {
+    grid-column: 2;
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
+@media (max-width: 720px) {
+  .about-page {
+    padding-top: 1rem;
+  }
+
+  .about-hero {
+    padding: 1.5rem;
+    border-radius: 20px;
+  }
+
+  .about-hero h1 {
+    max-width: none;
+    font-size: clamp(2.1rem, 10vw, 3rem);
+  }
+
+  .about-name,
+  .about-wont,
+  .about-cta {
+    padding: 1.5rem;
+    border-radius: 20px;
+  }
+
+  .about-build,
+  .about-wont-list {
+    grid-template-columns: 1fr;
+  }
+
+  .about-principle {
+    grid-template-columns: 1fr;
+    gap: 0.6rem;
+  }
+
+  .about-principle-note {
+    grid-column: auto;
+  }
+
+  .about-quote {
+    padding: 1.5rem;
   }
 }
