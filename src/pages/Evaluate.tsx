@@ -19,6 +19,7 @@ import {
   loadPendingJob,
   clearPendingJob,
 } from '../lib/evaluate'
+import type { AppConfig } from '../lib/api'
 import type { KeywordHit, ResumeEditResult } from '../types'
 
 const STAGES = [
@@ -70,13 +71,27 @@ export default function Evaluate() {
   const [stage, setStage] = useState(-1)
   const [status, setStatus] = useState<Status | null>(null)
   const [aiReady, setAiReady] = useState(false)
+  const [trainingCorpus, setTrainingCorpus] = useState<AppConfig['trainingCorpus']>({
+    enabled: false,
+    retentionDays: 365,
+    consentVersion: '2026-10-30',
+    minSamples: 20,
+    minGroup: 5,
+    minLift: 3,
+  })
+  const [consentToTraining, setConsentToTraining] = useState(false)
 
   // The AI buttons are only worth offering when a model provider is behind
-  // them. Ask once and stay honest: no provider, no enabled button.
+  // them. Ask once and stay honest: no provider, no enabled button. The same
+  // call says whether encrypted corpus storage is actually configured, so the
+  // consent checkbox never promises something the backend cannot do.
   useEffect(() => {
     let active = true
     void getConfig().then((config) => {
-      if (active) setAiReady(config.aiEditor)
+      if (active) {
+        setAiReady(config.aiEditor)
+        setTrainingCorpus(config.trainingCorpus)
+      }
     })
     return () => {
       active = false
@@ -150,14 +165,28 @@ export default function Evaluate() {
     }
     try {
       const job = resolveJob()
+      const consent = trainingCorpus.enabled && consentToTraining
       let report
       if (resumeFile) {
-        report = await evaluateResumeWithFile({ resumeFile, resumeName, job })
+        report = await evaluateResumeWithFile({
+          resumeFile,
+          resumeName,
+          job,
+          consentToTraining: consent,
+        })
       } else {
-        report = await evaluateResumeAPI({ resumeText: textToUse, resumeName, job })
+        report = await evaluateResumeAPI({
+          resumeText: textToUse,
+          resumeName,
+          job,
+          consentToTraining: consent,
+        })
       }
       saveResumeDraft(textToUse, resumeName)
       saveReport(report)
+      // Consent is per submission, not a sticky setting. A second run with a
+      // different resume must be opted in again.
+      setConsentToTraining(false)
       navigate('/report')
     } catch (error) {
       console.error('Evaluation failed:', error)
@@ -177,7 +206,14 @@ export default function Evaluate() {
     setAiFallback(null)
     try {
       const job = resolveJob()
-      const report = await evaluateResumeAPI({ resumeText, resumeName, job })
+      // This is a re-evaluation for the editor, not another submission: do not
+      // write a second copy of the same resume into the training corpus.
+      const report = await evaluateResumeAPI({
+        resumeText,
+        resumeName,
+        job,
+        consentToTraining: false,
+      })
 
       const missingSkills = report.keywords
         .filter((k: KeywordHit) => k.status === 'missing')
@@ -207,6 +243,8 @@ export default function Evaluate() {
       if (edited.fallback) {
         setAiFallback(edited.note ?? 'The model rewrote parts of the resume without marking them.')
         setStatus({ kind: 'info', text: edited.note ?? 'The model’s draft was discarded.' })
+      } else if (edited.note) {
+        setStatus({ kind: 'info', text: edited.note })
       }
 
       setEditedResume(edited.editedResume)
@@ -431,6 +469,26 @@ export default function Evaluate() {
         </div>
       </div>
 
+      {trainingCorpus.enabled && (
+        <label className="consent-row">
+          <input
+            type="checkbox"
+            checked={consentToTraining}
+            onChange={(e) => setConsentToTraining(e.target.checked)}
+          />
+          <span>
+            <strong>Store this resume to improve keyword evidence.</strong> Optional. If you tick
+            this, the resume text is encrypted at rest and kept for up to {trainingCorpus.retentionDays}{' '}
+            days. De-identified keyword observations are used to measure which terms are associated
+            with better scores. The AI editor only acts on a missing keyword after at least{' '}
+            {trainingCorpus.minSamples} samples, at least {trainingCorpus.minGroup} matched and{' '}
+            {trainingCorpus.minGroup} missing examples, and a measured lift of {trainingCorpus.minLift}{' '}
+            points. You can evaluate without ticking this.
+            <span className="meta"> Consent {trainingCorpus.consentVersion}.</span>
+          </span>
+        </label>
+      )}
+
       <div className="toolbar">
         <button className="btn" disabled={running} onClick={() => void run()}>
           {running ? 'Scoring…' : 'Run evaluation'}
@@ -483,10 +541,14 @@ export default function Evaluate() {
 
       <p className="hero-note" style={{ marginTop: '1rem', maxWidth: '48rem' }}>
         <strong>Auto-edit</strong> aligns your wording to the posting and repairs ATS structure without adding
-        experience it cannot find. <strong>AI edit</strong> is opt-in and marks every proposed insertion in
-        brackets before you accept it. Both leave missing skills as gaps.
+        experience it cannot find. <strong>AI edit</strong> is opt-in, marks every proposed insertion in
+        brackets before you accept it, and only acts on missing keywords with enough measured
+        evidence. Both leave unsupported skills as gaps.
         {!aiReady && (
           <> <strong>AI edit</strong> and <strong>Suggestions</strong> are switched off in this build — no model provider is configured on the backend.</>
+        )}
+        {!trainingCorpus.enabled && (
+          <> The keyword-evidence corpus is switched off in this build, so no new evidence is being collected. <strong>AI edit</strong> only acts on keywords that already clear the measured-evidence gate; otherwise it falls back to the automatic editor.</>
         )}
       </p>
 

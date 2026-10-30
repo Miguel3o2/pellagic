@@ -11,6 +11,10 @@ java-backend/data/
 *.mv.db
 *.trace.db
 
+# Consented resume corpus. The default location is inside java-backend/data,
+# which is already ignored; this also covers an operator-chosen root-level path.
+data/training/
+
 # Local environment.
 #
 # Broad on purpose. The old list named three files and would have let a real

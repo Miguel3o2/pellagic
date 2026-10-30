@@ -38,6 +38,7 @@ public class ProductionGuard {
     /** HMAC-SHA256 keys shorter than this are not worth protecting data with. */
     private static final int MIN_SECRET_BYTES = 32;
 
+    private final Environment environment;
     private final String activeProfiles;
     private final OneTimeCodeService codeService;
     private final String jwtSecret;
@@ -53,6 +54,7 @@ public class ProductionGuard {
                            @Value("${app.frontend-url}") String frontendUrl,
                            @Value("${app.allowed-origins}") String allowedOrigins,
                            @Value("${app.allow-unsafe-production:false}") boolean allowUnsafe) {
+        this.environment = environment;
         this.activeProfiles = String.join(",", Arrays.asList(environment.getActiveProfiles()));
         this.codeService = codeService;
         this.jwtSecret = jwtSecret;
@@ -144,6 +146,14 @@ public class ProductionGuard {
         if (localhost) {
             warnings.add("APP_ALLOWED_ORIGINS/APP_FRONTEND_URL still point at localhost, so the real "
                 + "site will be blocked by CORS and OAuth will redirect to the wrong place.");
+        }
+
+        boolean trainingCorpusEnabled = Boolean.parseBoolean(
+            environment.getProperty("app.training.corpus.enabled", "false"));
+        String trainingCorpusKey = environment.getProperty("app.training.corpus.key", "");
+        if (trainingCorpusEnabled && (trainingCorpusKey == null || trainingCorpusKey.isBlank())) {
+            warnings.add("TRAINING_CORPUS_ENABLED is true but TRAINING_CORPUS_KEY is unset. "
+                + "Consented resume storage will stay disabled rather than write plaintext.");
         }
 
         return warnings;

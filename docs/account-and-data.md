@@ -78,9 +78,10 @@ next request rather than whenever the token would have expired anyway.
 confirm, plus your password if the account has one.
 
 Everything the service holds goes with it, including every saved role, every
-report attached to one, every resume version kept on the account, and every
-sourcing decision you made. The shared public postings are not personal data and
-remain. The confirmation step exists because there is no undo.
+report attached to one, every resume version kept on the account, every
+consented keyword-corpus file, and every sourcing decision you made. The shared
+public postings are not personal data and remain. The confirmation step exists
+because there is no undo.
 
 ## Where your reports live
 
@@ -102,6 +103,33 @@ This is the part most people are surprised by, so it is worth stating plainly:
 
 So if you want an outcome to last, save the role to your tracker, or export the
 resume as PDF or DOCX and keep your notes beside it.
+
+## The keyword corpus (opt-in)
+
+The Evaluate page may show an optional checkbox: **Store this resume to improve
+keyword evidence.** It is off by default, and an evaluation works exactly the
+same whether or not you tick it.
+
+If you do tick it, the resume text is stored encrypted at rest, outside the web
+root, for up to 365 days. The corpus is linked to your signed-in account by a
+one-way hash, so an anonymous API caller cannot opt in: there would be no
+account whose deletion could remove the sample. A separate file records only
+de-identified keyword observations — the term, whether your resume matched it,
+the report score, and coarse posting context. That second file contains no
+resume text. The corpus is used to measure which keywords are associated with
+better reports.
+
+The AI editor only acts on a missing keyword after the corpus has enough
+matched and missing examples and a measured score lift above the configured
+threshold. Until then it falls back to the deterministic editor, which only
+surfaces wording your resume already supports. Correlation is not causation:
+clearing the threshold means "there is enough evidence to use this", not that
+adding the term guarantees a better score.
+
+Deleting your account deletes the corpus files that belong to it. The corpus
+stores a one-way hash of the account, not the email address, so deletion is an
+exact file delete. Samples also expire automatically after the retention
+window.
 
 ## Sourcing
 
@@ -157,10 +185,12 @@ signed in.
 Beyond that it stores only what you save: your tracker rows — the role's
 details, the posting text, the report, the pipeline status and your note — any
 resume versions you keep on the account: the text, the filename it arrived
-under, its SHA-256, and when it was saved; your sourcing decisions: whether you
-saved or passed over a public posting, the score, the reason, and the tracker row
-it became; and the application answers you enter
-for the runner: your name parts, contact details, links, work authorization,
+under, its SHA-256, and when it was saved; if you opt a submission into the
+keyword corpus, the encrypted resume text, a one-way account hash, and the
+de-identified keyword observations described above; your sourcing decisions:
+whether you saved or passed over a public posting, the score, the reason, and
+the tracker row it became; and the application answers you enter for the
+runner: your name parts, contact details, links, work authorization,
 sponsorship, salary expectation, notice period and how you heard about the role.
 If automation is on, it also stores your plan and allowance, the queue of
 prepared applications with the packet each one would send, and a ledger of

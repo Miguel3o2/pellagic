@@ -1,5 +1,6 @@
 package com.jobagentic.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.jobagentic.model.JobPosting;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -42,4 +43,23 @@ public class EvaluationRequest {
     @NotNull(message = "A job posting is required")
     @Valid
     private JobPosting job;
+
+    /**
+     * Explicit opt-in for the training corpus.
+     *
+     * <p>False by default, and the only value that causes a write. The
+     * evaluation itself is identical either way; this flag controls whether
+     * the resume text is stored, encrypted, for later keyword analysis.
+     */
+    @Builder.Default
+    private boolean consentToTraining = false;
+
+    /**
+     * A one-way hash of the signed-in account, set by the controller after the
+     * request is authenticated. It is never accepted from the request body; its
+     * only purpose is to let account deletion remove that person's consented
+     * samples without keeping their email in the corpus.
+     */
+    @JsonIgnore
+    private String consentSubjectHash;
 }

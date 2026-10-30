@@ -10,6 +10,7 @@ import com.jobagentic.repository.UserRepository;
 import com.jobagentic.service.AuditLog;
 import com.jobagentic.service.JWTService;
 import com.jobagentic.service.PasswordService;
+import com.jobagentic.service.ResumeCorpusStore;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -33,15 +34,18 @@ public class AccountController {
     private final PasswordService passwordService;
     private final JWTService jwtService;
     private final AuditLog auditLog;
+    private final ResumeCorpusStore resumeCorpusStore;
 
     public AccountController(UserRepository userRepository,
                              PasswordService passwordService,
                              JWTService jwtService,
-                             AuditLog auditLog) {
+                             AuditLog auditLog,
+                             ResumeCorpusStore resumeCorpusStore) {
         this.userRepository = userRepository;
         this.passwordService = passwordService;
         this.jwtService = jwtService;
         this.auditLog = auditLog;
+        this.resumeCorpusStore = resumeCorpusStore;
     }
 
     @GetMapping("/me")
@@ -135,6 +139,10 @@ public class AccountController {
         }
 
         userRepository.delete(user);
+        // The corpus stores only a one-way hash of the account, never the
+        // email. Deleting files whose names carry that hash is exact and does
+        // not require decrypting every other sample.
+        resumeCorpusStore.deleteBySubjectHash(ResumeCorpusStore.subjectHash(user.getEmail()));
         auditLog.accountDeleted(user.getId());
 
         return ResponseEntity.ok(Map.of("message", "Account deleted."));

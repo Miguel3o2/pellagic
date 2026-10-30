@@ -16,6 +16,7 @@
     "ml:smoke": "powershell -NoProfile -ExecutionPolicy Bypass -File ml/smoke.ps1",
     "ml:train": "powershell -NoProfile -ExecutionPolicy Bypass -File ml/train.ps1",
     "ml:evaluate": "powershell -NoProfile -ExecutionPolicy Bypass -File ml/evaluate.ps1",
+    "ml:keywords": "powershell -NoProfile -ExecutionPolicy Bypass -File ml/keywords.ps1",
     "ml:serve": "powershell -NoProfile -ExecutionPolicy Bypass -File ml/serve.ps1",
     "check": "npm run build && npm run check:secrets && npm run check:dependencies"
   },

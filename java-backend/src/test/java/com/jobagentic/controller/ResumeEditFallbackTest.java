@@ -2,7 +2,10 @@ package com.jobagentic.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jobagentic.service.AIResumeEditor;
+import com.jobagentic.service.KeywordEffectivenessService;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -15,10 +18,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -58,6 +65,14 @@ class ResumeEditFallbackTest {
 
     @MockitoBean
     private AIResumeEditor aiResumeEditor;
+
+    @MockitoBean
+    private KeywordEffectivenessService keywordEffectivenessService;
+
+    @BeforeEach
+    void allowEveryKeywordByDefault() {
+        when(keywordEffectivenessService.isEffective(anyString())).thenReturn(true);
+    }
 
     private Map<String, Object> body(boolean withJob) {
         Map<String, Object> job = new LinkedHashMap<>();
@@ -103,6 +118,47 @@ class ResumeEditFallbackTest {
             .andExpect(jsonPath("$.note", containsString("discarded")))
             .andExpect(jsonPath("$.editedResume", not(containsString("Helm"))))
             .andExpect(jsonPath("$.editedResume", containsString("PRIYA RAMAN")));
+    }
+
+    @Test
+    void theModelIsNotCalledWhenNoMissingKeywordHasEnoughEvidence() throws Exception {
+        when(keywordEffectivenessService.isEffective(anyString())).thenReturn(false);
+
+        mockMvc.perform(post("/api/edit-resume")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(body(true))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.fallback").value(true))
+            .andExpect(jsonPath("$.note", containsString("enough measured evidence")))
+            .andExpect(jsonPath("$.effectiveSkills").isEmpty())
+            .andExpect(jsonPath("$.skippedSkills", hasSize(2)))
+            .andExpect(jsonPath("$.editedResume", containsString("PRIYA RAMAN")));
+
+        verify(aiResumeEditor, never()).editResumeWithMissingSkills(anyString(), any(), anyString());
+    }
+
+    @Test
+    void onlyEffectiveMissingSkillsAreSentToTheModel() throws Exception {
+        when(keywordEffectivenessService.isEffective("Kubernetes")).thenReturn(true);
+        when(keywordEffectivenessService.isEffective("Terraform")).thenReturn(false);
+        when(aiResumeEditor.editResumeWithMissingSkills(anyString(), any(), anyString())).thenReturn(
+            RESUME.replace("Docker image the platform team deployed.",
+                "Docker image [and deployed it to Kubernetes] the platform team deployed."));
+
+        mockMvc.perform(post("/api/edit-resume")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(body(true))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.effectiveSkills", hasSize(1)))
+            .andExpect(jsonPath("$.effectiveSkills[0]").value("Kubernetes"))
+            .andExpect(jsonPath("$.skippedSkills", hasSize(1)))
+            .andExpect(jsonPath("$.skippedSkills[0]").value("Terraform"))
+            .andExpect(jsonPath("$.note", containsString("Terraform")));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<String>> skills = ArgumentCaptor.forClass(List.class);
+        verify(aiResumeEditor).editResumeWithMissingSkills(anyString(), skills.capture(), anyString());
+        assertThat(skills.getValue()).containsExactly("Kubernetes");
     }
 
     @Test

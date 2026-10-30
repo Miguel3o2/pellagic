@@ -285,6 +285,13 @@ The backend ships with safe local defaults; production must set the secrets.
 | `RERANKER_TOKEN` | *(empty)* | Optional bearer token shared with the sidecar |
 | `RERANKER_TIMEOUT_MS` | `3000` | Per-call timeout; a slow sidecar is skipped, not waited on |
 | `RERANKER_MAX_CHARS` | `40000` | Resume + posting ceiling for the advisory call |
+| `TRAINING_CORPUS_ENABLED` | `false` | Opt-in, encrypted storage of consented resume submissions |
+| `TRAINING_CORPUS_KEY` | *(unset)* | Base64-encoded 32-byte AES key. Required for storage; a missing key disables it |
+| `TRAINING_CORPUS_DIR` | `./data/training/resumes` | Protected corpus directory, outside the web root |
+| `TRAINING_CORPUS_RETENTION_DAYS` | `365` | Samples older than this are ignored and monthly files are purged |
+| `KEYWORD_MIN_SAMPLES` | `20` | Minimum observations before a keyword can be called effective |
+| `KEYWORD_MIN_GROUP` | `5` | Minimum matched and missing observations in each comparison group |
+| `KEYWORD_MIN_LIFT` | `3.0` | Minimum mean-score lift (matched minus missing) for an effective keyword |
 | `SPRING_MAIL_HOST` / `_PORT` / `_USERNAME` / `_PASSWORD` | *(unset)* | **Required in production** — without them nobody can verify an account |
 | `MAIL_FROM` | `SPRING_MAIL_USERNAME` | From address. Following the mail account is what Gmail requires |
 | `SIGNUP_ALLOWED_DOMAINS` | `gmail.com,googlemail.com` | Comma-separated allow-list for sign-up. Empty means any domain |
@@ -422,6 +429,64 @@ brackets, is thrown away and the endpoint answers with the deterministic editor'
 work instead, marked `fallback: true` with a `note`. The panel retitles itself to
 match. The rule is what makes the panel's "Insertions marked in [brackets]" line
 true rather than aspirational; `ResumeEditGuardTest` pins the cases.
+
+### Consented resume corpus and keyword evidence (optional)
+
+The corpus is **off by default**, and it is **opt-in per submission**. The
+Evaluate page shows a checkbox only when the backend has a valid
+`TRAINING_CORPUS_KEY`; leaving it unticked evaluates the resume exactly as
+before and writes nothing. The API field is `consentToTraining`, false unless
+the caller sends `true`. Storage is also account-linked: an unauthenticated API
+caller can still evaluate, but it cannot opt in, because there would be no
+account whose deletion could remove the sample.
+
+When storage is enabled, a consented submission writes two streams under
+`TRAINING_CORPUS_DIR`:
+
+- `resumes-YYYY-MM/<subject-hash>-<sample-id>.jsonl.enc` — the raw resume text,
+  encrypted with AES-256-GCM. Each file is an envelope with a fresh 96-bit IV
+  and a 128-bit tag.
+- `keyword-observations-YYYY-MM/<subject-hash>-<sample-id>.jsonl` —
+  de-identified rows containing the keyword, its matched/partial/missing
+  status, the report score, coarse posting context, and a SHA-256 hash of the
+  resume. **No resume text is in this file.**
+
+The directory is outside the web root. On POSIX filesystems it is narrowed to
+`rwx------` / `rw-------`; on Windows the ACL is narrowed to the service
+account where the filesystem supports it. The store fails closed: if the key is
+missing or invalid, it disables storage rather than writing plaintext. A write
+failure is logged and the evaluation still returns.
+
+Retention is 365 days by default. Older observations are ignored by the
+analysis, and monthly files whose month is entirely past the cutoff are deleted
+when the next sample is written. Rotating the key makes existing encrypted
+samples unreadable; export them before rotating. Deleting an account also
+deletes every corpus file whose name carries that account's one-way hash; the
+email itself is never stored in the corpus.
+
+**The AI action gate.** `KeywordEffectivenessService` compares the mean report
+score when a term is matched with the mean when it is missing. A term is
+`effective` only when it has at least `KEYWORD_MIN_SAMPLES` observations, at
+least `KEYWORD_MIN_GROUP` matched and missing examples, and a lift of at least
+`KEYWORD_MIN_LIFT` points. `/api/edit-resume` filters the missing-skill list
+through that gate before calling the model. If no term qualifies, the model is
+not called: the endpoint returns the deterministic editor's work with
+`fallback: true` and a note explaining why. If some terms qualify, only those
+are sent, and the response names the terms that were skipped. Correlation is not
+causation; the gate is a conservative "enough evidence to use" threshold, not a
+guarantee that adding a term improves a score.
+
+The de-identified observations can be analysed offline without decrypting any
+resume:
+
+```powershell
+npm run ml:keywords
+```
+
+That writes `ml/models/keyword-effectiveness.json` (ignored by git) with the
+same per-term statistics and a small logistic-regression baseline over keyword
+presence. The production gate remains the deterministic statistical check; the
+offline model is for analysis and comparison, not an automatic replacement.
 
 ### Social sign-in (optional)
 

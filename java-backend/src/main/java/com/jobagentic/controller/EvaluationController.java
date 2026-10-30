@@ -20,8 +20,10 @@ import com.jobagentic.service.DOCXGenerator;
 import com.jobagentic.service.EvaluationService;
 import com.jobagentic.service.FileExtractionService;
 import com.jobagentic.service.InterviewPrepService;
+import com.jobagentic.service.KeywordEffectivenessService;
 import com.jobagentic.service.PDFGenerator;
 import com.jobagentic.service.RerankerService;
+import com.jobagentic.service.ResumeCorpusStore;
 import com.jobagentic.service.ResumeEditGuard;
 import com.jobagentic.service.ResumeEditorService;
 import com.jobagentic.util.DownloadNames;
@@ -35,11 +37,13 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -59,6 +63,8 @@ public class EvaluationController {
     private final CoverLetterService coverLetterService;
     private final InterviewPrepService interviewPrepService;
     private final RerankerService rerankerService;
+    private final ResumeCorpusStore resumeCorpusStore;
+    private final KeywordEffectivenessService keywordEffectivenessService;
     private final ObjectMapper objectMapper;
     private final Validator validator;
 
@@ -72,6 +78,8 @@ public class EvaluationController {
                                 CoverLetterService coverLetterService,
                                 InterviewPrepService interviewPrepService,
                                 RerankerService rerankerService,
+                                ResumeCorpusStore resumeCorpusStore,
+                                KeywordEffectivenessService keywordEffectivenessService,
                                 ObjectMapper objectMapper,
                                 Validator validator) {
         this.evaluationService = evaluationService;
@@ -83,6 +91,8 @@ public class EvaluationController {
         this.coverLetterService = coverLetterService;
         this.interviewPrepService = interviewPrepService;
         this.rerankerService = rerankerService;
+        this.resumeCorpusStore = resumeCorpusStore;
+        this.keywordEffectivenessService = keywordEffectivenessService;
         this.objectMapper = objectMapper;
         this.validator = validator;
     }
@@ -94,10 +104,16 @@ public class EvaluationController {
     }
 
     @PostMapping("/evaluate")
-    public ResponseEntity<?> evaluateResume(@Valid @RequestBody EvaluationRequest request) {
+    public ResponseEntity<?> evaluateResume(@Valid @RequestBody EvaluationRequest request,
+                                            Authentication authentication) {
         try {
+            request.setConsentSubjectHash(subjectHash(authentication));
             EvaluationReport report = evaluationService.evaluateResume(request);
             rerankerService.enrich(report, request.getResumeText(), request.getJob());
+            if (request.isConsentToTraining()
+                    && resumeCorpusStore.store(request, report, "paste")) {
+                keywordEffectivenessService.refresh();
+            }
             return ResponseEntity.ok(report);
         } catch (Exception e) {
             return failure(HttpStatus.INTERNAL_SERVER_ERROR, "Evaluation failed", e);
@@ -141,7 +157,9 @@ public class EvaluationController {
     public ResponseEntity<?> evaluateResumeWithFile(
             @RequestParam("resumeFile") MultipartFile resumeFile,
             @RequestParam("resumeName") String resumeName,
-            @RequestParam("job") String jobJson) {
+            @RequestParam("job") String jobJson,
+            @RequestParam(value = "consentToTraining", defaultValue = "false") boolean consentToTraining,
+            Authentication authentication) {
         try {
             if (resumeFile.isEmpty()) {
                 return ResponseEntity.badRequest()
@@ -204,10 +222,16 @@ public class EvaluationController {
                 .resumeText(resumeText)
                 .resumeName(resumeName)
                 .job(job)
+                .consentToTraining(consentToTraining)
+                .consentSubjectHash(subjectHash(authentication))
                 .build();
 
             EvaluationReport report = evaluationService.evaluateResume(request);
             rerankerService.enrich(report, request.getResumeText(), request.getJob());
+            if (request.isConsentToTraining()
+                    && resumeCorpusStore.store(request, report, "file")) {
+                keywordEffectivenessService.refresh();
+            }
             return ResponseEntity.ok(report);
 
         } catch (IllegalArgumentException e) {
@@ -227,9 +251,41 @@ public class EvaluationController {
     @PostMapping("/edit-resume")
     public ResponseEntity<?> editResumeWithAI(@Valid @RequestBody ResumeEditRequest request) {
         try {
+            // The model may only act on keywords that have measured evidence.
+            // Everything else is left as a gap; the local editor can still
+            // surface wording the resume already supports, but that is not an
+            // AI action and is labelled as such.
+            List<String> requested = request.getMissingSkills() == null
+                ? List.of() : request.getMissingSkills();
+            Set<String> effective = new LinkedHashSet<>();
+            Set<String> skipped = new LinkedHashSet<>();
+            for (String term : requested) {
+                if (term == null || term.isBlank()) {
+                    continue;
+                }
+                String trimmed = term.trim();
+                if (keywordEffectivenessService.isEffective(trimmed)) {
+                    effective.add(trimmed);
+                } else {
+                    skipped.add(trimmed);
+                }
+            }
+
+            Map<String, Object> response = new HashMap<>();
+            response.put("originalResume", request.getOriginalResume());
+            response.put("effectiveSkills", List.copyOf(effective));
+            response.put("skippedSkills", List.copyOf(skipped));
+
+            if (effective.isEmpty()) {
+                String note = "The AI editor did not run: none of the missing keywords has enough "
+                    + "measured evidence yet. The automatic editor below only surfaces wording your "
+                    + "resume already supports.";
+                return ResponseEntity.ok(fallbackToLocalEditor(request, note, response));
+            }
+
             String raw = aiResumeEditor.editResumeWithMissingSkills(
                 request.getOriginalResume(),
-                request.getMissingSkills(),
+                List.copyOf(effective),
                 request.getJobDescription()
             );
 
@@ -240,17 +296,25 @@ public class EvaluationController {
             String draft = ResumeEditGuard.sanitize(raw);
             List<String> violations = ResumeEditGuard.violations(request.getOriginalResume(), draft);
 
-            Map<String, Object> response = new HashMap<>();
-            response.put("originalResume", request.getOriginalResume());
-
             if (violations.isEmpty()) {
                 response.put("editedResume", draft);
+                if (!skipped.isEmpty()) {
+                    response.put("note",
+                        "The AI editor acted only on keywords with measured evidence: "
+                            + String.join(", ", effective)
+                            + ". It left these alone because there is not enough evidence yet: "
+                            + String.join(", ", skipped) + ".");
+                }
                 return ResponseEntity.ok(response);
             }
 
             logger.warn("Discarded an AI resume draft for {}: {}",
                 request.getResumeName(), String.join("; ", violations));
-            return ResponseEntity.ok(fallbackToLocalEditor(request, violations, response));
+            String note = "The model rewrote parts of the resume without marking them, so its draft "
+                + "was discarded: " + String.join("; ", violations)
+                + ". What follows is the automatic editor's work, which keeps what your resume "
+                + "already evidences and reports the rest as gaps.";
+            return ResponseEntity.ok(fallbackToLocalEditor(request, note, response));
 
         } catch (IllegalStateException e) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
@@ -272,14 +336,15 @@ public class EvaluationController {
     }
 
     /**
-     * What the user gets when the model breaks the rule. The local editor
-     * rewrites only what the resume already evidences and reports the rest as
-     * gaps, so it is always a truthful answer — just not a model-written one.
-     * Saying so is part of the answer: a panel headed "AI-edited resume" holding
-     * the local editor's work would be a lie about its own provenance.
+     * What the user gets when the model breaks the rule or has no keyword with
+     * enough evidence. The local editor rewrites only what the resume already
+     * evidences and reports the rest as gaps, so it is always a truthful
+     * answer — just not a model-written one. Saying so is part of the answer: a
+     * panel headed "AI-edited resume" holding the local editor's work would be
+     * a lie about its own provenance.
      */
     private Map<String, Object> fallbackToLocalEditor(ResumeEditRequest request,
-                                                      List<String> violations,
+                                                      String note,
                                                       Map<String, Object> response) {
         JobPosting job = request.getJob();
         if (job == null) {
@@ -291,11 +356,7 @@ public class EvaluationController {
 
         response.put("editedResume", local.getEditedResume());
         response.put("fallback", true);
-        response.put("note",
-            "The model rewrote parts of the resume without marking them, so its draft was discarded: "
-                + String.join("; ", violations)
-                + ". What follows is the automatic editor's work, which keeps what your resume already "
-                + "evidences and reports the rest as gaps.");
+        response.put("note", note);
         return response;
     }
 
@@ -444,6 +505,16 @@ public class EvaluationController {
         } catch (Exception e) {
             return failure(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to generate suggestions", e);
         }
+    }
+
+    private String subjectHash(Authentication authentication) {
+        // Consent storage is account-linked so deletion can be exact. An
+        // unauthenticated caller can still evaluate; it just cannot opt in.
+        if (authentication == null
+                || authentication instanceof org.springframework.security.authentication.AnonymousAuthenticationToken) {
+            return null;
+        }
+        return ResumeCorpusStore.subjectHash(authentication.getName());
     }
 
     /**

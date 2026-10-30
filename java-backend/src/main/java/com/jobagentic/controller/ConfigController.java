@@ -2,6 +2,8 @@ package com.jobagentic.controller;
 
 import com.jobagentic.service.AIResumeEditor;
 import com.jobagentic.service.EmailPolicy;
+import com.jobagentic.service.KeywordEffectivenessService;
+import com.jobagentic.service.ResumeCorpusStore;
 import com.jobagentic.service.TwoFactorAuthService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
@@ -28,15 +30,21 @@ public class ConfigController {
     private final TwoFactorAuthService twoFactorAuthService;
     private final AIResumeEditor aiResumeEditor;
     private final EmailPolicy emailPolicy;
+    private final ResumeCorpusStore resumeCorpusStore;
+    private final KeywordEffectivenessService keywordEffectivenessService;
 
     public ConfigController(ObjectProvider<ClientRegistrationRepository> registrations,
                             TwoFactorAuthService twoFactorAuthService,
                             AIResumeEditor aiResumeEditor,
-                            EmailPolicy emailPolicy) {
+                            EmailPolicy emailPolicy,
+                            ResumeCorpusStore resumeCorpusStore,
+                            KeywordEffectivenessService keywordEffectivenessService) {
         this.registrations = registrations;
         this.twoFactorAuthService = twoFactorAuthService;
         this.aiResumeEditor = aiResumeEditor;
         this.emailPolicy = emailPolicy;
+        this.resumeCorpusStore = resumeCorpusStore;
+        this.keywordEffectivenessService = keywordEffectivenessService;
     }
 
     @GetMapping
@@ -47,7 +55,18 @@ public class ConfigController {
             "aiEditor", aiResumeEditor.isConfigured(),
             // Empty means any domain is accepted; the signup page uses this to
             // say what is expected before anyone submits the form.
-            "signupDomains", emailPolicy.allowedDomains()
+            "signupDomains", emailPolicy.allowedDomains(),
+            // The consent checkbox is only shown when encrypted storage is
+            // actually configured. The thresholds are public because the UI
+            // explains what "enough evidence" means before the user opts in.
+            "trainingCorpus", Map.of(
+                "enabled", resumeCorpusStore.isEnabled(),
+                "retentionDays", resumeCorpusStore.retentionDays(),
+                "consentVersion", resumeCorpusStore.consentVersion(),
+                "minSamples", keywordEffectivenessService.minSamples(),
+                "minGroup", keywordEffectivenessService.minGroup(),
+                "minLift", keywordEffectivenessService.minLift()
+            )
         );
     }
 

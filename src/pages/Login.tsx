@@ -86,6 +86,14 @@ export default function Login() {
     codeDelivery: 'console',
     aiEditor: false,
     signupDomains: [],
+    trainingCorpus: {
+      enabled: false,
+      retentionDays: 365,
+      consentVersion: '2026-10-30',
+      minSamples: 20,
+      minGroup: 5,
+      minLift: 3,
+    },
   })
 
   useEffect(() => {

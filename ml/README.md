@@ -238,10 +238,33 @@ The app reaches the sidecar at `http://reranker:8090` by service name. If you
 run the sidecar on the host instead, set `RERANKER_URL` to
 `http://host.docker.internal:8090` (Docker Desktop) and enable it explicitly.
 
+## Keyword evidence (consented corpus)
+
+The product also has a separate, opt-in corpus for keyword effectiveness. It is
+not the reranker and does not train this checkpoint. When the backend is
+configured with `TRAINING_CORPUS_ENABLED=true` and a valid
+`TRAINING_CORPUS_KEY`, a submission is stored only if the user ticks consent.
+The raw resume is AES-GCM encrypted; the analysis reads separate
+de-identified `keyword-observations-YYYY-MM/*.jsonl` files that contain no
+resume text.
+
+Analyse it without decrypting anything:
+
+```powershell
+npm run ml:keywords
+```
+
+The script writes `ml/models/keyword-effectiveness.json` (ignored by git) with
+per-term sample counts, matched/missing averages, lift, the same effective flag
+the Java gate uses, and a small logistic-regression baseline over keyword
+presence. The production AI gate remains the deterministic Java check; the
+baseline is an offline comparison, not an automatic replacement.
+
 ## What this does not do
 
-- It does not train on customer resumes. That needs a privacy and data-governance
-  decision first.
+- This reranker does not train on customer resumes. The separate keyword
+  pipeline above does, but only from explicitly consented, de-identified
+  observations; it never feeds this reranker.
 - It does not replace `src/lib/evaluate.ts` or `EvaluationService.java`. The
   optional sidecar is advisory; `overall` and `verdict` remain deterministic.
 - It does not generate resume edits or add skills. The deterministic editor and

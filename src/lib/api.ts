@@ -114,6 +114,16 @@ export async function resetPassword(input: {
   return data
 }
 
+export interface TrainingCorpusConfig {
+  /** True only when the backend has a valid encryption key and storage is on. */
+  enabled: boolean
+  retentionDays: number
+  consentVersion: string
+  minSamples: number
+  minGroup: number
+  minLift: number
+}
+
 export interface AppConfig {
   providers: string[]
   codeDelivery: 'email' | 'console'
@@ -124,6 +134,8 @@ export interface AppConfig {
    * Empty means the backend accepts any domain.
    */
   signupDomains: string[]
+  /** Opt-in, encrypted resume corpus and the evidence thresholds behind AI edits. */
+  trainingCorpus: TrainingCorpusConfig
 }
 
 /** The shape to fall back on when the backend cannot be reached. */
@@ -132,6 +144,14 @@ const FALLBACK_CONFIG: AppConfig = {
   codeDelivery: 'console',
   aiEditor: false,
   signupDomains: [],
+  trainingCorpus: {
+    enabled: false,
+    retentionDays: 365,
+    consentVersion: '2026-10-30',
+    minSamples: 20,
+    minGroup: 5,
+    minLift: 3,
+  },
 }
 
 /** Runtime capabilities of the backend. Falls back to safe defaults when offline. */
@@ -142,11 +162,21 @@ export async function getConfig(): Promise<AppConfig> {
       return { ...FALLBACK_CONFIG }
     }
     const data = await response.json()
+    const corpus = data.trainingCorpus ?? {}
     return {
       providers: Array.isArray(data.providers) ? data.providers : [],
       codeDelivery: data.codeDelivery === 'email' ? 'email' : 'console',
       aiEditor: data.aiEditor === true,
       signupDomains: Array.isArray(data.signupDomains) ? data.signupDomains : [],
+      trainingCorpus: {
+        enabled: corpus.enabled === true,
+        retentionDays: Number.isFinite(corpus.retentionDays) ? corpus.retentionDays : 365,
+        consentVersion:
+          typeof corpus.consentVersion === 'string' ? corpus.consentVersion : '2026-10-30',
+        minSamples: Number.isFinite(corpus.minSamples) ? corpus.minSamples : 20,
+        minGroup: Number.isFinite(corpus.minGroup) ? corpus.minGroup : 5,
+        minLift: Number.isFinite(corpus.minLift) ? corpus.minLift : 3,
+      },
     }
   } catch {
     return { ...FALLBACK_CONFIG }
@@ -201,6 +231,8 @@ export async function evaluateResume(input: {
   resumeText: string
   resumeName: string
   job: any
+  /** Explicit opt-in; false or omitted means the resume is not stored. */
+  consentToTraining?: boolean
 }) {
   const response = await ensureOk(
     await safeFetch(`${API_BASE_URL}/api/evaluate`, {
@@ -221,11 +253,14 @@ export async function evaluateResumeWithFile(input: {
   resumeFile: File
   resumeName: string
   job: any
+  /** Explicit opt-in; false or omitted means the resume is not stored. */
+  consentToTraining?: boolean
 }) {
   const formData = new FormData()
   formData.append('resumeFile', input.resumeFile)
   formData.append('resumeName', input.resumeName)
   formData.append('job', JSON.stringify(input.job))
+  formData.append('consentToTraining', String(input.consentToTraining === true))
 
   const response = await ensureOk(
     await safeFetch(`${API_BASE_URL}/api/evaluate/file`, {
@@ -249,6 +284,10 @@ export type AIResumeEdit = {
   originalResume?: string
   fallback?: boolean
   note?: string
+  /** Missing terms that cleared the evidence gate and were sent to the model. */
+  effectiveSkills?: string[]
+  /** Missing terms left alone because there is not enough measured evidence. */
+  skippedSkills?: string[]
 }
 
 export async function editResumeWithAI(input: {
