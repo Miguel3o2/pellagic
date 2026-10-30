@@ -122,6 +122,7 @@ export default function App() {
           <Route path="/anatomy" element={<Anatomy />} />
           <Route path="/field-guide" element={<FieldGuide />} />
           <Route path="/about" element={<About />} />
+          <Route path="/about-us" element={<Navigate to="/about" replace />} />
           <Route path="/pricing" element={<Pricing />} />
           <Route path="/privacy" element={<Privacy />} />
           <Route path="/terms" element={<Terms />} />

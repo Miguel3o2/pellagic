@@ -874,7 +874,7 @@ details.
 | `/method` | Method — the four stages, the axis weights, and a worked example computed live in the page | — |
 | `/anatomy` | Score anatomy — a live specimen selector that opens the axis arithmetic, evidence quotes, and gaps for all six bundled postings | — |
 | `/field-guide` | Field guide — an interactive pre-flight checklist, three questions to ask a score, translated fit bands, and limits | — |
-| `/about` | About — why the product exists, the five rules it keeps, the name, the build, and the guardrails | — |
+| `/about` | About — why the product exists, who it is for, the five rules it keeps, the name, the build, the FAQ, and the guardrails; `/about-us` redirects here | — |
 | `/pricing` | Pricing — monthly/annual toggle, capability comparison, FAQ | — |
 | `/evaluate` | Workspace — score a resume against a posting | required |
 | `/tracker` | Tracker - saved roles, the report behind each, and where it stands | required |

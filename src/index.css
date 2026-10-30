@@ -6514,3 +6514,99 @@ button.pill.on {
     padding: 1.5rem;
   }
 }
+
+/* ---- About: audience ---------------------------------------------- */
+
+.about-audience {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+
+.about-audience-card {
+  padding: 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: #f8fafc;
+}
+
+.about-audience-card .meta {
+  margin-bottom: 0.7rem;
+}
+
+.about-audience-card h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1.05rem;
+  line-height: 1.3;
+}
+
+.about-audience-card p {
+  color: var(--text-2);
+  font-size: 0.9rem;
+}
+
+/* ---- About: FAQ --------------------------------------------------- */
+
+.about-faq {
+  margin-top: 1.5rem;
+  border-top: 1px solid var(--line);
+}
+
+.about-faq-item {
+  border-bottom: 1px solid var(--line);
+}
+
+.about-faq-item summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.1rem 0;
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+  list-style: none;
+}
+
+.about-faq-item summary::-webkit-details-marker {
+  display: none;
+}
+
+.about-faq-item summary::after {
+  content: '+';
+  flex: 0 0 auto;
+  color: var(--cyan);
+  font-family: var(--mono);
+  font-size: 1.1rem;
+  font-weight: 500;
+}
+
+.about-faq-item[open] summary::after {
+  content: '−';
+}
+
+.about-faq-item summary:focus-visible {
+  outline: 2px solid var(--sea);
+  outline-offset: 4px;
+}
+
+.about-faq-item p {
+  max-width: 48rem;
+  margin: 0 0 1.2rem;
+  color: var(--text-2);
+  font-size: 0.95rem;
+}
+
+@media (max-width: 1024px) {
+  .about-audience {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .about-audience {
+    grid-template-columns: 1fr;
+  }
+}

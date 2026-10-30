@@ -59,12 +59,58 @@ const WONT = [
   'Sell a score as a promise about an outcome.',
 ]
 
+const AUDIENCE = [
+  {
+    label: 'Career switchers',
+    title: 'Translate what carries over.',
+    body: 'The score separates the skills you can bring now from the ones the posting still expects you to learn. It gives the transition a vocabulary instead of a shrug.',
+  },
+  {
+    label: 'Returners',
+    title: 'Make the gap legible.',
+    body: 'A break is not a blank. The report can show the experience that still counts, and name the parts of the posting that need a direct answer.',
+  },
+  {
+    label: 'Anyone applying this week',
+    title: 'Read the posting before the rewrite.',
+    body: 'Before spending an evening on a letter, see which requirements are central, which are boilerplate, and where the resume already has evidence.',
+  },
+]
+
+const FAQ = [
+  {
+    question: 'Is Pelagic an ATS?',
+    answer:
+      'No. An applicant tracking system screens candidates for an employer. Pelagic reads one posting and one resume for the person applying, then shows the evidence behind each axis. It does not submit applications or rank candidates for anyone else.',
+  },
+  {
+    question: 'Does it write experience I do not have?',
+    answer:
+      'No. The editor can re-order real work and use the posting’s vocabulary for a skill you already show. It cannot add a job, a project, a tool or a year that is not in the document. Missing requirements stay visible as gaps.',
+  },
+  {
+    question: 'Why is the score deterministic?',
+    answer:
+      'The product score is arithmetic over five published axes: skills, experience, stack, seniority and domain. The same resume and posting produce the same number every time. The optional AI is advisory and never becomes the score.',
+  },
+  {
+    question: 'Do I need an account?',
+    answer:
+      'The role library and score anatomy are open. The workspace, saved reports and tracker need an account so the report has somewhere to live. The Free plan covers the evaluation workspace; paid plans add application automation.',
+  },
+  {
+    question: 'What does the AI actually do?',
+    answer:
+      'It is an optional second opinion. It can suggest a clearer sentence from evidence already on the resume, and it is gated by measured keyword evidence. It is not required to score a role, and turning it off does not change the product score.',
+  },
+]
+
 export default function About() {
   return (
     <div className="page about-page">
       <header className="about-hero">
         <div className="about-hero-copy">
-          <p className="eyebrow">About Pelagic</p>
+          <p className="eyebrow">About us</p>
           <h1>A clear reading of open water.</h1>
           <p className="lede">
             Pelagic scores a resume against a specific job posting, then shows you the evidence behind
@@ -128,8 +174,22 @@ export default function About() {
         </aside>
       </section>
 
+      <section className="about-section" aria-labelledby="about-audience">
+        <p className="eyebrow">02 / Who it is for</p>
+        <h2 id="about-audience">Built for the person making the application.</h2>
+        <div className="about-audience">
+          {AUDIENCE.map((item) => (
+            <article className="about-audience-card" key={item.label}>
+              <p className="meta">{item.label}</p>
+              <h3>{item.title}</h3>
+              <p>{item.body}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+
       <section className="about-section" aria-labelledby="about-beliefs">
-        <p className="eyebrow">02 / What we believe</p>
+        <p className="eyebrow">03 / What we believe</p>
         <h2 id="about-beliefs">Five rules we do not bend.</h2>
         <div className="about-principles">
           {PRINCIPLES.map((principle) => (
@@ -147,7 +207,7 @@ export default function About() {
 
       <section className="about-name" aria-labelledby="about-name-title">
         <div>
-          <p className="eyebrow">03 / The name</p>
+          <p className="eyebrow">04 / The name</p>
           <p className="about-word" id="about-name-title">
             pelagic
           </p>
@@ -167,7 +227,7 @@ export default function About() {
       </section>
 
       <section className="about-section" aria-labelledby="about-build">
-        <p className="eyebrow">04 / How it is built</p>
+        <p className="eyebrow">05 / How it is built</p>
         <h2 id="about-build">Small, visible, and deliberately boring.</h2>
         <div className="about-build">
           {BUILD.map((item) => (
@@ -180,8 +240,21 @@ export default function About() {
         </div>
       </section>
 
+      <section className="about-section" aria-labelledby="about-faq">
+        <p className="eyebrow">06 / Questions</p>
+        <h2 id="about-faq">The short answers.</h2>
+        <div className="about-faq">
+          {FAQ.map((item) => (
+            <details className="about-faq-item" key={item.question}>
+              <summary>{item.question}</summary>
+              <p>{item.answer}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+
       <section className="about-wont" aria-labelledby="about-wont">
-        <p className="eyebrow">05 / The guardrails</p>
+        <p className="eyebrow">07 / The guardrails</p>
         <h2 id="about-wont">What we will not do.</h2>
         <ul className="about-wont-list">
           {WONT.map((item) => (
