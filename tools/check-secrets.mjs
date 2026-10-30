@@ -93,6 +93,14 @@ const RULES = [
     pattern: /\bGOCSPX-[A-Za-z0-9_\-]{10,}/g,
   },
   {
+    name: 'Stripe secret key',
+    pattern: /\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}/g,
+  },
+  {
+    name: 'Stripe webhook secret',
+    pattern: /\bwhsec_[A-Za-z0-9]{16,}/g,
+  },
+  {
     name: 'JWT secret set to a literal',
     pattern: /\bjwt[._-]?secret\s*[:=]\s*["']?[A-Za-z0-9_\-]{24,}/gi,
   },

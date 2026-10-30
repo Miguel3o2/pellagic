@@ -21,6 +21,7 @@ import {
 } from '../lib/evaluate'
 import type { AppConfig } from '../lib/api'
 import type { KeywordHit, ResumeEditResult } from '../types'
+import { track } from '../lib/analytics'
 
 const STAGES = [
   'Normalizing resume & posting',
@@ -158,6 +159,12 @@ export default function Evaluate() {
       setStatus({ kind: 'error', text: 'Add a job description before running an evaluation.' })
       return
     }
+    const consent = trainingCorpus.enabled && consentToTraining
+    track('evaluation_started', {
+      has_file: Boolean(resumeFile),
+      custom_job: customJd,
+      consent_to_corpus: consent,
+    })
     setRunning(true)
     for (let i = 0; i < STAGES.length; i += 1) {
       setStage(i)
@@ -165,7 +172,6 @@ export default function Evaluate() {
     }
     try {
       const job = resolveJob()
-      const consent = trainingCorpus.enabled && consentToTraining
       let report
       if (resumeFile) {
         report = await evaluateResumeWithFile({
@@ -184,12 +190,19 @@ export default function Evaluate() {
       }
       saveResumeDraft(textToUse, resumeName)
       saveReport(report)
+      track('evaluation_completed', {
+        overall: report.overall,
+        verdict: report.verdict,
+        has_file: Boolean(resumeFile),
+        consent_to_corpus: consent,
+      })
       // Consent is per submission, not a sticky setting. A second run with a
       // different resume must be opted in again.
       setConsentToTraining(false)
       navigate('/report')
     } catch (error) {
       console.error('Evaluation failed:', error)
+      track('evaluation_failed')
       setStatus({ kind: 'error', text: 'Evaluation failed. Check that the backend server is running, then try again.' })
       setRunning(false)
     }
@@ -202,6 +215,7 @@ export default function Evaluate() {
     }
 
     setStatus(null)
+    track('resume_edit_started', { mode: 'ai' })
     setAiEditing(true)
     setAiFallback(null)
     try {
@@ -248,9 +262,14 @@ export default function Evaluate() {
       }
 
       setEditedResume(edited.editedResume)
+      track('resume_edit_completed', {
+        mode: edited.fallback ? 'ai_fallback' : 'ai',
+        missing_skills: missingSkills.length,
+      })
       setAiEditing(false)
     } catch (error) {
       console.error('AI editing failed:', error)
+      track('resume_edit_failed', { mode: 'ai' })
       setStatus({ kind: 'error', text: 'AI editing is unavailable. No model provider is configured on the backend.' })
       setAiEditing(false)
     }
@@ -264,6 +283,7 @@ export default function Evaluate() {
     }
 
     setStatus(null)
+    track('resume_edit_started', { mode: 'auto' })
     setAutoEditing(true)
     try {
       const result = await autoEditResume({
@@ -272,8 +292,14 @@ export default function Evaluate() {
         job: resolveJob(),
       })
       setAutoResult(result)
+      track('resume_edit_completed', {
+        mode: 'auto',
+        changes: result.changes.length,
+        improvement: result.improvement,
+      })
     } catch (error) {
       console.error('Auto-edit failed:', error)
+      track('resume_edit_failed', { mode: 'auto' })
       setStatus({ kind: 'error', text: 'Auto-edit failed. Check that the backend server is running, then try again.' })
     } finally {
       setAutoEditing(false)

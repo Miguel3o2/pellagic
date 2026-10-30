@@ -5,6 +5,7 @@ import Preparation from '../components/Preparation'
 import { getTrackedJob, saveTrackedJob, type TrackedJobDetail } from '../lib/api'
 import { loadReport, saveReport, savePendingJob } from '../lib/evaluate'
 import type { EvaluationReport } from '../types'
+import { track } from '../lib/analytics'
 
 const VERDICT: Record<string, string> = {
   strong: 'Strong match',
@@ -65,8 +66,10 @@ export default function Report() {
     setSaveError(null)
     try {
       await saveTrackedJob({ report, source: 'EVALUATION' })
+      track('job_tracked', { source: 'evaluation', overall: report.overall, verdict: report.verdict })
       setSaveState('saved')
     } catch (error) {
+      track('job_track_failed', { source: 'evaluation' })
       setSaveState('idle')
       setSaveError((error as Error).message)
     }

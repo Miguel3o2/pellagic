@@ -1,16 +1,20 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { getConfig, getSubscription, startCheckout, type Subscription } from '../lib/api'
+import { track } from '../lib/analytics'
 
 type Period = 'monthly' | 'annual'
+type PaidPlan = 'STARTER' | 'PRO'
 
 interface Plan {
-  id: string
+  id: 'free' | 'starter' | 'pro'
   name: string
   tagline: string
   monthly: number
   annual: number
   ctaLabel: string
   to?: string
+  checkoutPlan?: PaidPlan
   featured?: boolean
   features: string[]
 }
@@ -38,12 +42,13 @@ const PLANS: Plan[] = [
     tagline: 'For an active search',
     monthly: 19,
     annual: 15,
-    ctaLabel: 'Billing not connected',
+    ctaLabel: 'Start checkout',
+    checkoutPlan: 'STARTER',
     featured: true,
     features: [
       'Everything in Free',
       '200 applications a month through the extension',
-      'Automation queue with packet approval',
+      'Automation queue under your standing instruction',
       'Application profile and follow-up limits',
       'The same guardrails at every tier',
     ],
@@ -54,10 +59,11 @@ const PLANS: Plan[] = [
     tagline: 'For a search at full volume',
     monthly: 79,
     annual: 63,
-    ctaLabel: 'Billing not connected',
+    ctaLabel: 'Start checkout',
+    checkoutPlan: 'PRO',
     features: [
       'Everything in Starter',
-      '1,000 applications a month',
+      '600 applications a month',
       'Best-fit-first queue across sourced roles',
       'One attempt per role, with a durable usage ledger',
       'The same guardrails at every tier',
@@ -94,9 +100,10 @@ const COMPARISON: FeatureGroup[] = [
   {
     name: 'Applications',
     rows: [
-      { label: 'Applications per month', values: ['0', '200', '1,000'] },
+      { label: 'Applications per month', values: ['0', '200', '600'] },
       { label: 'Browser extension executor', values: ['—', 'Included', 'Included'] },
-      { label: 'Packet approval before submission', values: ['—', 'Included', 'Included'] },
+      { label: 'Automation queue with pause', values: ['—', 'Included', 'Included'] },
+      { label: 'Daily automation ceiling', values: ['—', '20 / day', '20 / day'] },
       { label: 'Usage ledger and quota', values: ['—', 'Included', 'Included'] },
       { label: 'Follow-up limits', values: ['—', '7 / 14 / 21 days', '7 / 14 / 21 days'] },
     ],
@@ -125,22 +132,83 @@ const FAQ = [
   {
     question: 'Is my resume stored on your servers?',
     answer:
-      'Yes, when you save it to your account. It is a version log: the newest row is current, duplicate text is not saved again, and the newest twenty versions are kept. The account resume is what sourcing and automation use; a report is stored only when you save the role to the tracker. The evaluation workspace also keeps a draft in this browser tab.',
+      'Yes, when you save it to your account. It is a version log: the newest row is current, duplicate text is not saved again, and the newest twenty versions are kept. The account resume is what sourcing and automation use; a report is stored only when you save the role to the tracker. The evaluation workspace also keeps a draft in this browser tab. The optional training corpus is separate, encrypted, and only written when you opt in on that submission.',
   },
   {
-    question: 'Why is billing not switched on?',
+    question: 'Why does Pro say 600 applications and not 1,000?',
     answer:
-      'No payment provider is wired up, so Starter and Pro cannot be bought from this page yet. An operator grants a plan manually for now. Free is usable today, and nothing here asks for a card.',
+      'The automation engine spreads a plan across the calendar with a default ceiling of 20 applications a day. At 20 a day, 600 a month is the number that can actually be delivered. Advertising 1,000 would be a promise the daily limit cannot keep.',
+  },
+  {
+    question: 'How does billing work?',
+    answer:
+      'Paid plans use Stripe Checkout when the server has a Stripe secret key, webhook secret and all four monthly/annual price IDs configured. If this page says billing is not connected, no payment provider is configured and an operator grants the plan manually. We do not show a card form that cannot complete, and Stripe handles the card details when checkout is live.',
   },
   {
     question: 'What actually runs today?',
     answer:
-      'Parsing, scoring, sourcing, the tracker, resume versions, the application profile and the automation queue run against the backend. The extension is the executor; the server does not submit forms. The AI editor is enabled only when a model key is configured, and billing is not connected.',
+      'Parsing, scoring, sourcing, the tracker, resume versions, the application profile and the automation queue run against the backend. The extension is the executor; the server does not submit forms. The AI editor is enabled only when a model key is configured. Billing is enabled only when Stripe is configured.',
   },
 ]
 
 export default function Pricing() {
+  const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const [period, setPeriod] = useState<Period>('monthly')
+  const [billingEnabled, setBillingEnabled] = useState(false)
+  const [currentPlan, setCurrentPlan] = useState<Subscription['plan'] | null>(null)
+  const [checkoutBusy, setCheckoutBusy] = useState<PaidPlan | null>(null)
+  const [note, setNote] = useState<{ tone: 'ok' | 'error' | 'info'; text: string } | null>(null)
+  const signedIn = Boolean(localStorage.getItem('token'))
+
+  useEffect(() => {
+    let active = true
+    void getConfig().then((config) => {
+      if (active) setBillingEnabled(config.billing.enabled)
+    })
+    if (signedIn) {
+      void getSubscription()
+        .then((subscription) => {
+          if (active) setCurrentPlan(subscription.plan)
+        })
+        .catch(() => undefined)
+    }
+    return () => {
+      active = false
+    }
+  }, [signedIn])
+
+  useEffect(() => {
+    const status = searchParams.get('checkout')
+    if (status === 'success') {
+      setNote({
+        tone: 'ok',
+        text: 'Checkout complete. Your plan updates when Stripe confirms the payment; refresh this page or open Billing & plan in a moment.',
+      })
+    } else if (status === 'cancelled') {
+      setNote({ tone: 'info', text: 'Checkout cancelled. Nothing was charged.' })
+    }
+  }, [searchParams])
+
+  async function checkout(plan: PaidPlan) {
+    if (!signedIn) {
+      navigate('/login')
+      return
+    }
+    setCheckoutBusy(plan)
+    setNote(null)
+    try {
+      const result = await startCheckout(plan, period)
+      track('checkout_started', { plan, period })
+      window.location.href = result.url
+    } catch (error) {
+      setNote({
+        tone: 'error',
+        text: error instanceof Error ? error.message : 'Could not start checkout',
+      })
+      setCheckoutBusy(null)
+    }
+  }
 
   return (
     <div className="page">
@@ -149,8 +217,8 @@ export default function Pricing() {
         <h1>Pay for the search, not for a horoscope.</h1>
         <p className="lede">
           Scoring, sourcing and a versioned resume are included. The paid tiers add an application
-          allowance and the automation queue. Billing is not connected in this build, so nothing here asks
-          for a card; Free is usable now.
+          allowance and the automation queue. Paid plans use Stripe Checkout when the server is
+          configured; if billing is not connected, this page says so and no card is requested.
         </p>
       </div>
 
@@ -173,8 +241,14 @@ export default function Pricing() {
             Annual
           </button>
         </div>
-        <p className="meta">Annual billing is about 20% cheaper once billing is connected — {period === 'annual' ? 'shown below' : 'switch to see it'}.</p>
+        <p className="meta">Annual billing is about 20% cheaper than paying monthly.</p>
       </div>
+
+      {note && (
+        <p className={`status ${note.tone}`} role="status">
+          <span>{note.text}</span>
+        </p>
+      )}
 
       <div className="grid-3">
         {PLANS.map((plan) => {
@@ -190,8 +264,12 @@ export default function Pricing() {
                 {price === 0
                   ? 'No card, and nothing to cancel'
                   : period === 'annual'
-                    ? `would be $${price * 12} once a year`
-                    : 'not chargeable today'}
+                    ? billingEnabled
+                      ? `$${price * 12} billed once a year`
+                      : `would be $${price * 12} once a year`
+                    : billingEnabled
+                      ? 'billed monthly through Stripe'
+                      : 'not chargeable today'}
               </p>
               <p className="meta">{plan.tagline}</p>
 
@@ -205,9 +283,30 @@ export default function Pricing() {
                 <Link className="btn ghost wide" to={plan.to}>
                   {plan.ctaLabel}
                 </Link>
+              ) : signedIn && currentPlan && currentPlan !== 'FREE' ? (
+                <Link className="btn ghost wide" to="/billing">
+                  Manage billing
+                </Link>
+              ) : billingEnabled ? (
+                signedIn ? (
+                  <button
+                    className="btn ghost wide"
+                    type="button"
+                    disabled={checkoutBusy !== null}
+                    onClick={() => {
+                      if (plan.checkoutPlan) void checkout(plan.checkoutPlan)
+                    }}
+                  >
+                    {checkoutBusy === plan.checkoutPlan ? 'Opening Stripe…' : plan.ctaLabel}
+                  </button>
+                ) : (
+                  <Link className="btn ghost wide" to="/login">
+                    Sign in to subscribe
+                  </Link>
+                )
               ) : (
                 <button className="btn ghost wide" type="button" disabled>
-                  {plan.ctaLabel}
+                  Billing not connected
                 </button>
               )}
             </article>
@@ -217,6 +316,7 @@ export default function Pricing() {
 
       <p className="meta" style={{ marginTop: '1.4rem' }}>
         Every tier reports missing skills as gaps. None of them insert experience you did not write.
+        Automation is capped at 20 sends a day by default, so Pro is 600 applications a month.
       </p>
 
       <section className="section" id="compare">

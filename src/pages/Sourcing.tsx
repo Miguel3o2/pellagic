@@ -12,6 +12,7 @@ import {
   type SourcingProvider,
   type SourcingStatus,
 } from '../lib/api'
+import { track } from '../lib/analytics'
 
 type Tone = 'ok' | 'error' | 'info'
 
@@ -165,6 +166,13 @@ export default function Sourcing() {
     setRefreshErrors([])
     try {
       const result = await refreshSourcing()
+      track('sourcing_refreshed', {
+        boards_attempted: result.boardsAttempted,
+        boards_succeeded: result.boardsSucceeded,
+        jobs_created: result.jobsCreated,
+        jobs_updated: result.jobsUpdated,
+        jobs_deactivated: result.jobsDeactivated,
+      })
       setRefreshErrors(result.errors)
       // A refresh can change a posting's description or retire it, so cached
       // detail panels from before the read are no longer evidence.
@@ -182,6 +190,7 @@ export default function Sourcing() {
       })
       await Promise.all([loadFirst(appliedQuery, appliedProvider), loadStatus()])
     } catch (error) {
+      track('sourcing_refresh_failed')
       setStatus({
         tone: 'error',
         text: error instanceof Error ? error.message : 'Could not refresh the sourcing boards',
@@ -203,6 +212,13 @@ export default function Sourcing() {
       // Re-scoring is a one-shot request after a resume edit. Leaving it ticked
       // would clear the skips the run just recorded on the next click.
       if (rescoreSkipped) setRescoreSkipped(false)
+      track('sourcing_matched', {
+        considered: result.considered,
+        saved: result.saved,
+        skipped: result.skipped,
+        failed: result.failed,
+        min_overall: minOverall,
+      })
       setStatus({
         tone: result.saved > 0 ? 'ok' : 'info',
         text:
@@ -214,6 +230,7 @@ export default function Sourcing() {
       })
       await Promise.all([loadFirst(appliedQuery, appliedProvider), loadStatus()])
     } catch (error) {
+      track('sourcing_match_failed')
       setStatus({
         tone: 'error',
         text: error instanceof Error ? error.message : 'Could not match sourced roles',
@@ -241,12 +258,14 @@ export default function Sourcing() {
             : item
         )
       )
+      track('sourced_job_saved', { overall: result.job.overall ?? null })
       setStatus({
         tone: 'ok',
         text: `Saved to your tracker with a score of ${result.job.overall ?? '—'}.`,
       })
       await loadStatus()
     } catch (error) {
+      track('sourced_job_save_failed')
       setStatus({
         tone: 'error',
         text: error instanceof Error ? error.message : 'Could not save that posting',

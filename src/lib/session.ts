@@ -3,6 +3,8 @@
  * `user`. A tiny custom event lets the nav re-read it in place when the account
  * page renames the user, without a full reload.
  */
+import { resetAnalytics } from './analytics'
+
 export const SESSION_EVENT = 'pelagic:user'
 
 export interface SessionUser {
@@ -41,4 +43,7 @@ export function writeToken(token: string) {
 export function clearSession() {
   localStorage.removeItem('token')
   writeUser(null)
+  // Start a fresh anonymous analytics id after sign-out, so a shared browser
+  // does not merge two people's activation funnels.
+  resetAnalytics()
 }

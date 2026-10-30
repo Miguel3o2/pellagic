@@ -10,6 +10,7 @@ import {
   type AppConfig,
 } from '../lib/api'
 import { writeToken } from '../lib/session'
+import { track } from '../lib/analytics'
 
 type Mode = 'signin' | 'signup' | 'forgot'
 
@@ -94,6 +95,10 @@ export default function Login() {
       minGroup: 5,
       minLift: 3,
     },
+    billing: {
+      provider: 'stripe',
+      enabled: false,
+    },
   })
 
   useEffect(() => {
@@ -107,6 +112,7 @@ export default function Login() {
   }, [searchParams])
 
   const social = (provider: string) => {
+    track('social_signin_started', { provider })
     setLoading(true)
     window.location.href = `${API_BASE_URL}/oauth2/authorization/${provider}`
   }
@@ -123,10 +129,12 @@ export default function Login() {
     }
 
     setLoading(true)
+    track(mode === 'signup' ? 'signup_started' : mode === 'signin' ? 'signin_started' : 'password_reset_started')
 
     try {
       if (mode === 'forgot') {
         await forgotPassword(email)
+        track('password_reset_requested')
         navigate(`/reset?email=${encodeURIComponent(email.trim())}`)
         return
       }
@@ -137,9 +145,11 @@ export default function Login() {
           : await registerUser({ name, email, password })
 
       if (data.requiresVerification) {
+        track('signup_verification_sent')
         navigate(`/verify?email=${encodeURIComponent(data.email ?? email)}`)
       } else if (data.token) {
         storeSession(data)
+        track(mode === 'signup' ? 'signup_completed' : 'signin_completed')
         navigate('/evaluate')
       } else {
         setError('The server returned an unexpected response.')

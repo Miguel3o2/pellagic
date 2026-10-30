@@ -59,6 +59,9 @@ public class SecurityConfig {
         // what it may spend, and what is waiting to be sent on its behalf.
         "/api/subscription", "/api/subscription/**",
         "/api/automation", "/api/automation/**",
+        // Checkout and the customer portal are authenticated; the webhook is
+        // matched as public above because Stripe authenticates it by signature.
+        "/api/billing", "/api/billing/**",
         // The answers a form filler may repeat. Personal by definition, even
         // though none of it is a credential.
         "/api/application-profile", "/api/application-profile/**",
@@ -115,6 +118,9 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 // Matched in order, and the first match wins — the secured
                 // account routes must be listed before the public /api/auth/**.
+                // Stripe cannot carry a JWT; this route verifies its signature
+                // over the raw body instead.
+                .requestMatchers("/api/billing/webhook").permitAll()
                 .requestMatchers(SECURED_ENDPOINTS).authenticated()
                 .requestMatchers("/api/auth/**", "/api/config", "/api/health").permitAll()
                 .anyRequest().permitAll()
@@ -149,7 +155,10 @@ public class SecurityConfig {
                     + "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
                     + "font-src 'self' https://fonts.gstatic.com; "
                     + "img-src 'self' data:; "
-                    + "connect-src 'self'; "
+                    // PostHog Cloud ingestion, when VITE_POSTHOG_KEY is set. A
+                    // self-hosted or proxy endpoint needs its own origin here;
+                    // the wildcard covers the US and EU Cloud hosts.
+                    + "connect-src 'self' https://*.posthog.com; "
                     + "object-src 'none'; "
                     + "base-uri 'self'; "
                     + "form-action 'self'; "

@@ -45,7 +45,9 @@ spelling, or any spelling of the same address, to sign in.
 | **Refresh boards**, **Match roles** | Sourcing is switched off for this deployment, or it is still reading the board status. When it is on, the buttons work; the refresh cooldown is enforced by the server. |
 | **Verify email** | The code field needs all six digits before it will submit. |
 | **Set new password and sign in** | Needs the six-digit code, and both password boxes filled in with at least eight characters each. |
-| **Billing not connected** on the pricing page | No payment provider is wired up. Starter and Pro are granted by the operator for now; Free is usable without a card. |
+| **Billing not connected** on the pricing page | The backend does not have all six Stripe values: the secret key, webhook secret and four price IDs. Starter and Pro are granted by the operator until they are set; Free is usable without a card. |
+| **Start checkout** returns 503 | The same missing Stripe configuration. Check `/api/config`; `billing.enabled` is false until every value is present. |
+| The Stripe webhook returns 400 | The `Stripe-Signature` header is missing or does not match `STRIPE_WEBHOOK_SECRET`. Locally, use the secret printed by `stripe listen`; do not use the dashboard secret for a CLI forwarder. |
 
 ## The result panel says "AI draft discarded"
 

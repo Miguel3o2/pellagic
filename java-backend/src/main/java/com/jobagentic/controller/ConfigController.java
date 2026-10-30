@@ -4,6 +4,7 @@ import com.jobagentic.service.AIResumeEditor;
 import com.jobagentic.service.EmailPolicy;
 import com.jobagentic.service.KeywordEffectivenessService;
 import com.jobagentic.service.ResumeCorpusStore;
+import com.jobagentic.service.StripeBillingService;
 import com.jobagentic.service.TwoFactorAuthService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
@@ -32,19 +33,22 @@ public class ConfigController {
     private final EmailPolicy emailPolicy;
     private final ResumeCorpusStore resumeCorpusStore;
     private final KeywordEffectivenessService keywordEffectivenessService;
+    private final StripeBillingService stripeBillingService;
 
     public ConfigController(ObjectProvider<ClientRegistrationRepository> registrations,
                             TwoFactorAuthService twoFactorAuthService,
                             AIResumeEditor aiResumeEditor,
                             EmailPolicy emailPolicy,
                             ResumeCorpusStore resumeCorpusStore,
-                            KeywordEffectivenessService keywordEffectivenessService) {
+                            KeywordEffectivenessService keywordEffectivenessService,
+                            StripeBillingService stripeBillingService) {
         this.registrations = registrations;
         this.twoFactorAuthService = twoFactorAuthService;
         this.aiResumeEditor = aiResumeEditor;
         this.emailPolicy = emailPolicy;
         this.resumeCorpusStore = resumeCorpusStore;
         this.keywordEffectivenessService = keywordEffectivenessService;
+        this.stripeBillingService = stripeBillingService;
     }
 
     @GetMapping
@@ -66,6 +70,12 @@ public class ConfigController {
                 "minSamples", keywordEffectivenessService.minSamples(),
                 "minGroup", keywordEffectivenessService.minGroup(),
                 "minLift", keywordEffectivenessService.minLift()
+            ),
+            // The pricing page only offers a checkout when the server has every
+            // Stripe value it needs. A half-configured deployment says so.
+            "billing", Map.of(
+                "provider", "stripe",
+                "enabled", stripeBillingService.isConfigured()
             )
         );
     }

@@ -57,6 +57,14 @@ public class Subscription {
     @Column(name = "automation_enabled", nullable = false)
     private boolean automationEnabled;
 
+    /** Set by Stripe Checkout; null until the account has a billing customer. */
+    @Column(name = "stripe_customer_id", length = 255)
+    private String stripeCustomerId;
+
+    /** The active Stripe subscription, if any. Kept for portal/webhook lookup. */
+    @Column(name = "stripe_subscription_id", length = 255)
+    private String stripeSubscriptionId;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 

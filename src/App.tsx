@@ -1,4 +1,5 @@
 import { Route, Routes, Navigate } from 'react-router-dom'
+import Analytics from './components/Analytics'
 import Layout from './components/Layout'
 import Home from './pages/Home'
 import Evaluate from './pages/Evaluate'
@@ -8,6 +9,9 @@ import Tracker from './pages/Tracker'
 import Sourcing from './pages/Sourcing'
 import Method from './pages/Method'
 import Pricing from './pages/Pricing'
+import Privacy from './pages/Privacy'
+import Terms from './pages/Terms'
+import Billing from './pages/Billing'
 import Account from './pages/Account'
 import Login from './pages/Login'
 import Verify from './pages/Verify'
@@ -25,59 +29,72 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
 export default function App() {
   return (
-    <Routes>
-      <Route path="/login" element={<Login />} />
-      <Route path="/verify" element={<Verify />} />
-      <Route path="/reset" element={<Reset />} />
-      <Route path="/auth/callback" element={<AuthCallback />} />
+    <>
+      <Analytics />
+      <Routes>
+        <Route path="/login" element={<Login />} />
+        <Route path="/verify" element={<Verify />} />
+        <Route path="/reset" element={<Reset />} />
+        <Route path="/auth/callback" element={<AuthCallback />} />
 
-      <Route element={<Layout />}>
-        <Route path="/" element={<Home />} />
-        <Route
-          path="/evaluate"
-          element={
-            <ProtectedRoute>
-              <Evaluate />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/report"
-          element={
-            <ProtectedRoute>
-              <Report />
-            </ProtectedRoute>
-          }
-        />
-        <Route path="/jobs" element={<Jobs />} />
-        <Route
-          path="/sourcing"
-          element={
-            <ProtectedRoute>
-              <Sourcing />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/tracker"
-          element={
-            <ProtectedRoute>
-              <Tracker />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/account"
-          element={
-            <ProtectedRoute>
-              <Account />
-            </ProtectedRoute>
-          }
-        />
-        <Route path="/method" element={<Method />} />
-        <Route path="/pricing" element={<Pricing />} />
-        <Route path="*" element={<NotFound />} />
-      </Route>
-    </Routes>
+        <Route element={<Layout />}>
+          <Route path="/" element={<Home />} />
+          <Route
+            path="/evaluate"
+            element={
+              <ProtectedRoute>
+                <Evaluate />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/report"
+            element={
+              <ProtectedRoute>
+                <Report />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="/jobs" element={<Jobs />} />
+          <Route
+            path="/sourcing"
+            element={
+              <ProtectedRoute>
+                <Sourcing />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/tracker"
+            element={
+              <ProtectedRoute>
+                <Tracker />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/account"
+            element={
+              <ProtectedRoute>
+                <Account />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/billing"
+            element={
+              <ProtectedRoute>
+                <Billing />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="/method" element={<Method />} />
+          <Route path="/pricing" element={<Pricing />} />
+          <Route path="/privacy" element={<Privacy />} />
+          <Route path="/terms" element={<Terms />} />
+          <Route path="*" element={<NotFound />} />
+        </Route>
+      </Routes>
+    </>
   )
 }

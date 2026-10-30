@@ -4790,3 +4790,79 @@ button.pill.on {
     padding: 0.25rem 1rem 0.5rem;
   }
 }
+/* ---- Legal pages --------------------------------------------------- */
+
+.legal-body {
+  max-width: 52rem;
+  padding-bottom: 4rem;
+}
+
+.legal-body section {
+  padding: 1.5rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.legal-body section:last-child {
+  border-bottom: 0;
+}
+
+.legal-body h2 {
+  margin-bottom: 0.65rem;
+  font-family: var(--sans);
+  font-size: 1.05rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.legal-body p,
+.legal-body li {
+  color: var(--text-2);
+  font-size: 0.95rem;
+  line-height: 1.7;
+}
+
+.legal-body p + p {
+  margin-top: 0.8rem;
+}
+
+.legal-body ul {
+  margin: 0.6rem 0 0.2rem 1.2rem;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.legal-body a {
+  color: var(--sea);
+}
+
+.legal-draft {
+  margin: 1.5rem 0 0.5rem;
+  padding: 1rem 1.15rem;
+  border: 1px solid color-mix(in srgb, var(--amber, #b07324) 45%, var(--line));
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--amber, #b07324) 9%, var(--paper));
+  color: var(--text-2);
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.legal-draft strong {
+  color: var(--text);
+}
+
+.footer-legal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+}
+
+.footer-legal a {
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.footer-legal a:hover {
+  color: var(--text);
+}

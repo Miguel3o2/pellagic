@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import AuthBrand from '../components/AuthBrand'
 import { getConfig, resendVerification, verifyCode } from '../lib/api'
 import { writeToken } from '../lib/session'
+import { identify, track } from '../lib/analytics'
 
 export default function Verify() {
   const navigate = useNavigate()
@@ -37,6 +38,8 @@ export default function Verify() {
         })
       )
 
+      identify({ email_verified: true, signup_method: 'email' })
+      track('signup_completed', { method: 'email' })
       navigate('/evaluate')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Verification failed')

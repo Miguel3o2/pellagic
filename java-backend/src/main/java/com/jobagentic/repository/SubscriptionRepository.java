@@ -13,6 +13,10 @@ public interface SubscriptionRepository extends JpaRepository<Subscription, Long
 
     Optional<Subscription> findByUserId(Long userId);
 
+    Optional<Subscription> findByStripeCustomerId(String stripeCustomerId);
+
+    Optional<Subscription> findByStripeSubscriptionId(String stripeSubscriptionId);
+
     /**
      * The sweep's working set: plans that are paid up and have been told to act.
      * A plan with automation off is not in this list, which is the whole point of

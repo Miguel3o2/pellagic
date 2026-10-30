@@ -64,6 +64,7 @@ export default function Layout() {
           <NavLink to="/jobs">Role library</NavLink>
           <NavLink to="/method">Method</NavLink>
           <NavLink to="/pricing">Pricing</NavLink>
+          {user && <NavLink to="/billing">Billing</NavLink>}
           {user ? (
             <>
               <NavLink to="/account" className="nav-user">
@@ -138,9 +139,14 @@ export default function Layout() {
             <h4>Account</h4>
             <ul>
               {user ? (
-                <li>
-                  <Link to="/account">Your account</Link>
-                </li>
+                <>
+                  <li>
+                    <Link to="/account">Your account</Link>
+                  </li>
+                  <li>
+                    <Link to="/billing">Billing &amp; plan</Link>
+                  </li>
+                </>
               ) : (
                 <li>
                   <Link to="/login">Sign in</Link>
@@ -158,7 +164,11 @@ export default function Layout() {
 
         <div className="footer-base">
           <span>© {new Date().getFullYear()} Pelagic</span>
-          <span>Deterministic scoring · no invented experience</span>
+          <nav className="footer-legal" aria-label="Legal">
+            <Link to="/privacy">Privacy</Link>
+            <Link to="/terms">Terms</Link>
+            <span>Deterministic scoring · no invented experience</span>
+          </nav>
         </div>
       </footer>
     </div>

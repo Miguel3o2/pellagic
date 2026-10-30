@@ -136,6 +136,11 @@ export interface AppConfig {
   signupDomains: string[]
   /** Opt-in, encrypted resume corpus and the evidence thresholds behind AI edits. */
   trainingCorpus: TrainingCorpusConfig
+  /** Billing is only offered when the backend has every Stripe value it needs. */
+  billing: {
+    provider: string
+    enabled: boolean
+  }
 }
 
 /** The shape to fall back on when the backend cannot be reached. */
@@ -152,6 +157,10 @@ const FALLBACK_CONFIG: AppConfig = {
     minGroup: 5,
     minLift: 3,
   },
+  billing: {
+    provider: 'stripe',
+    enabled: false,
+  },
 }
 
 /** Runtime capabilities of the backend. Falls back to safe defaults when offline. */
@@ -163,6 +172,7 @@ export async function getConfig(): Promise<AppConfig> {
     }
     const data = await response.json()
     const corpus = data.trainingCorpus ?? {}
+    const billing = data.billing ?? {}
     return {
       providers: Array.isArray(data.providers) ? data.providers : [],
       codeDelivery: data.codeDelivery === 'email' ? 'email' : 'console',
@@ -176,6 +186,10 @@ export async function getConfig(): Promise<AppConfig> {
         minSamples: Number.isFinite(corpus.minSamples) ? corpus.minSamples : 20,
         minGroup: Number.isFinite(corpus.minGroup) ? corpus.minGroup : 5,
         minLift: Number.isFinite(corpus.minLift) ? corpus.minLift : 3,
+      },
+      billing: {
+        provider: typeof billing.provider === 'string' ? billing.provider : 'stripe',
+        enabled: billing.enabled === true,
       },
     }
   } catch {
@@ -459,6 +473,63 @@ export function deleteAccount(input: { email: string; password?: string }) {
       body: JSON.stringify(input),
     },
     'Could not delete your account'
+  )
+}
+
+/* -------------------------------------------------------------------------
+   Entitlement and billing
+   The server owns the plan and the Stripe price ids. The browser only asks
+   for a redirect URL; it never sends an amount or a plan it invented.
+   ---------------------------------------------------------------------- */
+
+export interface Subscription {
+  plan: 'FREE' | 'STARTER' | 'PRO'
+  status: 'ACTIVE' | 'PAUSED'
+  automationEnabled: boolean
+  billingManaged: boolean
+  monthlyAllowance: number
+  used: number
+  inFlight: number
+  remaining: number
+  dailyLimit: number
+  dailyUsed: number
+  periodStart: string
+  periodEnd: string
+}
+
+export function getSubscription() {
+  return authedRequest<Subscription>('/api/subscription', {}, 'Could not load your plan')
+}
+
+export function setAutomation(enabled: boolean) {
+  return authedRequest<Subscription>(
+    '/api/subscription/automation',
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled }),
+    },
+    'Could not update automation'
+  )
+}
+
+export function startCheckout(plan: 'STARTER' | 'PRO', period: 'monthly' | 'annual') {
+  return authedRequest<{ url: string }>(
+    '/api/billing/checkout',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ plan, period }),
+    },
+    'Could not start checkout'
+  )
+}
+
+export function openBillingPortal() {
+  return authedRequest<{ url: string }>(
+    '/api/billing/portal',
+    { method: 'POST' },
+    'Could not open the billing portal'
   )
 }
 

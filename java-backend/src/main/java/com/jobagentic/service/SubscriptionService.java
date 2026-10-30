@@ -66,10 +66,115 @@ public class SubscriptionService {
         return toResponse(entitlementOf(subscriptions.save(subscription)));
     }
 
+    /**
+     * A completed Checkout Session. The plan comes from the session metadata,
+     * which the server wrote before sending the customer to Stripe; a webhook
+     * cannot choose an arbitrary plan for itself.
+     */
+    @Transactional
+    public void applyStripeCheckout(Long userId, String customerId, String subscriptionId,
+                                    SubscriptionPlan plan) {
+        Subscription subscription = getOrCreate(userId);
+        if (plan != null) {
+            subscription.setPlan(plan.name());
+        }
+        subscription.setStatus(SubscriptionStatus.ACTIVE.name());
+        if (customerId != null && !customerId.isBlank()) {
+            subscription.setStripeCustomerId(customerId);
+        }
+        if (subscriptionId != null && !subscriptionId.isBlank()) {
+            subscription.setStripeSubscriptionId(subscriptionId);
+        }
+        subscriptions.save(subscription);
+    }
+
+    /**
+     * A Stripe subscription lifecycle event. Stripe is the source of truth for
+     * status, but the plan is the one the checkout metadata recorded, so an
+     * event cannot upgrade an account by editing its own metadata.
+     */
+    @Transactional
+    public void applyStripeSubscription(Long userId, String customerId, String subscriptionId,
+                                        SubscriptionPlan plan, SubscriptionStatus status) {
+        Subscription subscription = getOrCreate(userId);
+        if (plan != null) {
+            subscription.setPlan(plan.name());
+        }
+        if (status != null) {
+            subscription.setStatus(status.name());
+        }
+        if (customerId != null && !customerId.isBlank()) {
+            subscription.setStripeCustomerId(customerId);
+        }
+        if (subscriptionId != null && !subscriptionId.isBlank()) {
+            subscription.setStripeSubscriptionId(subscriptionId);
+        }
+        subscriptions.save(subscription);
+    }
+
+    /**
+     * A cancelled subscription. The Stripe customer is kept so the portal still
+     * works, but the entitlement returns to Free and the standing instruction is
+     * turned off; the next checkout can use the same customer without creating a
+     * second subscription.
+     */
+    @Transactional
+    public void endStripeSubscription(Long userId, String customerId, String stripeSubscriptionId) {
+        Subscription subscription = null;
+        if (userId != null) {
+            subscription = subscriptions.findByUserId(userId).orElse(null);
+        }
+        if (subscription == null && customerId != null && !customerId.isBlank()) {
+            subscription = subscriptions.findByStripeCustomerId(customerId).orElse(null);
+        }
+        if (subscription == null) {
+            return;
+        }
+        // An old subscription can be deleted after a replacement exists. Only the
+        // subscription this account currently points at may end the entitlement.
+        String current = subscription.getStripeSubscriptionId();
+        if (stripeSubscriptionId != null && current != null && !stripeSubscriptionId.equals(current)) {
+            return;
+        }
+        subscription.setPlan(SubscriptionPlan.FREE.name());
+        subscription.setStatus(SubscriptionStatus.ACTIVE.name());
+        subscription.setAutomationEnabled(false);
+        subscription.setStripeSubscriptionId(null);
+        subscriptions.save(subscription);
+    }
+
+    /** Fallback for an event that names the Stripe customer but not the user. */
+    @Transactional
+    public void setStatusByStripeCustomer(String customerId, SubscriptionStatus status) {
+        if (customerId == null || customerId.isBlank() || status == null) {
+            return;
+        }
+        subscriptions.findByStripeCustomerId(customerId).ifPresent(subscription -> {
+            subscription.setStatus(status.name());
+            subscriptions.save(subscription);
+        });
+    }
+
     /** The engine's view, without creating a row or formatting dates. */
     @Transactional(readOnly = true)
     public Optional<Entitlement> entitlement(Long userId) {
         return subscriptions.findByUserId(userId).map(this::entitlementOf);
+    }
+
+    /** The Stripe customer, when the account has checked out at least once. */
+    @Transactional(readOnly = true)
+    public Optional<String> stripeCustomerId(Long userId) {
+        return subscriptions.findByUserId(userId)
+            .map(Subscription::getStripeCustomerId)
+            .filter(value -> value != null && !value.isBlank());
+    }
+
+    /** The live Stripe subscription, if checkout has already created one. */
+    @Transactional(readOnly = true)
+    public Optional<String> stripeSubscriptionId(Long userId) {
+        return subscriptions.findByUserId(userId)
+            .map(Subscription::getStripeSubscriptionId)
+            .filter(value -> value != null && !value.isBlank());
     }
 
     private Subscription getOrCreate(Long userId) {
@@ -97,6 +202,7 @@ public class SubscriptionService {
             plan,
             status,
             subscription.isAutomationEnabled(),
+            subscription.getStripeCustomerId() != null && !subscription.getStripeCustomerId().isBlank(),
             used,
             inFlight,
             remaining,
@@ -111,6 +217,7 @@ public class SubscriptionService {
             .plan(entitlement.plan().name())
             .status(entitlement.status().name())
             .automationEnabled(entitlement.automationEnabled())
+            .billingManaged(entitlement.billingManaged())
             .monthlyAllowance(entitlement.plan().monthlyAllowance())
             .used(entitlement.used())
             .inFlight(entitlement.inFlight())
@@ -145,6 +252,7 @@ public class SubscriptionService {
         SubscriptionPlan plan,
         SubscriptionStatus status,
         boolean automationEnabled,
+        boolean billingManaged,
         long used,
         long inFlight,
         long remaining,

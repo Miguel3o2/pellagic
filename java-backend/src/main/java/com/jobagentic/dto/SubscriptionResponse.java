@@ -28,6 +28,9 @@ public class SubscriptionResponse {
     /** The standing instruction. Off until the customer turns it on. */
     private boolean automationEnabled;
 
+    /** True when a Stripe customer exists, so the portal can be opened. */
+    private boolean billingManaged;
+
     private int monthlyAllowance;
 
     /** Applications reported sent in this calendar month. */

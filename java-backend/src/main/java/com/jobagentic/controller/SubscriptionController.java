@@ -20,8 +20,9 @@ import org.springframework.web.bind.annotation.RestController;
  * applications.
  *
  * <p>Read-only except for the automation flag. A plan is bought, so it is not
- * something this API lets a caller award themselves; until billing is connected,
- * the plan is a column changed by whoever operates the product.
+ * something this API lets a caller award themselves. Stripe updates it through
+ * the signed billing webhook when billing is configured; otherwise it is a
+ * column changed by whoever operates the product.
  */
 @RestController
 @RequestMapping("/api/subscription")

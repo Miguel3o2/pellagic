@@ -310,7 +310,34 @@ The backend ships with safe local defaults; production must set the secrets.
 | `SOURCING_MAX_DESCRIPTION_CHARS` | `60000` | Description truncation limit |
 | `SOURCING_MIN_REFRESH_INTERVAL_MS` | `300000` | Manual-refresh cooldown (five minutes) |
 | `SOURCING_GREENHOUSE_BASE_URL` / `_LEVER_` / `_ASHBY_` | official hosts | Point a client at a fixture or a mirror in tests |
+| `AUTOMATION_DAILY_LIMIT` | `20` | Per-day send ceiling. Pro is 600/month because 20 × 30 = 600 |
+| `AUTOMATION_MIN_OVERALL` | `70` | Only roles scored at or above this enter the automation queue |
+| `AUTOMATION_TICK_MS` | `60000` | Sweep interval |
+| `AUTOMATION_SCHEDULER_ENABLED` | `true` | Run the automation sweep in the background |
+| `STRIPE_SECRET_KEY` | *(unset)* | Server-side Stripe key. Never expose it to the browser |
+| `STRIPE_WEBHOOK_SECRET` | *(unset)* | Signing secret for `/api/billing/webhook` |
+| `STRIPE_STARTER_MONTHLY_PRICE_ID` | *(unset)* | Stripe price for Starter monthly |
+| `STRIPE_STARTER_ANNUAL_PRICE_ID` | *(unset)* | Stripe price for Starter annual |
+| `STRIPE_PRO_MONTHLY_PRICE_ID` | *(unset)* | Stripe price for Pro monthly |
+| `STRIPE_PRO_ANNUAL_PRICE_ID` | *(unset)* | Stripe price for Pro annual |
 | `VITE_API_URL` | *(empty)* | Frontend → API origin. Empty means same origin |
+| `VITE_BACKEND_URL` | `http://localhost:8080` | Dev-server proxy target |
+| `VITE_POSTHOG_KEY` | *(unset)* | PostHog Cloud project key. Empty disables analytics |
+| `VITE_POSTHOG_HOST` | `https://us.i.posthog.com` | PostHog ingestion host; use `https://eu.i.posthog.com` for EU |
+
+### Product analytics and legal drafts
+
+Set `VITE_POSTHOG_KEY` to enable a small PostHog Cloud funnel: page views,
+sign-up completion, evaluation completion, resume edits, tracker saves, sourcing
+runs and checkout starts. The wrapper in `src/lib/analytics.ts` sends only
+product facts and an anonymous browser id; it never sends resume text, job
+descriptions, names or email addresses. With the key empty, no events are sent
+and no analytics id is stored. The backend CSP allows `https://*.posthog.com`;
+add a custom or self-hosted origin to `connect-src` in `SecurityConfig.java`.
+
+`/privacy` and `/terms` are generic drafts with bracketed placeholders. They are
+deliberately marked as requiring legal review; replace the entity, jurisdiction,
+contact and refund placeholders and have counsel review them before publishing.
 
 ### Email delivery (required in production)
 
@@ -633,10 +660,11 @@ model key is set — see
 [AI editing with a free provider](#ai-editing-with-a-free-provider-optional);
 leaving them off is a perfectly reasonable choice, since the deterministic editor
 still works. The cross-encoder sidecar is also optional and advisory; it is off
-unless `RERANKER_ENABLED=true` and a trained checkpoint is running. And billing is
-not implemented: Starter and Pro are real entitlements granted with
-`tools/set-plan.ps1`, while the pricing page says billing is not connected rather
-than showing a checkout that would fail. Connect a provider before charging.
+unless `RERANKER_ENABLED=true` and a trained checkpoint is running. Billing is
+optional too: Stripe Checkout is wired in, but the pricing page reports billing
+as disconnected until the secret key, webhook secret and all four price IDs are
+set. Until then, Starter and Pro are real entitlements granted with
+`tools/set-plan.ps1`; no checkout is shown that would fail.
 
 ---
 
@@ -1120,9 +1148,12 @@ password is stored, and no CAPTCHA is solved.
 starting each one. It is three tables and a clear division of labour:
 
 - `subscriptions` — the entitlement. A plan names a monthly allowance
-  (`FREE` 0, `STARTER` 200, `PRO` 1000), and a separate `automation_enabled`
+  (`FREE` 0, `STARTER` 200, `PRO` 600), and a separate `automation_enabled`
   flag is the standing instruction. A paid plan with automation off spends
-  nothing: paying and authorising are not the same consent.
+  nothing: paying and authorising are not the same consent. Pro is 600 rather
+  than 1,000 because the default daily ceiling is 20 sends: 20 × 30 = 600. The
+  headline number is the deliverable number, not a number the daily limit would
+  quietly refuse.
 - `application_tasks` — a durable queue. The sweep prepares a packet, authorises
   it under the standing instruction, and queues the task. A browser claims the
   task under a ten-minute lease, submits the real form, and reports back.
@@ -1162,10 +1193,10 @@ session and a person within reach when a form asks something the agent must not
 guess. The extension in `extension/` is that browser; it can only submit a form
 whose every required answer is already written down.
 
-Two limits worth stating plainly. Plan assignment is a column, not a checkout:
-billing is not connected, so until it is, a plan is changed by whoever operates
-the product. The supported command validates the plan and updates one account in
-a transaction:
+Plan assignment has two paths. When Stripe is configured, Checkout creates the
+subscription and the signed webhook updates the row. When it is not, a plan is
+changed by whoever operates the product. The supported command validates the
+plan and updates one account in a transaction:
 
 ```powershell
 .\tools\set-plan.ps1 -Email someone@example.com -Plan STARTER
@@ -1178,6 +1209,56 @@ authorising the browser to send without review are different consents. Omit it
 to leave an existing row's setting alone; a new row starts with automation off.
 `FREE` cannot enable automation because it has no allowance. The account must
 already exist and be verified.
+
+### Billing with Stripe (optional)
+
+`V12__stripe_billing.sql` adds `stripe_customer_id` and
+`stripe_subscription_id` to the existing subscription row. The plan and status
+remain the product's entitlement; Stripe only supplies the identity of the
+customer and subscription.
+
+The flow is server-side:
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/billing/checkout` | Create a Stripe Checkout Session for `STARTER` or `PRO`, monthly or annual |
+| `POST` | `/api/billing/portal` | Open the Stripe Billing Portal for the account's customer |
+| `POST` | `/api/billing/webhook` | Verify the Stripe signature and apply subscription events |
+
+The browser never sends a price or an amount. The server selects the price ID
+from its own environment and puts the account id and plan in the session and
+subscription metadata. The webhook accepts
+`checkout.session.completed`, `customer.subscription.created`,
+`customer.subscription.updated` and `customer.subscription.deleted`; it maps
+Stripe's `active`/`trialing` to `ACTIVE` and everything else to `PAUSED`. The
+webhook route is public at the HTTP layer because Stripe cannot carry a Pelagic
+JWT, and it verifies the raw body against `STRIPE_WEBHOOK_SECRET` before changing
+anything.
+
+Configure all six values, in test mode first:
+
+```text
+STRIPE_SECRET_KEY=sk_test_...
+STRIPE_WEBHOOK_SECRET=whsec_...
+STRIPE_STARTER_MONTHLY_PRICE_ID=price_...
+STRIPE_STARTER_ANNUAL_PRICE_ID=price_...
+STRIPE_PRO_MONTHLY_PRICE_ID=price_...
+STRIPE_PRO_ANNUAL_PRICE_ID=price_...
+```
+
+The pricing page calls `/api/config` and only offers a checkout when every value
+is present. A partial configuration is treated as "billing not connected", not
+as a card form that fails after the customer has typed a card number. To test the
+webhook locally:
+
+```powershell
+stripe listen --forward-to localhost:8080/api/billing/webhook
+```
+
+Use the `whsec_...` value printed by `stripe listen` as
+`STRIPE_WEBHOOK_SECRET`. In production, register the deployed
+`https://<api-host>/api/billing/webhook` endpoint in the Stripe dashboard. The
+server stores no card data; Stripe hosts the payment and portal pages.
 
 And the engine can only apply to roles that are in the tracker, so the allowance
 is a ceiling rather than a promise. Sourcing now supplies those roles, and the

@@ -159,6 +159,16 @@
             <scope>runtime</scope>
         </dependency>
 
+        <!-- Stripe Checkout, Billing Portal and signed webhooks. The SDK is
+             loaded even when billing is unconfigured; the service refuses to
+             create a session until the secret key and all four price ids are
+             present. -->
+        <dependency>
+            <groupId>com.stripe</groupId>
+            <artifactId>stripe-java</artifactId>
+            <version>34.1.0</version>
+        </dependency>
+
         <!-- JWT Support -->
         <dependency>
             <groupId>io.jsonwebtoken</groupId>
