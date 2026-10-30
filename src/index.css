@@ -4900,6 +4900,7 @@ button.pill.on {
 }
 
 .nav-menu-toggle:hover,
+.nav-menu-toggle.active,
 .nav-menu.is-open .nav-menu-toggle {
   background: var(--paper-2);
   color: var(--text);

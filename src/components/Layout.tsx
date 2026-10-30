@@ -11,6 +11,7 @@ export default function Layout() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [learnOpen, setLearnOpen] = useState(false)
   const learnRef = useRef<HTMLDivElement>(null)
+  const learnActive = ['/method', '/anatomy', '/field-guide'].includes(location.pathname)
 
   // The account page can rename the user; keep the header honest without a reload.
   useEffect(() => {
@@ -88,9 +89,9 @@ export default function Layout() {
           <div className={`nav-menu${learnOpen ? ' is-open' : ''}`} ref={learnRef}>
             <button
               type="button"
-              className="nav-menu-toggle"
+              className={`nav-menu-toggle${learnActive ? ' active' : ''}`}
               aria-expanded={learnOpen}
-              aria-haspopup="true"
+              aria-haspopup="menu"
               onClick={() => setLearnOpen((open) => !open)}
             >
               Learn
