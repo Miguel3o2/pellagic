@@ -64,4 +64,20 @@ test.describe('About content', () => {
     await firstFaq.locator('summary').click()
     await expect(firstFaq).toHaveJSProperty('open', true)
   })
+
+  test('sets route metadata and a canonical URL', async ({ page }) => {
+    await page.goto('/about')
+
+    await expect(page).toHaveTitle('About us — Pelagic')
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'index, follow')
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/about$/)
+    await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', 'About us — Pelagic')
+  })
+
+  test('keeps private routes out of search results', async ({ page }) => {
+    await page.goto('/login')
+
+    await expect(page).toHaveTitle('Sign in — Pelagic')
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow')
+  })
 })

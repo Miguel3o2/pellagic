@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { Route, Routes, Navigate, useLocation } from 'react-router-dom'
 import Analytics from './components/Analytics'
+import RouteMeta from './components/RouteMeta'
 import Layout from './components/Layout'
 import Home from './pages/Home'
 import Evaluate from './pages/Evaluate'
@@ -60,6 +61,7 @@ export default function App() {
   return (
     <>
       <Analytics />
+      <RouteMeta />
       <ScrollToTop />
       <Routes>
         <Route path="/login" element={<Login />} />
