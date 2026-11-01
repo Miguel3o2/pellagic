@@ -737,6 +737,18 @@ oversized body read before it was refused, an unlisted origin accepted, a code
 written to the log when the mail server refused, an upload trusted on its file
 extension, and a resume name with `../` in it.
 
+### Browser smoke tests
+
+```powershell
+npm run test:e2e
+```
+
+Playwright starts (or reuses) the Vite dev server and checks the public
+navigation that has broken before: About from the nav and footer, the
+`/about-us` alias, the mobile menu, and Method hash links. It also checks that
+the About page still renders its audience cards and FAQ. The suite runs in CI
+on every push to `main` and every pull request.
+
 ### The two scorers must agree
 
 `ScoringParityTest` replays `tools/scoring-cases.json` through the Java scorer and

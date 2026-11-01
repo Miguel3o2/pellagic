@@ -11,6 +11,7 @@
     "check:secrets": "node tools/check-secrets.mjs",
     "check:scoring-parity": "node tools/generate-scoring-golden.mjs && echo \"Regenerated tools/scoring-golden.json. Now run the backend test ScoringParityTest.\"",
     "test:extension": "node --test extension/test/filler.test.mjs",
+    "test:e2e": "playwright test",
     "ml:generate": "node ml/generate_dataset.mjs",
     "ml:setup": "powershell -NoProfile -ExecutionPolicy Bypass -File ml/setup.ps1",
     "ml:smoke": "powershell -NoProfile -ExecutionPolicy Bypass -File ml/smoke.ps1",
@@ -26,6 +27,7 @@
     "react-router-dom": "^7.6.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.64.1",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "@vitejs/plugin-react": "^5.0.0",

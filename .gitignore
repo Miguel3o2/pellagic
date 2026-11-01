@@ -6,6 +6,11 @@ dist/
 java-backend/target/
 tools/db-migrate/out/
 
+# Browser test output
+test-results/
+playwright-report/
+blob-report/
+
 # Database
 java-backend/data/
 *.mv.db

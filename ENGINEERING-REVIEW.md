@@ -19,8 +19,9 @@ source: the headers, the status codes and the timings below came from
 
 | What | Command |
 | --- | --- |
-| Backend tests (296) | `cd java-backend && .\mvnw.cmd test` |
+| Backend tests (318) | `cd java-backend && .\mvnw.cmd test` |
 | Frontend build and typecheck | `npm run build` |
+| Public browser smoke tests | `npm run test:e2e` |
 | Known CVEs, both halves | `npm run check:dependencies` |
 | Credentials in the working tree | `npm run check:secrets` |
 | The two scorers still agree | `cd java-backend && .\mvnw.cmd test -Dtest=ScoringParityTest` |
@@ -168,16 +169,16 @@ change the answer.
 
 | Concern | Status | What it is |
 | --- | --- | --- |
-| Backend suite | 296 tests, green | `.\mvnw.cmd test`. Controller, service and provider-client layers, including the hardening regressions below. |
+| Backend suite | 318 tests, green | `.\mvnw.cmd test`. Controller, service and provider-client layers, including the hardening regressions below. |
 | Applied-at backfill | Done | `AppliedAtBackfillTest` inserts an APPLIED row with an event, one older than the event log, and one still SAVED, then runs the real `V11` file. The event date wins, `updated_at` is the fallback, SAVED stays null, and a second run changes nothing. |
 | The two scorers agree | Done | `ScoringParityTest` replays `tools/scoring-cases.json` through the Java scorer and requires an exact field-by-field match against `tools/scoring-golden.json`, which the TypeScript scorer generates. Only the report id, its timestamp and the line naming which engine ran are excluded, because those cannot agree by construction. |
 | …and it earned its place | Found 5 real bugs | Writing it exposed divergences that had been in the product the whole time: straight quotes on the Java side where TypeScript used typographic ones in the action and ATS text; `sentenceWindow` splitting on the punctuation itself rather than the whitespace after it, so the evidence quoted back to the user began mid-email-address; `evidence` written as `null` where TypeScript omitted the key; `jobSeniority` resolving key order differently because Java iterated a `HashMap`; and, worst, a posting labelled "Mid-Senior" scoring as one rank or another depending on hash order, which means the same resume could get a different overall score after a server restart. All five are fixed, and the test now holds them. A later audit added the substring-collision case: both implementations agreed, but both were wrong, which is exactly what a parity contract cannot catch on its own. |
 | Hardening regressions | Done | `HttpHardeningTest`, `AuthEnumerationTest`, `SpaFallbackFilterPathTest`, `DownloadNamesTest`, `FileExtractionServiceSignatureTest`, `EvaluationUtilsEmailTest`, `EvaluationUtilsTest`, `OneTimeCodeServiceLoggingTest`, `ResumeEditGuardTest`, `ResumeEditFallbackTest`, `AiRateLimitFilterTest`, `EvaluationFileControllerTest`, `DocumentGenerationControllerTest` - each named for an observed failure or a concrete boundary rather than an imagined one. |
 | Sourcing | Done | `SourcingClientTest` parses Greenhouse, Lever and Ashby fixtures; `SourcingServiceTest` pins upsert, dedupe and deactivate semantics; `SourcingTest` covers auth, save-without-resume, the `hasResume` status flag that disables matching, scoring into the tracker, threshold saving, a confidently cross-family title skipped with its score and reason, remembered skips and only-skips re-scoring; `RoleFamilyTest` pins the classifier, including the recruiting title that slipped through a live run. Live refresh read 6/6 boards (1,428 postings seen, 758 active); a live re-score of the three newest unmatched roles skipped finance 73, operations 78 and sales 67 with reasons, saving none; and the rendered Sourcing and Account pages were checked against that data. |
-| Frontend | Build clean | `tsc` and `vite build`, 63 modules, no warnings. |
+| Frontend | Build clean | `tsc` and `vite build`, 72 modules, no warnings. |
 | Score stability under a hostile input | Done | The 100 KB timing probe above is the regression for the quadratic pattern. |
 | Coverage measurement | **Not built** | No threshold is asserted, because a number that is enforced invites writing tests for the number. |
-| Browser/end-to-end automation | **Not built** | Verification was done against the running API and by reading the rendered DOM for the Sourcing list, detail expansion, filter, save, and the Account resume panel. An ad hoc Playwright pass against the installed Edge captured the home, pricing, method, account, sourcing, tracker and saved-report pages for a populated account, plus the empty account and sourcing states for a second account with no resume. Those screenshots are evidence, not a committed suite. The extension's real worker and popup still cannot be installed in this environment. |
+| Browser/end-to-end automation | Public smoke suite | `npm run test:e2e` runs a committed Playwright suite against the Vite server. It covers the public navigation that has broken before: About from the nav and footer, `/about-us`, the mobile menu, and Method hash links, plus the About audience cards and FAQ. It runs in CI on every push to `main` and every pull request. Deeper account, sourcing, tracker and saved-report flows were checked against the running API and rendered DOM during the engineering review; the extension's real worker and popup still cannot be installed in this environment. |
 
 ## The optional AI editor
 
