@@ -205,7 +205,8 @@ export default function Terms() {
           <h2>18. Contact</h2>
           <p>
             Questions about these terms: <strong>[legal contact email]</strong>,{' '}
-            <strong>[postal address]</strong>. See also our <Link to="/privacy">Privacy Policy</Link>.
+            <strong>[postal address]</strong>. See also our <Link to="/privacy">Privacy Policy</Link> and{' '}
+            <Link to="/dpa">Data Processing Addendum</Link>.
           </p>
         </section>
       </div>

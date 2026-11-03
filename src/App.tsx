@@ -16,6 +16,7 @@ import About from './pages/About'
 import Pricing from './pages/Pricing'
 import Privacy from './pages/Privacy'
 import Terms from './pages/Terms'
+import DPA from './pages/DPA'
 import Billing from './pages/Billing'
 import Account from './pages/Account'
 import Login from './pages/Login'
@@ -128,6 +129,7 @@ export default function App() {
           <Route path="/pricing" element={<Pricing />} />
           <Route path="/privacy" element={<Privacy />} />
           <Route path="/terms" element={<Terms />} />
+          <Route path="/dpa" element={<DPA />} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>

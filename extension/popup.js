@@ -9,6 +9,7 @@ const disconnect = document.getElementById('disconnect');
 const apiBaseInput = document.getElementById('api-base');
 const siteUrlInput = document.getElementById('site-url');
 const settingsNote = document.getElementById('settings-note');
+const legalLinks = document.querySelectorAll('[data-legal]');
 
 let state = null;
 let notice = null;
@@ -23,6 +24,16 @@ function send(type, extra) {
       }
       resolve(response || { ok: false, error: 'No reply from the runner.' });
     });
+  });
+}
+
+function siteBase() {
+  return ((state && state.config && state.config.siteUrl) || 'http://localhost:5173').replace(/\/+$/, '');
+}
+
+function updateLegalLinks() {
+  legalLinks.forEach((link) => {
+    link.href = siteBase() + '/' + link.dataset.legal;
   });
 }
 
@@ -248,9 +259,17 @@ async function refresh() {
   }
   state = reply.value;
   render();
+  updateLegalLinks();
   apiBaseInput.value = state.config.apiBase;
   siteUrlInput.value = state.config.siteUrl;
 }
+
+legalLinks.forEach((link) => {
+  link.addEventListener('click', (event) => {
+    event.preventDefault();
+    chrome.tabs.create({ url: siteBase() + '/' + link.dataset.legal });
+  });
+});
 
 settingsToggle.addEventListener('click', () => {
   settings.hidden = !settings.hidden;

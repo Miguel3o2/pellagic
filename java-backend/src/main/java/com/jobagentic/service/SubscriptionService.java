@@ -37,7 +37,7 @@ public class SubscriptionService {
     private final ApplicationUsageRepository usage;
     private final ApplicationTaskRepository tasks;
 
-    @Value("${app.automation.daily-limit:20}")
+    @Value("${app.automation.daily-limit:22}")
     private int dailyLimit;
 
     public SubscriptionService(SubscriptionRepository subscriptions,

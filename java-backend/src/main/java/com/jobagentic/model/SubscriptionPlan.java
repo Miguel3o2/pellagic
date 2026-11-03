@@ -16,9 +16,10 @@ import java.util.Optional;
 public enum SubscriptionPlan {
     FREE(0),
     STARTER(200),
-    // 600 is the honest monthly ceiling while the default daily limit is 20:
-    // 20 x 30 = 600. Advertising 1,000 would be undeliverable without changing
-    // the automation safety limit.
+    // 600 is the honest monthly ceiling while the default daily limit is 22:
+    // 22 x 28 = 616, so the full allowance is deliverable even in February.
+    // Advertising 1,000 would be undeliverable without changing the automation
+    // safety limit.
     PRO(600);
 
     private final int monthlyAllowance;

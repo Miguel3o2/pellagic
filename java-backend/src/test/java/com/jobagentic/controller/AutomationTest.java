@@ -359,10 +359,10 @@ class AutomationTest {
         }
         subscribe(user, SubscriptionPlan.STARTER, true);
 
-        assertEquals(20, automationService.sweep());
+        assertEquals(22, automationService.sweep());
         mockMvc.perform(get("/api/subscription").header("Authorization", bearer))
-            .andExpect(jsonPath("$.dailyUsed").value(20))
-            .andExpect(jsonPath("$.inFlight").value(20));
+            .andExpect(jsonPath("$.dailyUsed").value(22))
+            .andExpect(jsonPath("$.inFlight").value(22));
 
         // The daily ceiling is reached, even though the month has plenty left.
         assertEquals(0, automationService.sweep());

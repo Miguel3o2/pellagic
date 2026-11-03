@@ -103,7 +103,7 @@ const COMPARISON: FeatureGroup[] = [
       { label: 'Applications per month', values: ['0', '200', '600'] },
       { label: 'Browser extension executor', values: ['—', 'Included', 'Included'] },
       { label: 'Automation queue with pause', values: ['—', 'Included', 'Included'] },
-      { label: 'Daily automation ceiling', values: ['—', '20 / day', '20 / day'] },
+      { label: 'Daily automation ceiling', values: ['—', '22 / day', '22 / day'] },
       { label: 'Usage ledger and quota', values: ['—', 'Included', 'Included'] },
       { label: 'Follow-up limits', values: ['—', '7 / 14 / 21 days', '7 / 14 / 21 days'] },
     ],
@@ -137,7 +137,7 @@ const FAQ = [
   {
     question: 'Why does Pro say 600 applications and not 1,000?',
     answer:
-      'The automation engine spreads a plan across the calendar with a default ceiling of 20 applications a day. At 20 a day, 600 a month is the number that can actually be delivered. Advertising 1,000 would be a promise the daily limit cannot keep.',
+      'The automation engine spreads a plan across the calendar with a default ceiling of 22 applications a day. 22 a day over the shortest month is 616, so the full 600-application allowance is deliverable even in February. Advertising 1,000 would be a promise the daily limit cannot keep.',
   },
   {
     question: 'How does billing work?',
@@ -316,7 +316,7 @@ export default function Pricing() {
 
       <p className="meta" style={{ marginTop: '1.4rem' }}>
         Every tier reports missing skills as gaps. None of them insert experience you did not write.
-        Automation is capped at 20 sends a day by default, so Pro is 600 applications a month.
+        Automation is capped at 22 sends a day by default, so Pro's 600 applications are deliverable even in February.
       </p>
 
       <section className="section" id="compare">

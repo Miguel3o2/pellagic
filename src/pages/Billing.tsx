@@ -209,8 +209,8 @@ export default function Billing() {
       )}
 
       <p className="meta" style={{ marginTop: '1.5rem' }}>
-        Read the <Link to="/privacy">Privacy Policy</Link> and <Link to="/terms">Terms of Service</Link>.
-        Both are drafts awaiting legal review.
+        Read the <Link to="/privacy">Privacy Policy</Link>, <Link to="/terms">Terms of Service</Link> and{' '}
+        <Link to="/dpa">Data Processing Addendum</Link>. All three are drafts awaiting legal review.
       </p>
     </div>
   )

@@ -310,7 +310,7 @@ The backend ships with safe local defaults; production must set the secrets.
 | `SOURCING_MAX_DESCRIPTION_CHARS` | `60000` | Description truncation limit |
 | `SOURCING_MIN_REFRESH_INTERVAL_MS` | `300000` | Manual-refresh cooldown (five minutes) |
 | `SOURCING_GREENHOUSE_BASE_URL` / `_LEVER_` / `_ASHBY_` | official hosts | Point a client at a fixture or a mirror in tests |
-| `AUTOMATION_DAILY_LIMIT` | `20` | Per-day send ceiling. Pro is 600/month because 20 × 30 = 600 |
+| `AUTOMATION_DAILY_LIMIT` | `22` | Per-day send ceiling. Pro is 600/month because 22 × 28 = 616, enough for the shortest month |
 | `AUTOMATION_MIN_OVERALL` | `70` | Only roles scored at or above this enter the automation queue |
 | `AUTOMATION_TICK_MS` | `60000` | Sweep interval |
 | `AUTOMATION_SCHEDULER_ENABLED` | `true` | Run the automation sweep in the background |
@@ -335,9 +335,11 @@ descriptions, names or email addresses. With the key empty, no events are sent
 and no analytics id is stored. The backend CSP allows `https://*.posthog.com`;
 add a custom or self-hosted origin to `connect-src` in `SecurityConfig.java`.
 
-`/privacy` and `/terms` are generic drafts with bracketed placeholders. They are
-deliberately marked as requiring legal review; replace the entity, jurisdiction,
-contact and refund placeholders and have counsel review them before publishing.
+`/privacy`, `/terms` and `/dpa` are generic drafts with bracketed placeholders.
+They are deliberately marked as requiring legal review; replace the entity,
+jurisdiction, contact, refund and controller/processor placeholders and have
+counsel review them before publishing. The web footer and the extension popup
+both link to all three pages.
 
 ### Email delivery (required in production)
 
@@ -744,11 +746,11 @@ npm run test:e2e
 ```
 
 Playwright starts (or reuses) the Vite dev server and checks the public
-navigation that has broken before: About from the nav and footer, the
-`/about-us` alias, the mobile menu, and Method hash links. It also checks that
-the About page still renders its audience cards and FAQ, and that route-level
-title, description, canonical and robots metadata are set. The suite runs in CI
-on every push to `main` and every pull request.
+navigation that has broken before: About and DPA from the footer, About from
+the nav, the `/about-us` alias, the mobile menu, and Method hash links. It also
+checks that the About page still renders its audience cards and FAQ, and that
+route-level title, description, canonical and robots metadata are set. The suite
+runs in CI on every push to `main` and every pull request.
 
 ### The two scorers must agree
 
@@ -1167,9 +1169,9 @@ starting each one. It is three tables and a clear division of labour:
   (`FREE` 0, `STARTER` 200, `PRO` 600), and a separate `automation_enabled`
   flag is the standing instruction. A paid plan with automation off spends
   nothing: paying and authorising are not the same consent. Pro is 600 rather
-  than 1,000 because the default daily ceiling is 20 sends: 20 × 30 = 600. The
-  headline number is the deliverable number, not a number the daily limit would
-  quietly refuse.
+  than 1,000 because the default daily ceiling is 22 sends: 22 × 28 = 616, so
+  the headline number is deliverable even in February. It is not a number the
+  daily limit would quietly refuse.
 - `application_tasks` — a durable queue. The sweep prepares a packet, authorises
   it under the standing instruction, and queues the task. A browser claims the
   task under a ten-minute lease, submits the real form, and reports back.
@@ -1178,7 +1180,7 @@ starting each one. It is three tables and a clear division of labour:
   no foreign key to the role: deleting a tracked role does not refund quota.
 
 The sweep runs every minute (`app.automation.tick-ms`) and is bounded four ways:
-the monthly allowance, `app.automation.daily-limit` (20), a per-tick cap (50),
+the monthly allowance, `app.automation.daily-limit` (22), a per-tick cap (50),
 and one attempt per role for ever. It only considers roles that are still
 `SAVED`, scored at or above `app.automation.min-overall` (70), carrying both a
 report and a link, and never attempted. Best fit goes first. A role the agent

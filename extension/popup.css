@@ -233,8 +233,33 @@ ul.missing li {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
   padding: 10px 16px;
   border-top: 1px solid var(--line);
+}
+
+.foot-links {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.foot-legal {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.foot-legal a {
+  color: var(--text-2);
+  font-size: 11px;
+  text-decoration: none;
+}
+
+.foot-legal a:hover {
+  color: var(--text);
+  text-decoration: underline;
 }
 
 .settings {

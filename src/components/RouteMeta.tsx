@@ -53,6 +53,10 @@ const PAGE_META: Record<string, PageMeta> = {
     title: 'Terms — Pelagic',
     description: 'The terms that govern use of Pelagic.',
   },
+  '/dpa': {
+    title: 'Data Processing Addendum — Pelagic',
+    description: 'The draft data processing terms for business customers that use Pelagic.',
+  },
   '/login': {
     title: 'Sign in — Pelagic',
     description: 'Sign in to the Pelagic workspace.',

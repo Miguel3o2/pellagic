@@ -200,7 +200,8 @@ export default function Privacy() {
             <strong>[representative name and address]</strong>.
           </p>
           <p>
-            See also our <Link to="/terms">Terms of Service</Link>.
+            See also our <Link to="/terms">Terms of Service</Link> and{' '}
+            <Link to="/dpa">Data Processing Addendum</Link>.
           </p>
         </section>
       </div>

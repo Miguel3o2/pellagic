@@ -119,6 +119,10 @@ closed. A blocked tab is left open and focused so you can finish it; press
 **Done** in the popup to release the pause. If you close it instead, the next
 tick notices that the form is gone and resumes on its own.
 
+The popup footer links to the configured site's Privacy Policy, Terms of Service
+and Data Processing Addendum. Those pages are drafts until the operator supplies
+the legal entity and contact details and counsel reviews them.
+
 ## Limits worth knowing
 
 - One page only. A form behind a second **Continue** step reports "more than one

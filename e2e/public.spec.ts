@@ -25,6 +25,18 @@ test.describe('public navigation', () => {
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(100)
   })
 
+  test('DPA opens from the footer at the top', async ({ page }) => {
+    await page.goto('/')
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+
+    await page.locator('footer a[href="/dpa"]').click()
+
+    await expect(page).toHaveURL(/\/dpa$/)
+    await expect(page).toHaveTitle('Data Processing Addendum — Pelagic')
+    await expect(page.locator('h1')).toHaveText('Data Processing Addendum')
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(100)
+  })
+
   test('the about-us alias redirects to about', async ({ page }) => {
     await page.goto('/about-us')
 
