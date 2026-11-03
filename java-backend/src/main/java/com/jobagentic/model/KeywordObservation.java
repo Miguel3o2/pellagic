@@ -24,6 +24,28 @@ public record KeywordObservation(
     String verdict,
     String jobTitle,
     String jobDomain,
-    String jobSeniority
+    String jobSeniority,
+    /**
+     * The tracked-job outcome this row came from, such as INTERVIEWING or OFFER.
+     * Null on ordinary evaluation rows; old JSONL files deserialize to null.
+     */
+    String outcome
 ) {
+
+    /** Convenience for the evaluation path, which has no outcome yet. */
+    public KeywordObservation(String sampleId,
+                              String submittedAt,
+                              String consentSubjectHash,
+                              String resumeSha256,
+                              String term,
+                              String family,
+                              String status,
+                              int overall,
+                              String verdict,
+                              String jobTitle,
+                              String jobDomain,
+                              String jobSeniority) {
+        this(sampleId, submittedAt, consentSubjectHash, resumeSha256, term, family, status,
+            overall, verdict, jobTitle, jobDomain, jobSeniority, null);
+    }
 }

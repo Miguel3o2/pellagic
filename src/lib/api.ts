@@ -405,6 +405,8 @@ export interface AccountProfile {
   email: string
   name: string
   emailVerified: boolean
+  /** An address waiting for a code; null when no change is pending. */
+  pendingEmail?: string | null
   provider: string
   passwordLogin: boolean
   createdAt: string | null
@@ -461,6 +463,43 @@ export function changePassword(input: { currentPassword: string; newPassword: st
       body: JSON.stringify(input),
     },
     'Could not change your password'
+  )
+}
+
+/**
+ * Starts an email change. The server sends a code to the proposed address and
+ * leaves the current address authoritative until that code is confirmed.
+ */
+export function requestEmailChange(newEmail: string) {
+  return authedRequest<{ message: string; pendingEmail: string }>(
+    '/api/auth/email/change',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ newEmail }),
+    },
+    'Could not start the email change'
+  )
+}
+
+/** Confirms the code. The reply carries a replacement token and the new profile. */
+export function confirmEmailChange(code: string) {
+  return authedRequest<{ message: string; token: string; profile: AccountProfile }>(
+    '/api/auth/email/change/confirm',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code }),
+    },
+    'Could not confirm the email change'
+  )
+}
+
+export function cancelEmailChange() {
+  return authedRequest<{ message: string }>(
+    '/api/auth/email/change',
+    { method: 'DELETE' },
+    'Could not cancel the email change'
   )
 }
 
@@ -859,6 +898,7 @@ export function deleteResume(id: number) {
    ------------------------------------------------------------------------- */
 
 export type SourcingProvider = 'greenhouse' | 'lever' | 'ashby'
+export type SourcingWorkMode = 'REMOTE' | 'HYBRID' | 'ONSITE'
 
 export interface SourcedJob {
   id: number
@@ -871,6 +911,8 @@ export interface SourcedJob {
   department: string | null
   employmentType: string | null
   remote: boolean | null
+  /** Derived by the server: REMOTE, HYBRID, ONSITE, or null when unclear. */
+  workMode: SourcingWorkMode | null
   postedAt: string | null
   firstSeenAt: string | null
   lastSeenAt: string | null
@@ -944,12 +986,18 @@ export interface SaveSourcedJobResult {
 export function listSourcedJobs(input: {
   q?: string
   provider?: SourcingProvider | ''
+  location?: string
+  workMode?: SourcingWorkMode | ''
+  postedWithinDays?: number | ''
   page?: number
   limit?: number
 } = {}) {
   const params = new URLSearchParams()
   if (input.q?.trim()) params.set('q', input.q.trim())
   if (input.provider) params.set('provider', input.provider)
+  if (input.location?.trim()) params.set('location', input.location.trim())
+  if (input.workMode) params.set('workMode', input.workMode)
+  if (input.postedWithinDays) params.set('postedWithinDays', String(input.postedWithinDays))
   params.set('page', String(input.page ?? 0))
   params.set('limit', String(input.limit ?? 30))
   return authedRequest<SourcedJobPage>(

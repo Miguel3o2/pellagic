@@ -4,6 +4,7 @@ import com.jobagentic.model.User;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.MailException;
 import org.springframework.mail.SimpleMailMessage;
@@ -52,19 +53,39 @@ public class OneTimeCodeService {
 
     private final SecureRandom random = new SecureRandom();
     private final ObjectProvider<JavaMailSender> mailSender;
+    private final TransactionalMailService providerMail;
     private final String fromAddress;
     private final SecretKey codeKey;
 
+    @Autowired
     public OneTimeCodeService(ObjectProvider<JavaMailSender> mailSender,
+                              TransactionalMailService providerMail,
                               @Value("${app.mail.from}") String fromAddress,
                               @Value("${jwt.secret}") String jwtSecret) {
         this.mailSender = mailSender;
+        this.providerMail = providerMail;
         this.fromAddress = fromAddress;
         this.codeKey = deriveKey(jwtSecret);
     }
 
-    /** "email" when SMTP is configured, otherwise "console". */
+    /**
+     * Kept for the focused hashing tests, which have no mail stack to inject.
+     * Spring uses the four-argument constructor above.
+     */
+    public OneTimeCodeService(ObjectProvider<JavaMailSender> mailSender,
+                              @Value("${app.mail.from}") String fromAddress,
+                              @Value("${jwt.secret}") String jwtSecret) {
+        this(mailSender, null, fromAddress, jwtSecret);
+    }
+
+    /**
+     * "sendgrid" or "postmark" when a hosted provider is configured, "email"
+     * when SMTP is, otherwise "console".
+     */
     public String deliveryMode() {
+        if (providerMail != null && providerMail.isConfigured()) {
+            return providerMail.providerName();
+        }
         return mailSender.getIfAvailable() == null ? "console" : "email";
     }
 
@@ -108,7 +129,16 @@ public class OneTimeCodeService {
 
     /** Sends a code, falling back to the log when there is no mail server or it refuses. */
     public void deliverCode(User user, String code, String subject, String body) {
-        send(user, subject, body, code);
+        send(user.getEmail(), subject, body, code);
+    }
+
+    /**
+     * Sends a code to an address the account does not own yet. Email change has
+     * to prove control of the new mailbox before the old address stops working,
+     * so this deliberately does not take a {@link User}.
+     */
+    public void deliverCodeTo(String address, String code, String subject, String body) {
+        send(address, subject, body, code);
     }
 
     /**
@@ -117,26 +147,47 @@ public class OneTimeCodeService {
      * something that was never going to arrive.
      */
     public void deliverNotice(User user, String subject, String body) {
-        send(user, subject, body, null);
+        send(user.getEmail(), subject, body, null);
     }
 
-    private void send(User user, String subject, String body, String codeForConsole) {
+    /** Sends a no-code notice to an arbitrary address, such as the old one after a change. */
+    public void deliverNoticeTo(String address, String subject, String body) {
+        send(address, subject, body, null);
+    }
+
+    private void send(String address, String subject, String body, String codeForConsole) {
+        if (providerMail != null && providerMail.isConfigured()) {
+            try {
+                providerMail.send(address, subject, body);
+                logger.info("Emailed \"{}\" to {} via {}", subject, address, providerMail.providerName());
+            } catch (TransactionalMailService.MailDeliveryException ex) {
+                // Same rule as SMTP: a failed send is not a reason to print a live
+                // code. The caller can ask for another code, and the provider's
+                // dashboard is where the delivery failure belongs.
+                logger.warn("Could not email \"{}\" to {} via {} ({}). The {} was NOT delivered "
+                    + "and is deliberately not written to the log.",
+                    subject, address, providerMail.providerName(), ex.getMessage(),
+                    codeForConsole == null ? "message" : "code");
+            }
+            return;
+        }
+
         JavaMailSender sender = mailSender.getIfAvailable();
 
         if (sender == null) {
-            logLocally(user, subject, codeForConsole);
+            logLocally(address, subject, codeForConsole);
             return;
         }
 
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(fromAddress);
-        message.setTo(user.getEmail());
+        message.setTo(address);
         message.setSubject(subject);
         message.setText(body);
 
         try {
             sender.send(message);
-            logger.info("Emailed \"{}\" to {}", subject, user.getEmail());
+            logger.info("Emailed \"{}\" to {}", subject, address);
         } catch (MailException ex) {
             // Deliberately no fallback to the log here.
             //
@@ -151,9 +202,9 @@ public class OneTimeCodeService {
             // The console fallback still exists for the case it was written for —
             // no mail server configured at all, which is local development and is
             // refused outright under the prod profile by ProductionGuard.
-            logger.warn("Could not email \"{}\" to {} ({}). The code was NOT delivered and is "
+            logger.warn("Could not email \"{}\" to {} ({}). The {} was NOT delivered and is "
                 + "deliberately not written to the log; the person can ask for another.",
-                subject, user.getEmail(), ex.getMessage());
+                subject, address, ex.getMessage(), codeForConsole == null ? "message" : "code");
         }
     }
 
@@ -167,15 +218,15 @@ public class OneTimeCodeService {
      * the alternative is someone reading a deployed log and mistaking this for
      * normal operation.
      */
-    private void logLocally(User user, String subject, String codeForConsole) {
+    private void logLocally(String address, String subject, String codeForConsole) {
         if (codeForConsole == null) {
-            logger.info("[no mail server] Would have emailed \"{}\" to {}", subject, user.getEmail());
+            logger.info("[no mail server] Would have emailed \"{}\" to {}", subject, address);
             return;
         }
 
         logger.info("==================================================");
         logger.info("DEVELOPMENT ONLY - no mail server is configured.");
-        logger.info("CODE FOR: {}", user.getEmail());
+        logger.info("CODE FOR: {}", address);
         logger.info("CODE: {}", codeForConsole);
         logger.info("EXPIRES IN: {} minutes", CODE_EXPIRY_MINUTES);
         logger.info("==================================================");

@@ -29,6 +29,10 @@ import java.util.stream.Collectors;
  *       real, so the code is what actually does the work; the rules above simply
  *       make fraud expensive instead of free.</li>
  * </ol>
+ *
+ * <p>An existing account changing its address is not a new registration, so it
+ * skips the domain allow-list; it still has to pass the deliverability check,
+ * because the change only completes when the code arrives.
  */
 @Service
 public class EmailPolicy {
@@ -69,11 +73,29 @@ public class EmailPolicy {
                 + " addresses at the moment.");
         }
 
+        return deliverabilityReason(email);
+    }
+
+    /**
+     * The same address checks for an account that already exists. The sign-up
+     * allow-list is deliberately skipped: it exists to constrain new accounts,
+     * and an existing account moving to a work address should not be told that
+     * "sign-up" is limited. Deliverability still matters, because the change
+     * only completes when a code arrives at the new inbox.
+     */
+    public Optional<String> rejectionReasonForChange(String email) {
+        return deliverabilityReason(email);
+    }
+
+    private Optional<String> deliverabilityReason(String email) {
+        String domain = EmailAddress.domainOf(email);
+        if (domain == null) {
+            return Optional.of("Enter a valid email address.");
+        }
         if (verifyDomainHasMailRecords && !domainIsDeliverable(domain)) {
             return Optional.of("The domain \"" + domain + "\" cannot receive mail, "
                 + "so the verification code would never arrive. Check the address for a typo.");
         }
-
         return Optional.empty();
     }
 

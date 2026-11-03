@@ -52,7 +52,8 @@ public class User {
     /**
      * The mailbox {@link #email} resolves to, which is what the unique index is
      * built on. Folding Gmail's dots and '+' tags means one inbox cannot hold
-     * several accounts. Set on creation; the email itself never changes.
+     * several accounts. Set on creation and refreshed only when a confirmed
+     * email change replaces the address.
      */
     @Column(name = "email_canonical", length = 255)
     private String emailCanonical;
@@ -92,6 +93,20 @@ public class User {
 
     @Column(name = "password_reset_expiry")
     private LocalDateTime passwordResetExpiry;
+
+    /**
+     * An address waiting for proof that it belongs to this account. It is not
+     * used for sign-in or mail until the code sent there is confirmed, so a
+     * typo cannot lock someone out of the mailbox they still control.
+     */
+    @Column(name = "pending_email", length = 255)
+    private String pendingEmail;
+
+    @Column(name = "email_change_code")
+    private String emailChangeCode;
+
+    @Column(name = "email_change_expiry")
+    private LocalDateTime emailChangeExpiry;
 
     /**
      * Which generation of tokens this account accepts. A token carries the value

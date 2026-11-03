@@ -38,6 +38,9 @@ public class SourcedJobSummaryResponse {
 
     private Boolean remote;
 
+    /** REMOTE, HYBRID, ONSITE, or null when the posting does not say. */
+    private String workMode;
+
     /** ISO local date-time, or null when the board did not supply one. */
     private String postedAt;
 

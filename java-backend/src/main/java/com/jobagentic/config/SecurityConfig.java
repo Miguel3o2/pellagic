@@ -33,6 +33,7 @@ public class SecurityConfig {
      */
     private static final String[] SECURED_ENDPOINTS = {
         "/api/auth/me", "/api/auth/profile", "/api/auth/password", "/api/auth/account",
+        "/api/auth/email/change", "/api/auth/email/change/confirm",
         "/api/evaluate", "/api/evaluate/file", "/api/extract-text", "/api/edit-resume",
         "/api/edit-resume/auto", "/api/generate-pdf", "/api/generate-docx",
         "/api/improve-suggestions",

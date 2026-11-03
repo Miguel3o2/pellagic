@@ -28,6 +28,14 @@ public class EvaluationReport {
     private List<String> notes;
 
     /**
+     * True only when the caller explicitly consented and the sample was actually
+     * stored. It travels with a saved tracker report so a later status change
+     * can tell whether outcome evidence may be recorded for it.
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Boolean consentToTraining;
+
+    /**
      * Optional second opinion from the cross-encoder sidecar. Null means the
      * sidecar is off, unreachable, or declined the input; the deterministic
      * overall and verdict are authoritative either way.

@@ -12,8 +12,10 @@ import com.jobagentic.model.TrackedJob;
 import com.jobagentic.model.TrackedJobEvent;
 import com.jobagentic.model.TrackedJobEventKind;
 import com.jobagentic.model.TrackedJobStatus;
+import com.jobagentic.model.User;
 import com.jobagentic.repository.TrackedJobEventRepository;
 import com.jobagentic.repository.TrackedJobRepository;
+import com.jobagentic.repository.UserRepository;
 import com.jobagentic.util.Timestamps;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,13 +51,22 @@ public class TrackedJobService {
     private final TrackedJobRepository repository;
     private final TrackedJobEventRepository events;
     private final ObjectMapper objectMapper;
+    private final UserRepository users;
+    private final ResumeCorpusStore corpus;
+    private final KeywordEffectivenessService keywordEffectiveness;
 
     public TrackedJobService(TrackedJobRepository repository,
                              TrackedJobEventRepository events,
-                             ObjectMapper objectMapper) {
+                             ObjectMapper objectMapper,
+                             UserRepository users,
+                             ResumeCorpusStore corpus,
+                             KeywordEffectivenessService keywordEffectiveness) {
         this.repository = repository;
         this.events = events;
         this.objectMapper = objectMapper;
+        this.users = users;
+        this.corpus = corpus;
+        this.keywordEffectiveness = keywordEffectiveness;
     }
 
     @Transactional(readOnly = true)
@@ -183,8 +194,12 @@ public class TrackedJobService {
         // in the same transaction, so the two can never tell different stories.
         if (created) {
             record(userId, stored, TrackedJobEventKind.CREATED, null, stored.getStatus());
+            if (requestedStatus != null) {
+                recordProgressOutcome(userId, stored, stored.getStatus(), null);
+            }
         } else if (requestedStatus != null && !requestedStatus.name().equals(previousStatus)) {
             record(userId, stored, TrackedJobEventKind.STATUS_CHANGE, previousStatus, stored.getStatus());
+            recordProgressOutcome(userId, stored, stored.getStatus(), previousStatus);
         }
 
         return new Saved(toResponse(stored), created);
@@ -219,6 +234,7 @@ public class TrackedJobService {
         TrackedJob stored = repository.save(row);
         if (!status.name().equals(previousStatus)) {
             record(userId, stored, TrackedJobEventKind.STATUS_CHANGE, previousStatus, status.name());
+            recordProgressOutcome(userId, stored, status.name(), previousStatus);
         }
 
         return Optional.of(toResponse(stored));
@@ -257,6 +273,43 @@ public class TrackedJobService {
         TrackedJob stored = repository.save(row);
         if (moved) {
             record(userId, stored, TrackedJobEventKind.STATUS_CHANGE, previousStatus, stored.getStatus());
+        }
+    }
+
+    /**
+     * Turns an interview or offer into de-identified keyword evidence.
+     *
+     * <p>Only consented reports carry {@code consentToTraining}; the corpus store
+     * checks that flag before writing. Nothing here changes the score or the AI
+     * gate — outcome rows are separate evidence, and the deterministic report
+     * remains authoritative.
+     */
+    private void recordProgressOutcome(Long userId,
+                                       TrackedJob row,
+                                       String status,
+                                       String previousStatus) {
+        if (status == null || status.equals(previousStatus)) {
+            return;
+        }
+        if (!TrackedJobStatus.INTERVIEWING.name().equals(status)
+            && !TrackedJobStatus.OFFER.name().equals(status)) {
+            return;
+        }
+        if (row.getReportJson() == null || row.getReportJson().isBlank()) {
+            return;
+        }
+        User user = users.findById(userId).orElse(null);
+        if (user == null || user.getEmail() == null || user.getEmail().isBlank()) {
+            return;
+        }
+        boolean recorded = corpus.recordOutcome(
+            ResumeCorpusStore.subjectHash(user.getEmail()),
+            row.getId(),
+            status,
+            row.getReportJson()
+        );
+        if (recorded) {
+            keywordEffectiveness.refresh();
         }
     }
 

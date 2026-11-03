@@ -48,7 +48,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
         "/api/auth/send-verification",
         "/api/auth/password",
         "/api/auth/forgot-password",
-        "/api/auth/reset-password"
+        "/api/auth/reset-password",
+        // An email change both sends mail and spends a six-digit code, so it
+        // belongs in the same bucket as the other credential checks.
+        "/api/auth/email/change",
+        "/api/auth/email/change/confirm"
     );
 
     /**

@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -39,10 +40,21 @@ public interface SourcedJobRepository extends JpaRepository<SourcedJob, Long> {
           and (:q is null
                or lower(j.title) like :q
                or lower(j.company) like :q)
+          and (:location is null or lower(j.location) like :location)
+          and (:workMode is null
+               or (:workMode = 'REMOTE' and j.remote = true)
+               or (:workMode = 'HYBRID' and (j.remote is null or j.remote = false)
+                   and lower(j.location) like '%hybrid%')
+               or (:workMode = 'ONSITE' and j.remote = false
+                   and (j.location is null or lower(j.location) not like '%hybrid%')))
+          and (:since is null or coalesce(j.postedAt, j.firstSeenAt) >= :since)
         order by coalesce(j.postedAt, j.firstSeenAt) desc, j.id desc
         """)
     List<SourcedJob> search(@Param("provider") String provider,
                             @Param("q") String q,
+                            @Param("location") String location,
+                            @Param("workMode") String workMode,
+                            @Param("since") LocalDateTime since,
                             Pageable pageable);
 
     @Query("""
@@ -52,9 +64,20 @@ public interface SourcedJobRepository extends JpaRepository<SourcedJob, Long> {
           and (:q is null
                or lower(j.title) like :q
                or lower(j.company) like :q)
+          and (:location is null or lower(j.location) like :location)
+          and (:workMode is null
+               or (:workMode = 'REMOTE' and j.remote = true)
+               or (:workMode = 'HYBRID' and (j.remote is null or j.remote = false)
+                   and lower(j.location) like '%hybrid%')
+               or (:workMode = 'ONSITE' and j.remote = false
+                   and (j.location is null or lower(j.location) not like '%hybrid%')))
+          and (:since is null or coalesce(j.postedAt, j.firstSeenAt) >= :since)
         """)
     long countSearch(@Param("provider") String provider,
-                     @Param("q") String q);
+                     @Param("q") String q,
+                     @Param("location") String location,
+                     @Param("workMode") String workMode,
+                     @Param("since") LocalDateTime since);
 
     /**
      * Active postings this account has never made a decision about. A decision

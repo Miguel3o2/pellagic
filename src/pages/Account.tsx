@@ -1,13 +1,16 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
+  cancelEmailChange,
   changePassword,
+  confirmEmailChange,
   deleteAccount,
   deleteResume,
   getApplicationProfile,
   getProfile,
   getResume,
   listResumes,
+  requestEmailChange,
   saveApplicationProfile,
   saveResume,
   updateProfile,
@@ -114,6 +117,11 @@ export default function Account() {
   const [confirmPassword, setConfirmPassword] = useState('')
   const [passwordNote, setPasswordNote] = useState<Note | null>(null)
   const [savingPassword, setSavingPassword] = useState(false)
+
+  const [newEmail, setNewEmail] = useState('')
+  const [emailCode, setEmailCode] = useState('')
+  const [emailNote, setEmailNote] = useState<Note | null>(null)
+  const [savingEmail, setSavingEmail] = useState(false)
 
   const [confirmEmail, setConfirmEmail] = useState('')
   const [deletePassword, setDeletePassword] = useState('')
@@ -243,6 +251,76 @@ export default function Account() {
       setPasswordNote({ tone: 'error', text: message(error, 'Could not change your password') })
     } finally {
       setSavingPassword(false)
+    }
+  }
+
+  async function handleEmailRequest(event: FormEvent) {
+    event.preventDefault()
+    if (!profile) return
+
+    const candidate = newEmail.trim()
+    if (!candidate) {
+      setEmailNote({ tone: 'error', text: 'Enter the address you want to use.' })
+      return
+    }
+    if (candidate.toLowerCase() === profile.email.toLowerCase()) {
+      setEmailNote({ tone: 'info', text: 'That is already the address on this account.' })
+      return
+    }
+
+    setSavingEmail(true)
+    setEmailNote(null)
+    try {
+      const result = await requestEmailChange(candidate)
+      setProfile({ ...profile, pendingEmail: result.pendingEmail })
+      setNewEmail('')
+      setEmailCode('')
+      setEmailNote({ tone: 'ok', text: result.message })
+    } catch (error) {
+      setEmailNote({ tone: 'error', text: message(error, 'Could not start the email change') })
+    } finally {
+      setSavingEmail(false)
+    }
+  }
+
+  async function handleEmailConfirm(event: FormEvent) {
+    event.preventDefault()
+    if (!profile) return
+
+    if (!emailCode.trim()) {
+      setEmailNote({ tone: 'error', text: 'Enter the code from your new inbox.' })
+      return
+    }
+
+    setSavingEmail(true)
+    setEmailNote(null)
+    try {
+      const result = await confirmEmailChange(emailCode.trim())
+      if (result.token) writeToken(result.token)
+      writeUser({ ...(readUser() ?? {}), email: result.profile.email })
+      setProfile(result.profile)
+      setEmailCode('')
+      setEmailNote({ tone: 'ok', text: result.message })
+    } catch (error) {
+      setEmailNote({ tone: 'error', text: message(error, 'Could not confirm the email change') })
+    } finally {
+      setSavingEmail(false)
+    }
+  }
+
+  async function handleEmailCancel() {
+    setSavingEmail(true)
+    setEmailNote(null)
+    try {
+      await cancelEmailChange()
+      const updated = await getProfile()
+      setProfile(updated)
+      setEmailCode('')
+      setEmailNote({ tone: 'info', text: 'Pending email change cancelled.' })
+    } catch (error) {
+      setEmailNote({ tone: 'error', text: message(error, 'Could not cancel the email change') })
+    } finally {
+      setSavingEmail(false)
     }
   }
 
@@ -427,6 +505,7 @@ export default function Account() {
             </div>
             <nav aria-label="Account sections">
               <a href="#profile">Profile</a>
+              <a href="#email">Email</a>
               <a href="#resume">Resume</a>
               <a href="#applications">Application answers</a>
               <a href="#password">Password</a>
@@ -443,8 +522,8 @@ export default function Account() {
             <section id="profile" className="settings-panel">
               <header className="settings-head">
                 <h2>Profile</h2>
-                <p className="meta">The name is what the workspace greets you with. Email is the key and
-                  is not editable here.</p>
+                <p className="meta">The name is what the workspace greets you with. Email changes are
+                  confirmed by a code sent to the new address.</p>
               </header>
 
               <form className="settings-form" onSubmit={handleRename} noValidate>
@@ -490,6 +569,71 @@ export default function Account() {
                   <dd className="tnum">{formatStamp(profile.lastLoginAt)}</dd>
                 </div>
               </dl>
+            </section>
+
+            <section id="email" className="settings-panel">
+              <header className="settings-head">
+                <h2>Email</h2>
+                <p className="meta">
+                  The current address keeps working until the new one proves it can receive a code.
+                  A notice also goes to the old inbox after the change, so a silent takeover is harder.
+                </p>
+              </header>
+
+              {profile.pendingEmail ? (
+                <form className="settings-form" onSubmit={handleEmailConfirm} noValidate>
+                  <p className="note">
+                    Waiting on <strong>{profile.pendingEmail}</strong>. Enter the six-digit code
+                    from that inbox. Until then, {profile.email} remains the account address.
+                  </p>
+                  <label className="field">
+                    <span>Code from the new inbox</span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={12}
+                      value={emailCode}
+                      onChange={(event) => setEmailCode(event.target.value)}
+                    />
+                  </label>
+                  <div className="row">
+                    <button type="submit" className="btn" disabled={savingEmail}>
+                      {savingEmail ? 'Confirming…' : 'Confirm new email'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn quiet"
+                      disabled={savingEmail}
+                      onClick={() => void handleEmailCancel()}
+                    >
+                      Cancel change
+                    </button>
+                  </div>
+                  {emailNote && <Status note={emailNote} />}
+                </form>
+              ) : (
+                <form className="settings-form" onSubmit={handleEmailRequest} noValidate>
+                  <label className="field">
+                    <span>New email address</span>
+                    <input
+                      type="email"
+                      value={newEmail}
+                      autoComplete="email"
+                      maxLength={255}
+                      placeholder={profile.email}
+                      onChange={(event) => setNewEmail(event.target.value)}
+                    />
+                  </label>
+                  <div className="row">
+                    <button type="submit" className="btn" disabled={savingEmail}>
+                      {savingEmail ? 'Sending…' : 'Send confirmation code'}
+                    </button>
+                    <span className="meta">One code, ten minutes, sent to the new address.</span>
+                  </div>
+                  {emailNote && <Status note={emailNote} />}
+                </form>
+              )}
             </section>
 
             <section id="resume" className="settings-panel">
@@ -776,7 +920,7 @@ export default function Account() {
                   <button type="submit" className="btn" disabled={savingAnswers}>
                     {savingAnswers ? 'Saving…' : 'Save answers'}
                   </button>
-                  <span className="meta">Email comes from the account and is not editable here.</span>
+                  <span className="meta">Email comes from the account; change it in the Email section.</span>
                 </div>
                 {answersNote && <Status note={answersNote} />}
               </form>

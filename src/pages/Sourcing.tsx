@@ -11,6 +11,7 @@ import {
   type SourcedJobDetail,
   type SourcingProvider,
   type SourcingStatus,
+  type SourcingWorkMode,
 } from '../lib/api'
 import { track } from '../lib/analytics'
 
@@ -28,6 +29,21 @@ const PROVIDERS: Array<{ value: SourcingProvider | ''; label: string }> = [
   { value: 'greenhouse', label: 'Greenhouse' },
   { value: 'lever', label: 'Lever' },
   { value: 'ashby', label: 'Ashby' },
+]
+
+const WORK_MODES: Array<{ value: SourcingWorkMode | ''; label: string }> = [
+  { value: '', label: 'Anywhere' },
+  { value: 'REMOTE', label: 'Remote' },
+  { value: 'HYBRID', label: 'Hybrid' },
+  { value: 'ONSITE', label: 'On-site' },
+]
+
+const DATE_WINDOWS: Array<{ value: number | ''; label: string }> = [
+  { value: '', label: 'Any time' },
+  { value: 7, label: 'Last 7 days' },
+  { value: 14, label: 'Last 14 days' },
+  { value: 30, label: 'Last 30 days' },
+  { value: 90, label: 'Last 90 days' },
 ]
 
 function formatStamp(value: string | null) {
@@ -63,8 +79,14 @@ export default function Sourcing() {
 
   const [queryDraft, setQueryDraft] = useState('')
   const [providerDraft, setProviderDraft] = useState<SourcingProvider | ''>('')
+  const [locationDraft, setLocationDraft] = useState('')
+  const [workModeDraft, setWorkModeDraft] = useState<SourcingWorkMode | ''>('')
+  const [dateDraft, setDateDraft] = useState<number | ''>('')
   const [appliedQuery, setAppliedQuery] = useState('')
   const [appliedProvider, setAppliedProvider] = useState<SourcingProvider | ''>('')
+  const [appliedLocation, setAppliedLocation] = useState('')
+  const [appliedWorkMode, setAppliedWorkMode] = useState<SourcingWorkMode | ''>('')
+  const [appliedDate, setAppliedDate] = useState<number | ''>('')
 
   const [status, setStatus] = useState<Note | null>(null)
   const [sourcingStatus, setSourcingStatus] = useState<SourcingStatus | null>(null)
@@ -81,18 +103,32 @@ export default function Sourcing() {
   const [detailErrors, setDetailErrors] = useState<Record<number, string>>({})
 
   useEffect(() => {
-    void loadFirst('', '')
+    void loadFirst('', '', '', '', '')
     void loadStatus()
     // The first read is the page load. Later reads are explicit filters or a
     // refresh from a button.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  async function loadFirst(query: string, provider: SourcingProvider | '') {
+  async function loadFirst(
+    query: string,
+    provider: SourcingProvider | '',
+    location: string,
+    workMode: SourcingWorkMode | '',
+    postedWithinDays: number | ''
+  ) {
     setLoading(true)
     setLoadError('')
     try {
-      const data = await listSourcedJobs({ q: query, provider, page: 0, limit: PAGE_SIZE })
+      const data = await listSourcedJobs({
+        q: query,
+        provider,
+        location,
+        workMode,
+        postedWithinDays,
+        page: 0,
+        limit: PAGE_SIZE,
+      })
       setItems(data.items)
       setTotal(data.total)
       setPage(0)
@@ -111,6 +147,9 @@ export default function Sourcing() {
       const data = await listSourcedJobs({
         q: appliedQuery,
         provider: appliedProvider,
+        location: appliedLocation,
+        workMode: appliedWorkMode,
+        postedWithinDays: appliedDate,
         page: next,
         limit: PAGE_SIZE,
       })
@@ -145,19 +184,29 @@ export default function Sourcing() {
   function applyFilters(event: FormEvent) {
     event.preventDefault()
     const query = queryDraft.trim()
+    const location = locationDraft.trim()
     setAppliedQuery(query)
     setAppliedProvider(providerDraft)
+    setAppliedLocation(location)
+    setAppliedWorkMode(workModeDraft)
+    setAppliedDate(dateDraft)
     setOpenId(null)
-    void loadFirst(query, providerDraft)
+    void loadFirst(query, providerDraft, location, workModeDraft, dateDraft)
   }
 
   function clearFilters() {
     setQueryDraft('')
     setProviderDraft('')
+    setLocationDraft('')
+    setWorkModeDraft('')
+    setDateDraft('')
     setAppliedQuery('')
     setAppliedProvider('')
+    setAppliedLocation('')
+    setAppliedWorkMode('')
+    setAppliedDate('')
     setOpenId(null)
-    void loadFirst('', '')
+    void loadFirst('', '', '', '', '')
   }
 
   async function refreshBoards() {
@@ -188,7 +237,10 @@ export default function Sourcing() {
               `${result.jobsCreated} new, ${result.jobsUpdated} updated, ` +
               `${result.jobsDeactivated} no longer listed.`,
       })
-      await Promise.all([loadFirst(appliedQuery, appliedProvider), loadStatus()])
+      await Promise.all([
+        loadFirst(appliedQuery, appliedProvider, appliedLocation, appliedWorkMode, appliedDate),
+        loadStatus(),
+      ])
     } catch (error) {
       track('sourcing_refresh_failed')
       setStatus({
@@ -228,7 +280,10 @@ export default function Sourcing() {
               `${result.resumeName}: ${result.saved} saved, ${result.skipped} passed over` +
               `${result.failed ? `, ${result.failed} failed` : ''}.`,
       })
-      await Promise.all([loadFirst(appliedQuery, appliedProvider), loadStatus()])
+      await Promise.all([
+        loadFirst(appliedQuery, appliedProvider, appliedLocation, appliedWorkMode, appliedDate),
+        loadStatus(),
+      ])
     } catch (error) {
       track('sourcing_match_failed')
       setStatus({
@@ -436,6 +491,46 @@ export default function Sourcing() {
             </div>
           </div>
         </div>
+        <div className="grid-3">
+          <label className="field">
+            <span>Location</span>
+            <input
+              type="search"
+              value={locationDraft}
+              maxLength={120}
+              placeholder="City, region or country"
+              onChange={(event) => setLocationDraft(event.target.value)}
+            />
+          </label>
+          <label className="field">
+            <span>Work mode</span>
+            <select
+              value={workModeDraft}
+              onChange={(event) => setWorkModeDraft(event.target.value as SourcingWorkMode | '')}
+            >
+              {WORK_MODES.map((mode) => (
+                <option key={mode.value} value={mode.value}>
+                  {mode.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>Posted</span>
+            <select
+              value={dateDraft}
+              onChange={(event) =>
+                setDateDraft(event.target.value === '' ? '' : Number(event.target.value))
+              }
+            >
+              {DATE_WINDOWS.map((window) => (
+                <option key={window.value} value={window.value}>
+                  {window.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
       </form>
 
       <div className="panel sourcing-controls">
@@ -549,7 +644,11 @@ export default function Sourcing() {
                       <span className="tag">{job.provider}</span>
                       {job.department && <span className="tag">{job.department}</span>}
                       {job.employmentType && <span className="tag">{job.employmentType}</span>}
-                      {job.remote === true && <span className="tag">Remote</span>}
+                      {job.workMode && (
+                        <span className="tag">
+                          {job.workMode === 'ONSITE' ? 'On-site' : job.workMode.toLowerCase()}
+                        </span>
+                      )}
                       {job.saved ? (
                         <span className="pill saved">Saved · {job.matchScore ?? '—'}</span>
                       ) : job.matchStatus === 'SKIPPED' ? (

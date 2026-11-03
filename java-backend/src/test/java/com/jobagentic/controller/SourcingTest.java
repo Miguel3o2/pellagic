@@ -286,6 +286,52 @@ class SourcingTest {
     }
 
     @Test
+    void theFeedFiltersByLocationWorkModeAndAge() throws Exception {
+        User user = createLocalUser("sourcing.filters@example.com");
+        String bearer = bearer(user);
+        LocalDateTime now = LocalDateTime.now();
+        insertJob("greenhouse", "Remote Ranking Engineer", "Ranking.", "Remote - US", true, now);
+        insertJob("greenhouse", "Hybrid Ranking Engineer", "Ranking.", "New York, NY (Hybrid)", false,
+            now.minusDays(3));
+        insertJob("greenhouse", "London Ranking Engineer", "Ranking.", "London, UK", false,
+            now.minusDays(40));
+
+        mockMvc.perform(get("/api/sourcing/jobs")
+                .header("Authorization", bearer)
+                .param("location", "new york"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(1))
+            .andExpect(jsonPath("$.items[0].title").value("Hybrid Ranking Engineer"))
+            .andExpect(jsonPath("$.items[0].workMode").value("HYBRID"));
+
+        mockMvc.perform(get("/api/sourcing/jobs")
+                .header("Authorization", bearer)
+                .param("workMode", "REMOTE"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(1))
+            .andExpect(jsonPath("$.items[0].title").value("Remote Ranking Engineer"))
+            .andExpect(jsonPath("$.items[0].workMode").value("REMOTE"));
+
+        mockMvc.perform(get("/api/sourcing/jobs")
+                .header("Authorization", bearer)
+                .param("workMode", "ONSITE"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(1))
+            .andExpect(jsonPath("$.items[0].title").value("London Ranking Engineer"));
+
+        mockMvc.perform(get("/api/sourcing/jobs")
+                .header("Authorization", bearer)
+                .param("postedWithinDays", "7"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(2));
+
+        mockMvc.perform(get("/api/sourcing/jobs")
+                .header("Authorization", bearer)
+                .param("workMode", "MOON"))
+            .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void aMissingPostingIsNotFoundRatherThanSilentlyEmpty() throws Exception {
         User user = createLocalUser("sourcing.missing@example.com");
         mockMvc.perform(get("/api/sourcing/jobs/999999")
@@ -298,6 +344,15 @@ class SourcingTest {
     }
 
     private SourcedJob insertJob(String provider, String title, String description, LocalDateTime postedAt) {
+        return insertJob(provider, title, description, "Remote", true, postedAt);
+    }
+
+    private SourcedJob insertJob(String provider,
+                                 String title,
+                                 String description,
+                                 String location,
+                                 boolean remote,
+                                 LocalDateTime postedAt) {
         LocalDateTime now = LocalDateTime.now();
         String externalId = UUID.randomUUID().toString();
         return sourcedJobRepository.save(SourcedJob.builder()
@@ -306,12 +361,12 @@ class SourcingTest {
             .board("test-board")
             .company("Acme")
             .title(title)
-            .location("Remote")
+            .location(location)
             .jobUrl("https://example.com/jobs/" + externalId)
             .description(description)
             .department("Engineering")
             .employmentType("Full-time")
-            .remote(true)
+            .remote(remote)
             .postedAt(postedAt)
             .firstSeenAt(now)
             .lastSeenAt(now)

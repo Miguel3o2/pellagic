@@ -1,13 +1,16 @@
 package com.jobagentic.controller;
 
 import com.jobagentic.dto.ChangePasswordRequest;
+import com.jobagentic.dto.ConfirmEmailChangeRequest;
 import com.jobagentic.dto.DeleteAccountRequest;
 import com.jobagentic.dto.ErrorResponse;
 import com.jobagentic.dto.ProfileResponse;
+import com.jobagentic.dto.RequestEmailChangeRequest;
 import com.jobagentic.dto.UpdateProfileRequest;
 import com.jobagentic.model.User;
 import com.jobagentic.repository.UserRepository;
 import com.jobagentic.service.AuditLog;
+import com.jobagentic.service.EmailChangeService;
 import com.jobagentic.service.JWTService;
 import com.jobagentic.service.PasswordService;
 import com.jobagentic.service.ResumeCorpusStore;
@@ -35,17 +38,20 @@ public class AccountController {
     private final JWTService jwtService;
     private final AuditLog auditLog;
     private final ResumeCorpusStore resumeCorpusStore;
+    private final EmailChangeService emailChangeService;
 
     public AccountController(UserRepository userRepository,
                              PasswordService passwordService,
                              JWTService jwtService,
                              AuditLog auditLog,
-                             ResumeCorpusStore resumeCorpusStore) {
+                             ResumeCorpusStore resumeCorpusStore,
+                             EmailChangeService emailChangeService) {
         this.userRepository = userRepository;
         this.passwordService = passwordService;
         this.jwtService = jwtService;
         this.auditLog = auditLog;
         this.resumeCorpusStore = resumeCorpusStore;
+        this.emailChangeService = emailChangeService;
     }
 
     @GetMapping("/me")
@@ -112,6 +118,64 @@ public class AccountController {
         return ResponseEntity.ok(body);
     }
 
+    @PostMapping("/email/change")
+    @Transactional
+    public ResponseEntity<?> requestEmailChange(Authentication authentication,
+                                                @Valid @RequestBody RequestEmailChangeRequest request) {
+        User user = currentUser(authentication);
+        if (user == null) {
+            return sessionGone();
+        }
+        try {
+            String pending = emailChangeService.request(user, request.getNewEmail());
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("message", "A code is on its way to " + pending
+                + ". Your current address still works until you confirm it.");
+            body.put("pendingEmail", pending);
+            return ResponseEntity.ok(body);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(error(HttpStatus.BAD_REQUEST,
+                "Email change not started", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/email/change/confirm")
+    @Transactional
+    public ResponseEntity<?> confirmEmailChange(Authentication authentication,
+                                                @Valid @RequestBody ConfirmEmailChangeRequest request) {
+        User user = currentUser(authentication);
+        if (user == null) {
+            return sessionGone();
+        }
+        try {
+            User updated = emailChangeService.confirm(user, request.getCode());
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("message", "Email changed. Every other session has been signed out.");
+            body.put("token", jwtService.generateToken(updated));
+            body.put("profile", profile(updated));
+            return ResponseEntity.ok(body);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(error(HttpStatus.BAD_REQUEST,
+                "Email not changed", e.getMessage()));
+        }
+    }
+
+    @DeleteMapping("/email/change")
+    @Transactional
+    public ResponseEntity<?> cancelEmailChange(Authentication authentication) {
+        User user = currentUser(authentication);
+        if (user == null) {
+            return sessionGone();
+        }
+        try {
+            emailChangeService.cancel(user);
+            return ResponseEntity.ok(Map.of("message", "Pending email change cancelled."));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(error(HttpStatus.BAD_REQUEST,
+                "Email change not cancelled", e.getMessage()));
+        }
+    }
+
     @DeleteMapping("/account")
     @Transactional
     public ResponseEntity<?> deleteAccount(Authentication authentication,
@@ -167,6 +231,7 @@ public class AccountController {
             .email(user.getEmail())
             .name(user.getName() == null ? "" : user.getName())
             .emailVerified(user.isEmailVerified())
+            .pendingEmail(user.getPendingEmail())
             .provider(user.getProvider() == null ? "LOCAL" : user.getProvider())
             .passwordLogin(user.getPasswordHash() != null)
             .createdAt(user.getCreatedAt())

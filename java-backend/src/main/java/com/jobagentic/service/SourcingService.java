@@ -343,14 +343,27 @@ public class SourcingService {
     }
 
     @Transactional(readOnly = true)
-    public SourcedJobPageResponse list(Long userId, String query, String provider, int page, int limit) {
+    public SourcedJobPageResponse list(Long userId,
+                                       String query,
+                                       String provider,
+                                       String location,
+                                       String workMode,
+                                       Integer postedWithinDays,
+                                       int page,
+                                       int limit) {
         int size = clamp(limit, 1, MAX_PAGE_SIZE);
         int pageNumber = Math.max(page, 0);
         String providerFilter = normalizeProvider(provider);
         String needle = normalizeQuery(query);
+        String locationFilter = normalizeLocation(location);
+        String workModeFilter = normalizeWorkMode(workMode);
+        LocalDateTime since = postedSince(postedWithinDays);
 
-        List<SourcedJob> rows = sourcedJobs.search(providerFilter, needle, PageRequest.of(pageNumber, size));
-        long total = sourcedJobs.countSearch(providerFilter, needle);
+        List<SourcedJob> rows = sourcedJobs.search(
+            providerFilter, needle, locationFilter, workModeFilter, since,
+            PageRequest.of(pageNumber, size));
+        long total = sourcedJobs.countSearch(
+            providerFilter, needle, locationFilter, workModeFilter, since);
         Map<Long, SourcedJobMatch> decisions = decisionsFor(userId, rows);
         Map<String, Long> trackedByUrl = trackedByUrl(userId, rows);
 
@@ -630,6 +643,7 @@ public class SourcingService {
             .department(job.getDepartment())
             .employmentType(job.getEmploymentType())
             .remote(job.getRemote())
+            .workMode(workMode(job))
             .postedAt(iso(job.getPostedAt()))
             .firstSeenAt(iso(job.getFirstSeenAt()))
             .lastSeenAt(iso(job.getLastSeenAt()))
@@ -708,6 +722,52 @@ public class SourcingService {
             value = value.substring(0, 200);
         }
         return "%" + value.toLowerCase(Locale.ROOT) + "%";
+    }
+
+    private static String normalizeLocation(String location) {
+        String value = SourcingFields.trimToNull(location);
+        if (value == null) {
+            return null;
+        }
+        if (value.length() > 120) {
+            value = value.substring(0, 120);
+        }
+        return "%" + value.toLowerCase(Locale.ROOT) + "%";
+    }
+
+    private static String normalizeWorkMode(String workMode) {
+        String value = SourcingFields.trimToNull(workMode);
+        if (value == null) {
+            return null;
+        }
+        String upper = value.toUpperCase(Locale.ROOT);
+        if (!upper.equals("REMOTE") && !upper.equals("HYBRID") && !upper.equals("ONSITE")) {
+            throw new IllegalArgumentException("Unknown work mode \"" + value
+                + "\". Expected REMOTE, HYBRID or ONSITE.");
+        }
+        return upper;
+    }
+
+    private static LocalDateTime postedSince(Integer postedWithinDays) {
+        if (postedWithinDays == null || postedWithinDays <= 0) {
+            return null;
+        }
+        int days = clamp(postedWithinDays, 1, 365);
+        return LocalDateTime.now().minusDays(days);
+    }
+
+    private static String workMode(SourcedJob job) {
+        if (Boolean.TRUE.equals(job.getRemote())) {
+            return "REMOTE";
+        }
+        String location = job.getLocation();
+        if (location != null && location.toLowerCase(Locale.ROOT).contains("hybrid")) {
+            return "HYBRID";
+        }
+        if (Boolean.FALSE.equals(job.getRemote())) {
+            return "ONSITE";
+        }
+        return null;
     }
 
     private static int clamp(int value, int min, int max) {

@@ -33,6 +33,24 @@ class EmailPolicyTest {
     }
 
     @Test
+    @DisplayName("an existing account may move to a domain outside the signup allow-list")
+    void changeSkipsTheSignupAllowList() {
+        EmailPolicy policy = new EmailPolicy(domain -> true, GMAIL_ONLY, true);
+
+        assertThat(policy.rejectionReason("someone@example.com")).isPresent();
+        assertThat(policy.rejectionReasonForChange("someone@example.com")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a change still refuses a domain that cannot receive the code")
+    void changeStillChecksDeliverability() {
+        EmailPolicy policy = new EmailPolicy(domain -> false, GMAIL_ONLY, true);
+
+        assertThat(policy.rejectionReasonForChange("someone@example.com"))
+            .hasValueSatisfying(reason -> assertThat(reason).contains("cannot receive mail"));
+    }
+
+    @Test
     @DisplayName("refuses a domain that cannot receive mail, so the code could never arrive")
     void refusesUndeliverableDomains() {
         EmailPolicy policy = new EmailPolicy(domain -> false, "gmail.com", true);

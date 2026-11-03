@@ -75,6 +75,8 @@ export interface EvaluationReport {
   ats: AtsCheck[]
   actions: ActionItem[]
   notes: string[]
+  /** True only when this report's sample was consented to and stored. */
+  consentToTraining?: boolean | null
   reranker?: RerankerSignal
 }
 

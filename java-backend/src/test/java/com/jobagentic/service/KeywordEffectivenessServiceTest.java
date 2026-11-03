@@ -63,6 +63,51 @@ class KeywordEffectivenessServiceTest {
         assertThat(service.snapshot().keywords()).isEmpty();
     }
 
+    @Test
+    void outcomeRowsAreSeparateFromTheScoreGate() {
+        ResumeCorpusStore store = mock(ResumeCorpusStore.class);
+        when(store.readKeywordObservations()).thenReturn(List.of(
+            observation("s1", "Kubernetes", "matched", 80),
+            observation("s2", "Kubernetes", "missing", 60),
+            outcome("o1", "Kubernetes", "matched", 80, "INTERVIEWING"),
+            outcome("o2", "Kubernetes", "missing", 60, "OFFER")
+        ));
+
+        KeywordEffectivenessService service = new KeywordEffectivenessService(store, 20, 5, 3.0);
+        KeywordEffectivenessService.Snapshot snapshot = service.snapshot();
+
+        assertThat(snapshot.totalSamples()).isEqualTo(2);
+        assertThat(snapshot.totalOutcomes()).isEqualTo(2);
+        assertThat(snapshot.keywords().get(0).samples()).isEqualTo(2);
+        assertThat(snapshot.keywords().get(0).outcomeSamples()).isEqualTo(2);
+        assertThat(snapshot.keywords().get(0).outcomeMatched()).isEqualTo(1);
+        assertThat(snapshot.keywords().get(0).outcomeMissing()).isEqualTo(1);
+        assertThat(snapshot.keywords().get(0).outcomeMatchedRate()).isEqualTo(0.5);
+        assertThat(service.isEffective("Kubernetes")).isFalse();
+    }
+
+    private static KeywordObservation outcome(String sampleId,
+                                               String term,
+                                               String status,
+                                               int overall,
+                                               String outcome) {
+        return new KeywordObservation(
+            sampleId,
+            Instant.now().toString(),
+            "subject-hash",
+            "",
+            term,
+            "test",
+            status,
+            overall,
+            "good",
+            "Senior Machine Learning Engineer",
+            "Search",
+            "Senior",
+            outcome
+        );
+    }
+
     private static KeywordObservation observation(String sampleId,
                                                    String term,
                                                    String status,

@@ -48,6 +48,18 @@ public class AuditLog {
         write("EMAIL_VERIFIED", userId, "");
     }
 
+    public void emailChangeRequested(Long userId) {
+        write("EMAIL_CHANGE_REQUESTED", userId, "");
+    }
+
+    public void emailChanged(Long userId) {
+        write("EMAIL_CHANGED", userId, "");
+    }
+
+    public void emailChangeCancelled(Long userId) {
+        write("EMAIL_CHANGE_CANCELLED", userId, "");
+    }
+
     public void accountDeleted(Long userId) {
         write("ACCOUNT_DELETED", userId, "");
     }

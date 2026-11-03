@@ -105,9 +105,11 @@ public class KeywordEffectivenessService {
     private Snapshot compute() {
         List<KeywordObservation> observations = corpusStore.readKeywordObservations();
         Map<String, Map<String, KeywordObservation>> grouped = new LinkedHashMap<>();
+        Map<String, Map<String, KeywordObservation>> outcomeGrouped = new LinkedHashMap<>();
         Map<String, String> displayTerms = new HashMap<>();
         Map<String, String> families = new HashMap<>();
         Set<String> sampleIds = new HashSet<>();
+        Set<String> outcomeSampleIds = new HashSet<>();
 
         for (KeywordObservation observation : observations) {
             if (observation == null || observation.term() == null || observation.term().isBlank()) {
@@ -118,9 +120,16 @@ public class KeywordEffectivenessService {
             if (sampleId == null || sampleId.isBlank()) {
                 continue;
             }
-            sampleIds.add(sampleId);
-            grouped.computeIfAbsent(key, ignored -> new LinkedHashMap<>())
-                .putIfAbsent(sampleId, observation);
+            boolean isOutcome = observation.outcome() != null && !observation.outcome().isBlank();
+            if (isOutcome) {
+                outcomeSampleIds.add(sampleId);
+                outcomeGrouped.computeIfAbsent(key, ignored -> new LinkedHashMap<>())
+                    .putIfAbsent(sampleId, observation);
+            } else {
+                sampleIds.add(sampleId);
+                grouped.computeIfAbsent(key, ignored -> new LinkedHashMap<>())
+                    .putIfAbsent(sampleId, observation);
+            }
             displayTerms.putIfAbsent(key, observation.term().trim());
             if (observation.family() != null && !observation.family().isBlank()) {
                 families.putIfAbsent(key, observation.family());
@@ -163,6 +172,22 @@ public class KeywordEffectivenessService {
                 && missing >= minGroup
                 && lift >= minLift;
 
+            int outcomeSamples = 0;
+            int outcomeMatched = 0;
+            int outcomePartial = 0;
+            int outcomeMissing = 0;
+            for (KeywordObservation row : outcomeGrouped.getOrDefault(key, Map.of()).values()) {
+                outcomeSamples++;
+                String status = row.status() == null ? "" : row.status().trim().toLowerCase(Locale.ROOT);
+                switch (status) {
+                    case "matched" -> outcomeMatched++;
+                    case "missing" -> outcomeMissing++;
+                    default -> outcomePartial++;
+                }
+            }
+            double outcomeMatchedRate = outcomeMatched + outcomeMissing == 0
+                ? 0.0 : round(outcomeMatched / (double) (outcomeMatched + outcomeMissing));
+
             keywords.add(new KeywordEvidence(
                 displayTerms.getOrDefault(key, key),
                 families.get(key),
@@ -175,7 +200,12 @@ public class KeywordEffectivenessService {
                 round(avgMissing),
                 lift,
                 effective,
-                reason(samples, matched, missing, lift, effective)
+                reason(samples, matched, missing, lift, effective),
+                outcomeSamples,
+                outcomeMatched,
+                outcomePartial,
+                outcomeMissing,
+                outcomeMatchedRate
             ));
         }
 
@@ -188,6 +218,7 @@ public class KeywordEffectivenessService {
         return new Snapshot(
             Instant.now().toString(),
             sampleIds.size(),
+            outcomeSampleIds.size(),
             minSamples,
             minGroup,
             minLift,
@@ -230,13 +261,22 @@ public class KeywordEffectivenessService {
         double avgOverallMissing,
         double lift,
         boolean effective,
-        String reason
+        String reason,
+        /** Interview/offer observations for this term; not part of the score gate. */
+        int outcomeSamples,
+        int outcomeMatched,
+        int outcomePartial,
+        int outcomeMissing,
+        /** Share of progressed outcomes where the term was matched. */
+        double outcomeMatchedRate
     ) {
     }
 
     public record Snapshot(
         String generatedAt,
         int totalSamples,
+        /** Distinct tracked-job outcome events, kept separate from score samples. */
+        int totalOutcomes,
         int minSamples,
         int minGroup,
         double minLift,

@@ -204,6 +204,113 @@ public class ResumeCorpusStore {
     }
 
     /**
+     * Records that an application using a consented report reached an interview
+     * or an offer. The row keeps only the same de-identified keyword fields as an
+     * evaluation observation plus the outcome label, so the analysis can ask
+     * which terms appeared in applications that progressed without ever reading
+     * a resume or an address.
+     *
+     * <p>Returns false when the corpus is off, the report was not consented to,
+     * or there are no keywords. That is the normal case for most accounts, not
+     * an error.
+     */
+    public boolean recordOutcome(String subjectHash,
+                                 Long trackedJobId,
+                                 String outcome,
+                                 String reportJson) {
+        if (!enabled || trackedJobId == null || reportJson == null || reportJson.isBlank()
+            || subjectHash == null || !SUBJECT_HASH.matcher(subjectHash).matches()) {
+            return false;
+        }
+        String label = outcome == null ? "" : outcome.trim().toUpperCase(Locale.ROOT);
+        if (!"INTERVIEWING".equals(label) && !"OFFER".equals(label)) {
+            return false;
+        }
+
+        try {
+            EvaluationReport report = objectMapper.readValue(reportJson, EvaluationReport.class);
+            if (!Boolean.TRUE.equals(report.getConsentToTraining()) || report.getKeywords() == null
+                || report.getKeywords().isEmpty()) {
+                return false;
+            }
+
+            String sampleId = "tracked-" + trackedJobId + "-" + label.toLowerCase(Locale.ROOT)
+                + "-" + UUID.randomUUID();
+            String submittedAt = Instant.now().toString();
+            String month = YearMonth.now(ZoneOffset.UTC).toString();
+            String jobTitle = report.getJob() == null ? null : report.getJob().getTitle();
+            String jobDomain = report.getJob() == null ? null : report.getJob().getDomain();
+            String jobSeniority = report.getJob() == null ? null : report.getJob().getSeniority();
+            String verdict = report.getVerdict() == null
+                ? "" : report.getVerdict().name().toLowerCase(Locale.ROOT);
+
+            Path observationFile = directory
+                .resolve(OBSERVATION_DIR_PREFIX + month)
+                .resolve(subjectHash + "-" + sampleId + ".jsonl");
+            int written = 0;
+            for (KeywordHit hit : report.getKeywords()) {
+                if (hit == null || hit.getTerm() == null || hit.getTerm().isBlank()) {
+                    continue;
+                }
+                KeywordObservation observation = new KeywordObservation(
+                    sampleId,
+                    submittedAt,
+                    subjectHash,
+                    "",
+                    hit.getTerm().trim(),
+                    hit.getFamily(),
+                    hit.getStatus() == null ? "" : hit.getStatus().name().toLowerCase(Locale.ROOT),
+                    report.getOverall(),
+                    verdict,
+                    jobTitle,
+                    jobDomain,
+                    jobSeniority,
+                    label
+                );
+                appendLine(observationFile, objectMapper.writeValueAsString(observation));
+                written++;
+            }
+            return written > 0;
+        } catch (Exception e) {
+            // The report is already de-identified by the time it reaches here, but
+            // keep the log to the failure type rather than the content.
+            logger.warn("Could not record a keyword outcome for a tracked job: {}", e.toString());
+            return false;
+        }
+    }
+
+    /**
+     * Moves an account's corpus files to a new subject hash after a confirmed
+     * email change. Without this, deleting the account later would find nothing
+     * under the new hash and leave the old consented files behind.
+     */
+    public int renameSubjectHash(String oldHash, String newHash) {
+        if (!enabled || oldHash == null || newHash == null
+            || !SUBJECT_HASH.matcher(oldHash).matches()
+            || !SUBJECT_HASH.matcher(newHash).matches()
+            || oldHash.equals(newHash)) {
+            return 0;
+        }
+        String prefix = oldHash + "-";
+        int renamed = 0;
+        try (Stream<Path> files = Files.walk(directory, 2)) {
+            List<Path> matches = files
+                .filter(Files::isRegularFile)
+                .filter(path -> path.getFileName().toString().startsWith(prefix))
+                .toList();
+            for (Path file : matches) {
+                String name = file.getFileName().toString();
+                Path target = file.resolveSibling(newHash + name.substring(oldHash.length()));
+                Files.move(file, target);
+                renamed++;
+            }
+        } catch (IOException e) {
+            logger.warn("Could not move corpus files to a new account hash: {}", e.toString());
+        }
+        return renamed;
+    }
+
+    /**
      * Reads every in-retention encrypted sample. Used by tests and by an
      * operator export; no API exposes this.
      */

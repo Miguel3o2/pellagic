@@ -123,8 +123,9 @@ public class ProductionGuard {
         }
 
         if ("console".equals(codeService.deliveryMode())) {
-            blockers.add("No mail server is configured, so verification codes are written only to the "
-                + "server log and no real user can finish signing up. Set SPRING_MAIL_HOST, "
+            blockers.add("No mail provider is configured, so verification codes are written only to the "
+                + "server log and no real user can finish signing up. Set MAIL_PROVIDER with "
+                + "SENDGRID_API_KEY or POSTMARK_SERVER_TOKEN, or set SPRING_MAIL_HOST, "
                 + "SPRING_MAIL_PORT, SPRING_MAIL_USERNAME and SPRING_MAIL_PASSWORD.");
         }
 

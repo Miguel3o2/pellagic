@@ -292,7 +292,12 @@ The backend ships with safe local defaults; production must set the secrets.
 | `KEYWORD_MIN_SAMPLES` | `20` | Minimum observations before a keyword can be called effective |
 | `KEYWORD_MIN_GROUP` | `5` | Minimum matched and missing observations in each comparison group |
 | `KEYWORD_MIN_LIFT` | `3.0` | Minimum mean-score lift (matched minus missing) for an effective keyword |
-| `SPRING_MAIL_HOST` / `_PORT` / `_USERNAME` / `_PASSWORD` | *(unset)* | **Required in production** — without them nobody can verify an account |
+| `MAIL_PROVIDER` | *(auto)* | `sendgrid` or `postmark`. When empty, a provider credential is detected automatically |
+| `SENDGRID_API_KEY` | *(unset)* | SendGrid API key. Setting it selects SendGrid when `MAIL_PROVIDER` is empty |
+| `POSTMARK_SERVER_TOKEN` | *(unset)* | Postmark server token. Setting it selects Postmark when `MAIL_PROVIDER` is empty |
+| `POSTMARK_MESSAGE_STREAM` | `outbound` | Postmark message stream |
+| `MAIL_TIMEOUT_SECONDS` | `10` | Hosted-provider HTTP timeout |
+| `SPRING_MAIL_HOST` / `_PORT` / `_USERNAME` / `_PASSWORD` | *(unset)* | **Required in production** when no hosted provider is configured - without a mail path nobody can verify an account |
 | `MAIL_FROM` | `SPRING_MAIL_USERNAME` | From address. Following the mail account is what Gmail requires |
 | `SIGNUP_ALLOWED_DOMAINS` | `gmail.com,googlemail.com` | Comma-separated allow-list for sign-up. Empty means any domain |
 | `SIGNUP_VERIFY_MX` | `true` | Also require the domain to have mail records, so typos and invented domains are refused |
@@ -345,10 +350,45 @@ both link to all three pages.
 
 During development verification codes are written to the server console, which
 is why you can sign up locally with no mail server. That is not usable by real
-people, so a deployed instance with no `SPRING_MAIL_HOST` cannot let anyone
-finish registering — which is why the production startup checks refuse to boot
-without it. Set `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`
-and `SPRING_MAIL_PASSWORD` to send real mail.
+people, so a deployed instance with no mail path cannot let anyone finish
+registering — which is why the production startup checks refuse to boot without
+one. There are two production paths: a hosted provider (SendGrid or Postmark,
+recommended) or SMTP.
+
+```powershell
+# SendGrid
+$env:MAIL_PROVIDER='sendgrid'
+$env:SENDGRID_API_KEY='SG....'
+$env:MAIL_FROM='no-reply@your-domain.example'
+
+# or Postmark
+$env:MAIL_PROVIDER='postmark'
+$env:POSTMARK_SERVER_TOKEN='....'
+$env:MAIL_FROM='no-reply@your-domain.example'
+```
+
+The provider is chosen explicitly, or detected from whichever credential is
+present when `MAIL_PROVIDER` is empty. An explicit provider with a missing
+credential falls back to SMTP or the console; the production guard refuses a
+console-only deployment. A provider failure is logged without the code, exactly
+as an SMTP failure is.
+
+#### DNS for a hosted provider
+
+Publish and verify these records for the sending domain before switching live
+traffic. The exact DKIM selector and values come from the provider dashboard;
+SendGrid's SPF include is `sendgrid.net`, while Postmark publishes its own
+records.
+
+| Record | Host | Value |
+| --- | --- | --- |
+| SPF | `@` | `v=spf1 include:sendgrid.net ~all` (or the Postmark equivalent) |
+| DKIM | `<selector>._domainkey` | The provider's public key |
+| DMARC | `_dmarc` | `v=DMARC1; p=quarantine; rua=mailto:dmarc@your-domain.example` |
+
+Start DMARC at `p=none` while reading reports, then move to `quarantine`. A
+missing or wrong DKIM record is the usual reason a verification code lands in
+spam even though the API accepted it.
 
 Sending does **not** fall back to the console if the mail server errors. It used to,
 and the fallback printed the live code into the server log — so a mail outage, a
@@ -479,6 +519,15 @@ When storage is enabled, a consented submission writes two streams under
   de-identified rows containing the keyword, its matched/partial/missing
   status, the report score, coarse posting context, and a SHA-256 hash of the
   resume. **No resume text is in this file.**
+
+A consented report also carries `consentToTraining: true`. When a tracked role
+using that report moves to `INTERVIEWING` or `OFFER`, `TrackedJobService` appends
+a separate outcome row for each keyword, labelled with the outcome and using a
+fresh sample id. Outcome rows never enter the score-lift calculation; they are
+exposed alongside it as `outcomeSamples`, `outcomeMatched`, `outcomeMissing` and
+`outcomeMatchedRate`. That is the feedback path from real candidate progress back
+to de-identified keywords, and it stays advisory: the deterministic score and
+the evidence gate remain authoritative.
 
 The directory is outside the web root. On POSIX filesystems it is narrowed to
 `rwx------` / `rw-------`; on Windows the ACL is narrowed to the service
@@ -689,7 +738,7 @@ that stack deliberately has no mail server.
 
 - [ ] `JWT_SECRET` set to a private random value of at least 32 bytes
 - [ ] `SPRING_DATASOURCE_*` pointed at PostgreSQL, not the H2 file
-- [ ] `SPRING_MAIL_*` configured — see [Sending through Gmail](#sending-through-gmail) — or accept that nobody can verify
+- [ ] `MAIL_PROVIDER` with SendGrid/Postmark credentials, or `SPRING_MAIL_*` configured - see [Email delivery](#email-delivery-required-in-production) - or accept that nobody can verify
 - [ ] `SIGNUP_ALLOWED_DOMAINS` left Gmail-only, or widened deliberately
 - [ ] `SOURCING_BOARDS` reviewed for the employers you actually want; the refresh scheduler is single-instance
 - [ ] `APP_FRONTEND_URL` and `APP_ALLOWED_ORIGINS` set to the real domain
@@ -895,7 +944,7 @@ details.
 | `/tracker` | Tracker - saved roles, the report behind each, and where it stands | required |
 | `/sourcing` | Sourcing - public ATS postings, search, details, save, and a bounded match run | required |
 | `/report` | The full report for the last evaluation, or a saved one at `/report?id=N` | required |
-| `/account` | Profile, resume versions, application answers, password, session, delete account | required |
+| `/account` | Profile, email change, resume versions, application answers, password, session, delete account | required |
 | `/login`, `/verify`, `/reset`, `/auth/callback` | Sign-in, emailed code, choosing a new password, OAuth return | — |
 
 The role library, home page, method page, score anatomy and field guide score
@@ -911,7 +960,7 @@ attribution (`source=LIBRARY`) but **not** the report: the tracker shows the rol
 unscored until it is evaluated against the visitor's own resume. A saved sample
 score would be a number nobody earned.
 
-The profile controls on `/account` are backed by four authenticated endpoints.
+The profile controls on `/account` are backed by seven authenticated endpoints.
 Each acts on the email in the caller's own token, never on one supplied in the
 request body:
 
@@ -920,9 +969,12 @@ request body:
 | `GET` | `/api/auth/me` | The signed-in profile; never includes the hash |
 | `PUT` | `/api/auth/profile` | Rename the account |
 | `POST` | `/api/auth/password` | Change password — needs the current one, is refused for OAuth-only accounts, and returns a replacement token |
+| `POST` | `/api/auth/email/change` | Send a code to a proposed address; the current address stays active |
+| `POST` | `/api/auth/email/change/confirm` | Spend the code, move the account, return a replacement token |
+| `DELETE` | `/api/auth/email/change` | Drop the pending change without touching the current address |
 | `DELETE` | `/api/auth/account` | Delete the account — typed email, plus the password when the account has one |
 
-These four are listed in `SECURED_ENDPOINTS` **before** the public
+These endpoints are listed in `SECURED_ENDPOINTS` **before** the public
 `/api/auth/**` rule in `SecurityConfig`; `authorizeHttpRequests` matches in
 order and stops at the first match, so the ordering is what secures them.
 
@@ -930,6 +982,16 @@ order and stops at the first match, so the ordering is what secures them.
 of the browser you are using. Changing a password retires the token the request
 arrived on, so the response carries a freshly signed one and the page stores it;
 without that step the change would look like a bug.
+
+An email change works the same way, with one extra rule: the proposed address
+does not replace the current one until a code sent **to that new inbox** is
+confirmed. A typo costs one ignored email rather than the account. An existing
+account is not constrained by the sign-up allow-list, but the new domain still
+has to be able to receive mail. Confirmation bumps `token_version`, re-signs the
+browser, renames the account's encrypted corpus files to the new one-way hash,
+and sends a notice to the old address.
+The pending address and its keyed code hash live in `V14__email_change.sql`; the
+old address is authoritative until the code is spent.
 
 ### Password recovery
 
@@ -1060,12 +1122,19 @@ every account, while "saved" and "passed over" are the customer's own.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/api/sourcing/jobs` | A page of active postings; `q`, `provider`, `page`, `limit` |
+| `GET` | `/api/sourcing/jobs` | A page of active postings; `q`, `provider`, `location`, `workMode`, `postedWithinDays`, `page`, `limit` |
 | `GET` | `/api/sourcing/jobs/{id}` | One posting with its full description and this account's decision |
 | `POST` | `/api/sourcing/jobs/{id}/save` | Score against the current resume and put it in the tracker (201), or refresh the row (200) |
 | `POST` | `/api/sourcing/match` | Score a bounded batch of undecided postings; save those at or above the threshold in a compatible title family |
 | `POST` | `/api/sourcing/refresh` | Read every configured board now; shared lock and cooldown |
 | `GET` | `/api/sourcing/status` | Boards, feed counts, this account's decisions, last refresh |
+
+`location` is a case-insensitive contains match. `workMode` is `REMOTE`,
+`HYBRID` or `ONSITE`: remote uses the stored boolean, hybrid is derived from
+location text, and on-site uses the stored `remote = false`. `postedWithinDays`
+filters on `postedAt` with a fallback to `firstSeenAt`, so a board that omits a
+date still behaves sensibly. Each summary also carries the derived `workMode` so
+the UI does not have to repeat that logic.
 
 The providers are Greenhouse (`boards-api.greenhouse.io`), Lever
 (`api.lever.co`) and Ashby (`api.ashbyhq.com`). These are public board APIs, not

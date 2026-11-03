@@ -50,13 +50,17 @@ public class SourcingController {
     public ResponseEntity<?> jobs(Authentication authentication,
                                   @RequestParam(required = false) String q,
                                   @RequestParam(required = false) String provider,
+                                  @RequestParam(required = false) String location,
+                                  @RequestParam(required = false) String workMode,
+                                  @RequestParam(required = false) Integer postedWithinDays,
                                   @RequestParam(defaultValue = "0") int page,
                                   @RequestParam(defaultValue = "30") int limit) {
         User user = currentUser(authentication);
         if (user == null) {
             return sessionGone();
         }
-        SourcedJobPageResponse body = sourcingService.list(user.getId(), q, provider, page, limit);
+        SourcedJobPageResponse body = sourcingService.list(
+            user.getId(), q, provider, location, workMode, postedWithinDays, page, limit);
         return ResponseEntity.ok(body);
     }
 

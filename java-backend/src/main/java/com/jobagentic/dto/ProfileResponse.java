@@ -17,6 +17,10 @@ public class ProfileResponse {
     private String email;
     private String name;
     private boolean emailVerified;
+
+    /** An address waiting for a code; null when no change is pending. */
+    private String pendingEmail;
+
     private String provider;
 
     /** True when the account has a password it can change. OAuth-only accounts do not. */

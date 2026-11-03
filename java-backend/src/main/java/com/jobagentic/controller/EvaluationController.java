@@ -110,9 +110,12 @@ public class EvaluationController {
             request.setConsentSubjectHash(subjectHash(authentication));
             EvaluationReport report = evaluationService.evaluateResume(request);
             rerankerService.enrich(report, request.getResumeText(), request.getJob());
-            if (request.isConsentToTraining()
-                    && resumeCorpusStore.store(request, report, "paste")) {
-                keywordEffectivenessService.refresh();
+            if (request.isConsentToTraining()) {
+                boolean stored = resumeCorpusStore.store(request, report, "paste");
+                report.setConsentToTraining(stored);
+                if (stored) {
+                    keywordEffectivenessService.refresh();
+                }
             }
             return ResponseEntity.ok(report);
         } catch (Exception e) {
@@ -228,9 +231,12 @@ public class EvaluationController {
 
             EvaluationReport report = evaluationService.evaluateResume(request);
             rerankerService.enrich(report, request.getResumeText(), request.getJob());
-            if (request.isConsentToTraining()
-                    && resumeCorpusStore.store(request, report, "file")) {
-                keywordEffectivenessService.refresh();
+            if (request.isConsentToTraining()) {
+                boolean stored = resumeCorpusStore.store(request, report, "file");
+                report.setConsentToTraining(stored);
+                if (stored) {
+                    keywordEffectivenessService.refresh();
+                }
             }
             return ResponseEntity.ok(report);
 
