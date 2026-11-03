@@ -97,9 +97,24 @@ const PAGE_META: Record<string, PageMeta> = {
     description: 'Your saved roles and their pipeline.',
     noindex: true,
   },
+  '/dashboard': {
+    title: 'Control room — Pelagic',
+    description: 'The automation queue, review gate, and plan allowance.',
+    noindex: true,
+  },
+  '/dashboard/automation': {
+    title: 'Automation queue — Pelagic',
+    description: 'Prepared packets, the review gate, and the browser queue.',
+    noindex: true,
+  },
+  '/dashboard/subscription': {
+    title: 'Plan and quota — Pelagic',
+    description: 'Your Pelagic allowance, standing instruction, and billing status.',
+    noindex: true,
+  },
   '/billing': {
-    title: 'Billing — Pelagic',
-    description: 'Your Pelagic plan and billing status.',
+    title: 'Plan and quota — Pelagic',
+    description: 'Your Pelagic allowance, standing instruction, and billing status.',
     noindex: true,
   },
   '/account': {

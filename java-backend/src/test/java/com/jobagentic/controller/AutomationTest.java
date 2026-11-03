@@ -170,6 +170,106 @@ class AutomationTest {
     }
 
     @Test
+    void theReviewGateHoldsAPacketUntilItIsApproved() throws Exception {
+        User user = createLocalUser("auto-review@example.com");
+        String bearer = bearer(user);
+        saveResume(bearer);
+        saveRole(bearer, "Staff ML Engineer", "Northwind", 88, "auto-review");
+        subscribe(user, SubscriptionPlan.STARTER, true, true);
+
+        assertEquals(1, automationService.sweep());
+
+        mockMvc.perform(get("/api/subscription").header("Authorization", bearer))
+            .andExpect(jsonPath("$.approvalRequired").value(true))
+            .andExpect(jsonPath("$.inFlight").value(1))
+            .andExpect(jsonPath("$.remaining").value(199));
+
+        String taskResponse = mockMvc.perform(get("/api/automation/tasks")
+                .header("Authorization", bearer))
+            .andExpect(jsonPath("$", hasSize(1)))
+            .andExpect(jsonPath("$[0].state").value("PENDING_APPROVAL"))
+            .andExpect(jsonPath("$[0].jobTitle").value("Staff ML Engineer"))
+            .andExpect(jsonPath("$[0].company").value("Northwind"))
+            .andReturn().getResponse().getContentAsString();
+        long taskId = objectMapper.readTree(taskResponse).get(0).get("id").asLong();
+
+        // The browser cannot take work that is still waiting for a person.
+        mockMvc.perform(post("/api/automation/tasks/claim").header("Authorization", bearer))
+            .andExpect(status().isNoContent());
+
+        // Reading the packet does not claim it or move its state.
+        mockMvc.perform(get("/api/automation/tasks/" + taskId).header("Authorization", bearer))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.task.state").value("PENDING_APPROVAL"))
+            .andExpect(jsonPath("$.application.packet.jobTitle").value("Staff ML Engineer"));
+
+        mockMvc.perform(post("/api/automation/tasks/" + taskId + "/approve")
+                .header("Authorization", bearer))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.state").value("QUEUED"));
+
+        JsonNode claimed = claim(bearer);
+        assertEquals("CLAIMED", claimed.get("task").get("state").asText());
+        assertEquals(taskId, claimed.get("task").get("id").asLong());
+    }
+
+    @Test
+    void skippingAPendingPacketCancelsTheRunAndReturnsTheReservation() throws Exception {
+        User user = createLocalUser("auto-review-skip@example.com");
+        String bearer = bearer(user);
+        saveResume(bearer);
+        saveRole(bearer, "Staff ML Engineer", "Northwind", 88, "auto-review-skip");
+        subscribe(user, SubscriptionPlan.STARTER, true, true);
+        automationService.sweep();
+
+        String taskResponse = mockMvc.perform(get("/api/automation/tasks")
+                .header("Authorization", bearer))
+            .andReturn().getResponse().getContentAsString();
+        long taskId = objectMapper.readTree(taskResponse).get(0).get("id").asLong();
+        long runId = objectMapper.readTree(taskResponse).get(0).get("runId").asLong();
+
+        mockMvc.perform(post("/api/automation/tasks/" + taskId + "/skip")
+                .header("Authorization", bearer)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\":\"The letter overstates my search work.\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.state").value("SKIPPED"))
+            .andExpect(jsonPath("$.lastError").value("The letter overstates my search work."));
+
+        mockMvc.perform(get("/api/applications/" + runId).header("Authorization", bearer))
+            .andExpect(jsonPath("$.run.state").value("FAILED"));
+        mockMvc.perform(get("/api/subscription").header("Authorization", bearer))
+            .andExpect(jsonPath("$.inFlight").value(0))
+            .andExpect(jsonPath("$.remaining").value(200));
+        assertEquals(0, usageRepository.count());
+    }
+
+    @Test
+    void theReviewGateCanBeTurnedOnWithoutChangingTheStandingInstruction() throws Exception {
+        User user = createLocalUser("auto-review-toggle@example.com");
+        String bearer = bearer(user);
+        subscribe(user, SubscriptionPlan.STARTER, true);
+
+        mockMvc.perform(patch("/api/subscription/automation")
+                .header("Authorization", bearer)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"enabled\":true,\"requireApproval\":true}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.automationEnabled").value(true))
+            .andExpect(jsonPath("$.approvalRequired").value(true));
+
+        // An older client that only knows about `enabled` must not turn the
+        // review gate off by omission.
+        mockMvc.perform(patch("/api/subscription/automation")
+                .header("Authorization", bearer)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"enabled\":false}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.automationEnabled").value(false))
+            .andExpect(jsonPath("$.approvalRequired").value(true));
+    }
+
+    @Test
     void aClaimReturnsTheFrozenPacketAndLeasesIt() throws Exception {
         User user = createLocalUser("auto-claim@example.com");
         String bearer = bearer(user);
@@ -328,6 +428,14 @@ class AutomationTest {
 
         mockMvc.perform(post("/api/automation/tasks/claim").header("Authorization", strangerBearer))
             .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/automation/tasks/" + taskId).header("Authorization", strangerBearer))
+            .andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/automation/tasks/" + taskId + "/approve")
+                .header("Authorization", strangerBearer))
+            .andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/automation/tasks/" + taskId + "/skip")
+                .header("Authorization", strangerBearer))
+            .andExpect(status().isNotFound());
         mockMvc.perform(post("/api/automation/tasks/" + taskId + "/submitted")
                 .header("Authorization", strangerBearer))
             .andExpect(status().isNotFound());
@@ -528,11 +636,16 @@ class AutomationTest {
     }
 
     private void subscribe(User user, SubscriptionPlan plan, boolean enabled) {
+        subscribe(user, plan, enabled, false);
+    }
+
+    private void subscribe(User user, SubscriptionPlan plan, boolean enabled, boolean requireApproval) {
         subscriptionRepository.save(Subscription.builder()
             .userId(user.getId())
             .plan(plan.name())
             .status(SubscriptionStatus.ACTIVE.name())
             .automationEnabled(enabled)
+            .requireApproval(requireApproval)
             .build());
     }
 

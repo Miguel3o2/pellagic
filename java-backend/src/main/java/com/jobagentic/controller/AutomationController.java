@@ -4,6 +4,7 @@ import com.jobagentic.dto.ApplicationTaskResponse;
 import com.jobagentic.dto.AutomationTaskDetailResponse;
 import com.jobagentic.dto.ErrorResponse;
 import com.jobagentic.dto.FailApplicationRequest;
+import com.jobagentic.dto.SkipApplicationRequest;
 import com.jobagentic.model.User;
 import com.jobagentic.repository.UserRepository;
 import com.jobagentic.service.AutomationService;
@@ -48,6 +49,54 @@ public class AutomationController {
             return sessionGone();
         }
         return ResponseEntity.ok(automationService.list(user.getId()));
+    }
+
+    /**
+     * A task with the packet it froze. This is a read, not a claim: the review
+     * drawer can inspect a queued packet without taking it from the browser.
+     */
+    @GetMapping("/tasks/{id}")
+    public ResponseEntity<?> task(Authentication authentication, @PathVariable Long id) {
+        User user = currentUser(authentication);
+        if (user == null) {
+            return sessionGone();
+        }
+        Optional<AutomationTaskDetailResponse> task = automationService.detail(user.getId(), id);
+        if (task.isEmpty()) {
+            return notFound(id);
+        }
+        return ResponseEntity.ok(task.get());
+    }
+
+    /** Releases a packet that was frozen under the review gate. */
+    @PostMapping("/tasks/{id}/approve")
+    public ResponseEntity<?> approve(Authentication authentication, @PathVariable Long id) {
+        User user = currentUser(authentication);
+        if (user == null) {
+            return sessionGone();
+        }
+        Optional<ApplicationTaskResponse> task = automationService.approve(user.getId(), id);
+        if (task.isEmpty()) {
+            return notFound(id);
+        }
+        return ResponseEntity.ok(task.get());
+    }
+
+    /** Declines a packet, cancelling the run it would have sent. */
+    @PostMapping("/tasks/{id}/skip")
+    public ResponseEntity<?> skip(Authentication authentication,
+                                  @PathVariable Long id,
+                                  @Valid @RequestBody(required = false) SkipApplicationRequest request) {
+        User user = currentUser(authentication);
+        if (user == null) {
+            return sessionGone();
+        }
+        String reason = request == null ? null : request.getReason();
+        Optional<ApplicationTaskResponse> task = automationService.skipTask(user.getId(), id, reason);
+        if (task.isEmpty()) {
+            return notFound(id);
+        }
+        return ResponseEntity.ok(task.get());
     }
 
     /** Claims the oldest waiting task. 204 means there is nothing to do. */

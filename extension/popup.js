@@ -142,7 +142,7 @@ function renderKnown() {
     const kv = node('dl', 'kv');
     const rows = [
       ['Sent this month', subscription.used.toLocaleString() + ' / ' + subscription.monthlyAllowance.toLocaleString()],
-      ['Ready to send', subscription.inFlight.toLocaleString()],
+      ['Reserved by the queue', subscription.inFlight.toLocaleString()],
       ['Remaining', subscription.remaining.toLocaleString()],
       ['Today', subscription.dailyUsed.toLocaleString() + ' / ' + subscription.dailyLimit.toLocaleString()],
     ];
@@ -175,6 +175,15 @@ function renderKnown() {
       card.append(note('Automated applications are not part of the Free plan.', 'warn'));
     } else if (!subscription.automationEnabled) {
       card.append(note('The account has a plan, but the standing instruction is off. Nothing is sent until it is on.', 'warn'));
+    }
+    if (subscription.approvalRequired) {
+      card.append(note('Review gate on. New packets wait in the dashboard until you release them; this browser cannot claim them first.', 'warn'));
+      const queueRow = node('div', 'row');
+      queueRow.style.marginTop = '8px';
+      queueRow.append(button('Open review queue', 'btn ghost', () => {
+        chrome.tabs.create({ url: siteBase() + '/dashboard/automation' });
+      }));
+      card.append(queueRow);
     }
     app.append(card);
   }

@@ -18,6 +18,7 @@ import Privacy from './pages/Privacy'
 import Terms from './pages/Terms'
 import DPA from './pages/DPA'
 import Billing from './pages/Billing'
+import DashboardAutomation from './pages/DashboardAutomation'
 import Account from './pages/Account'
 import Login from './pages/Login'
 import Verify from './pages/Verify'
@@ -113,14 +114,24 @@ export default function App() {
               </ProtectedRoute>
             }
           />
+          <Route path="/dashboard" element={<Navigate to="/dashboard/automation" replace />} />
           <Route
-            path="/billing"
+            path="/dashboard/automation"
+            element={
+              <ProtectedRoute>
+                <DashboardAutomation />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/dashboard/subscription"
             element={
               <ProtectedRoute>
                 <Billing />
               </ProtectedRoute>
             }
           />
+          <Route path="/billing" element={<Navigate to="/dashboard/subscription" replace />} />
           <Route path="/method" element={<Method />} />
           <Route path="/anatomy" element={<Anatomy />} />
           <Route path="/field-guide" element={<FieldGuide />} />

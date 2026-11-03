@@ -16,12 +16,20 @@ public class ApplicationTaskResponse {
 
     private Long trackedJobId;
 
+    /** Read from the saved role so a queue row does not need a second request. */
+    private String jobTitle;
+
+    /** Read from the saved role so a queue row does not need a second request. */
+    private String company;
+
+    private String jobUrl;
+
     /** Null on a skipped task, because no packet was prepared. */
     private Long runId;
 
     private String channel;
 
-    /** QUEUED, CLAIMED, SUBMITTED, FAILED, BLOCKED or SKIPPED. */
+    /** PENDING_APPROVAL, QUEUED, CLAIMED, SUBMITTED, FAILED, BLOCKED or SKIPPED. */
     private String state;
 
     private int attempts;

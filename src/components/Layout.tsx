@@ -118,7 +118,7 @@ export default function Layout() {
           </div>
           <NavLink to="/pricing">Pricing</NavLink>
           <NavLink to="/about">About</NavLink>
-          {user && <NavLink to="/billing">Billing</NavLink>}
+          {user && <NavLink to="/dashboard/automation">Dashboard</NavLink>}
           {user ? (
             <>
               <NavLink to="/account" className="nav-user">
@@ -204,10 +204,13 @@ export default function Layout() {
               {user ? (
                 <>
                   <li>
-                    <Link to="/account">Your account</Link>
+                    <Link to="/dashboard/automation">Control room</Link>
                   </li>
                   <li>
-                    <Link to="/billing">Billing &amp; plan</Link>
+                    <Link to="/dashboard/subscription">Plan &amp; quota</Link>
+                  </li>
+                  <li>
+                    <Link to="/account">Your account</Link>
                   </li>
                 </>
               ) : (

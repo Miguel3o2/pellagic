@@ -53,7 +53,8 @@ public class SubscriptionController {
         if (user == null) {
             return sessionGone();
         }
-        return ResponseEntity.ok(subscriptionService.setAutomation(user.getId(), request.getEnabled()));
+        return ResponseEntity.ok(subscriptionService.setAutomation(
+            user.getId(), request.getEnabled(), request.getRequireApproval()));
     }
 
     private User currentUser(Authentication authentication) {

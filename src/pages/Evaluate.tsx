@@ -544,6 +544,14 @@ export default function Evaluate() {
         </button>
       </div>
 
+      <div className="ai-experimental">
+        <span className="tag">Experimental / Learning</span>
+        <span>
+          <strong>AI edit</strong> and <strong>Suggestions</strong> are advisory only. They never change the
+          deterministic score, and they stay disabled until a model provider is configured.
+        </span>
+      </div>
+
       {status && (
         <div className={`status ${status.kind}`} role={status.kind === 'error' ? 'alert' : 'status'} style={{ marginTop: '1.1rem' }}>
           <span>{status.text}</span>

@@ -28,6 +28,13 @@ public class SubscriptionResponse {
     /** The standing instruction. Off until the customer turns it on. */
     private boolean automationEnabled;
 
+    /**
+     * When true, prepared packets wait in PENDING_APPROVAL until a person
+     * releases them. The agent may prepare, but the browser may not send
+     * unattended work.
+     */
+    private boolean approvalRequired;
+
     /** True when a Stripe customer exists, so the portal can be opened. */
     private boolean billingManaged;
 

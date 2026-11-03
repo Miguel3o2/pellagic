@@ -57,6 +57,15 @@ public class Subscription {
     @Column(name = "automation_enabled", nullable = false)
     private boolean automationEnabled;
 
+    /**
+     * When true, the sweep freezes a packet but leaves it in PENDING_APPROVAL.
+     * A person releases it from the dashboard before the browser may claim it.
+     * This is separate from {@code automationEnabled}: the agent may prepare
+     * work without being allowed to send it unattended.
+     */
+    @Column(name = "require_approval", nullable = false)
+    private boolean requireApproval;
+
     /** Set by Stripe Checkout; null until the account has a billing customer. */
     @Column(name = "stripe_customer_id", length = 255)
     private String stripeCustomerId;

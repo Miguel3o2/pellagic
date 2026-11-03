@@ -30,7 +30,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
  * The automation engine: budget, prepare, queue, and record.
@@ -145,7 +147,7 @@ public class AutomationService {
                 }
                 try {
                     Boolean queued = transactions.execute(status ->
-                        queueOne(subscription.getUserId(), job.getId()));
+                        queueOne(subscription.getUserId(), job.getId(), subscription.isRequireApproval()));
                     if (Boolean.TRUE.equals(queued)) {
                         created++;
                     }
@@ -155,7 +157,7 @@ public class AutomationService {
                     // candidate query will not offer it again. This is a fresh
                     // transaction, because the failed one is unusable.
                     transactions.executeWithoutResult(status ->
-                        skip(subscription.getUserId(), job.getId(), e.getMessage()));
+                        markSkipped(subscription.getUserId(), job.getId(), e.getMessage()));
                 }
             }
         }
@@ -173,7 +175,7 @@ public class AutomationService {
      *
      * @return true when a task was queued, false when there was already work
      */
-    private boolean queueOne(Long userId, Long trackedJobId) {
+    private boolean queueOne(Long userId, Long trackedJobId, boolean requireApproval) {
         Optional<ApplicationService.Prepared> prepared = applications.prepare(userId, trackedJobId);
         if (prepared.isEmpty() || !prepared.get().created()) {
             // An open application already exists for this role. It is the
@@ -190,7 +192,9 @@ public class AutomationService {
             .trackedJobId(trackedJobId)
             .runId(run.getId())
             .channel(ApplicationChannel.EXTENSION.name())
-            .state(ApplicationTaskState.QUEUED.name())
+            .state(requireApproval
+                ? ApplicationTaskState.PENDING_APPROVAL.name()
+                : ApplicationTaskState.QUEUED.name())
             .attempts(0)
             .build());
         return true;
@@ -224,6 +228,86 @@ public class AutomationService {
         task.setLeaseUntil(Timestamps.now().plusMinutes(leaseMinutes));
         ApplicationTask saved = tasks.save(task);
         return Optional.of(new AutomationTaskDetailResponse(toResponse(saved), application));
+    }
+
+    /**
+     * A packet as the review drawer shows it. Reading a task does not claim it
+     * or move its state, so a person can inspect a queued packet without taking
+     * it away from the browser.
+     */
+    @Transactional(readOnly = true)
+    public Optional<AutomationTaskDetailResponse> detail(Long userId, Long taskId) {
+        return tasks.findByIdAndUserId(taskId, userId).map(task -> {
+            ApplicationRunDetailResponse application = task.getRunId() == null
+                ? null
+                : applications.find(userId, task.getRunId()).orElse(null);
+            return new AutomationTaskDetailResponse(toResponse(task), application);
+        });
+    }
+
+    /**
+     * Releases a packet that was frozen under the review gate. This is the only
+     * transition from PENDING_APPROVAL to QUEUED, and it is idempotent for a
+     * task that has already been released.
+     */
+    @Transactional
+    public Optional<ApplicationTaskResponse> approve(Long userId, Long taskId) {
+        ApplicationTask task = tasks.findByIdAndUserId(taskId, userId).orElse(null);
+        if (task == null) {
+            return Optional.empty();
+        }
+
+        ApplicationTaskState state = stateOf(task);
+        if (state == ApplicationTaskState.QUEUED) {
+            return Optional.of(toResponse(task));
+        }
+        if (state != ApplicationTaskState.PENDING_APPROVAL) {
+            throw new ConflictException("This task is " + state + ". It is not waiting for approval.");
+        }
+        if (task.getRunId() == null || applications.find(userId, task.getRunId()).isEmpty()) {
+            throw new ConflictException("The packet behind this task no longer exists.");
+        }
+
+        task.setState(ApplicationTaskState.QUEUED.name());
+        task.setLastError(null);
+        return Optional.of(toResponse(tasks.save(task)));
+    }
+
+    /**
+     * A person declines a packet from the review drawer. A queued or pending
+     * run is failed first, so the application cannot be sent by a browser that
+     * already has the old task in hand. A claimed task is refused: the browser
+     * is mid-form, and changing the record underneath it would make the report
+     * untrue.
+     */
+    @Transactional
+    public Optional<ApplicationTaskResponse> skipTask(Long userId, Long taskId, String reason) {
+        ApplicationTask task = tasks.findByIdAndUserId(taskId, userId).orElse(null);
+        if (task == null) {
+            return Optional.empty();
+        }
+
+        ApplicationTaskState state = stateOf(task);
+        if (state == ApplicationTaskState.SKIPPED) {
+            return Optional.of(toResponse(task));
+        }
+        if (state == ApplicationTaskState.SUBMITTED) {
+            throw new ConflictException("This application was already submitted.");
+        }
+        if (state == ApplicationTaskState.CLAIMED) {
+            throw new ConflictException("A browser is holding this task. Wait for it to finish or expire.");
+        }
+
+        String detail = trim(reason == null || reason.isBlank()
+            ? "Skipped from the review queue."
+            : reason);
+        if (task.getRunId() != null) {
+            failRunQuietly(userId, task.getRunId(), detail);
+        }
+        task.setState(ApplicationTaskState.SKIPPED.name());
+        task.setLeaseUntil(null);
+        task.setLastError(detail);
+        return Optional.of(toResponse(tasks.save(task)));
     }
 
     /**
@@ -278,8 +362,19 @@ public class AutomationService {
 
     @Transactional(readOnly = true)
     public List<ApplicationTaskResponse> list(Long userId) {
-        return tasks.findByUserIdOrderByCreatedAtDescIdDesc(userId).stream()
-            .map(AutomationService::toResponse)
+        List<ApplicationTask> rows = tasks.findByUserIdOrderByCreatedAtDescIdDesc(userId);
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        List<Long> jobIds = rows.stream()
+            .map(ApplicationTask::getTrackedJobId)
+            .filter(id -> id != null)
+            .distinct()
+            .toList();
+        Map<Long, TrackedJob> byId = trackedJobs.findAllById(jobIds).stream()
+            .collect(Collectors.toMap(TrackedJob::getId, job -> job));
+        return rows.stream()
+            .map(task -> toResponse(task, byId.get(task.getTrackedJobId())))
             .toList();
     }
 
@@ -345,7 +440,7 @@ public class AutomationService {
         }
     }
 
-    private void skip(Long userId, Long trackedJobId, String reason) {
+    private void markSkipped(Long userId, Long trackedJobId, String reason) {
         tasks.save(ApplicationTask.builder()
             .userId(userId)
             .trackedJobId(trackedJobId)
@@ -383,10 +478,20 @@ public class AutomationService {
         return trimmed.length() > 500 ? trimmed.substring(0, 500) : trimmed;
     }
 
-    private static ApplicationTaskResponse toResponse(ApplicationTask task) {
+    private ApplicationTaskResponse toResponse(ApplicationTask task) {
+        TrackedJob job = task.getTrackedJobId() == null
+            ? null
+            : trackedJobs.findById(task.getTrackedJobId()).orElse(null);
+        return toResponse(task, job);
+    }
+
+    private static ApplicationTaskResponse toResponse(ApplicationTask task, TrackedJob job) {
         return ApplicationTaskResponse.builder()
             .id(task.getId())
             .trackedJobId(task.getTrackedJobId())
+            .jobTitle(job == null ? null : job.getJobTitle())
+            .company(job == null ? null : job.getCompany())
+            .jobUrl(job == null ? null : job.getJobUrl())
             .runId(task.getRunId())
             .channel(task.getChannel())
             .state(task.getState())

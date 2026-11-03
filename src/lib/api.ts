@@ -486,6 +486,8 @@ export interface Subscription {
   plan: 'FREE' | 'STARTER' | 'PRO'
   status: 'ACTIVE' | 'PAUSED'
   automationEnabled: boolean
+  /** When true, prepared packets wait for a person to release them. */
+  approvalRequired: boolean
   billingManaged: boolean
   monthlyAllowance: number
   used: number
@@ -501,15 +503,130 @@ export function getSubscription() {
   return authedRequest<Subscription>('/api/subscription', {}, 'Could not load your plan')
 }
 
-export function setAutomation(enabled: boolean) {
+export function setAutomation(enabled: boolean, requireApproval?: boolean) {
   return authedRequest<Subscription>(
     '/api/subscription/automation',
     {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ enabled }),
+      body: JSON.stringify(
+        requireApproval === undefined ? { enabled } : { enabled, requireApproval }
+      ),
     },
     'Could not update automation'
+  )
+}
+
+/* -------------------------------------------------------------------------
+   The automation queue
+   A task is the server's instruction to the customer's browser. The list is
+   safe to show; the packet is fetched only when a drawer opens, because it
+   carries a full resume. Reading a task never claims it.
+   ---------------------------------------------------------------------- */
+
+export type AutomationTaskState =
+  | 'PENDING_APPROVAL'
+  | 'QUEUED'
+  | 'CLAIMED'
+  | 'SUBMITTED'
+  | 'FAILED'
+  | 'BLOCKED'
+  | 'SKIPPED'
+
+export interface AutomationTask {
+  id: number
+  trackedJobId: number
+  jobTitle: string | null
+  company: string | null
+  jobUrl: string | null
+  runId: number | null
+  channel: string
+  state: AutomationTaskState
+  attempts: number
+  lastError: string | null
+  leaseUntil: string | null
+  createdAt: string | null
+  updatedAt: string | null
+}
+
+export interface ApplicationAnswer {
+  question: string
+  answer: string
+}
+
+export interface ApplicationPacket {
+  trackedJobId: number
+  jobTitle: string
+  company: string
+  location: string | null
+  jobUrl: string
+  resumeId: number | null
+  resumeName: string
+  resumeContent: string
+  resumeHash: string
+  coverLetter: string | null
+  answers: ApplicationAnswer[]
+  channel: string
+  preparedAt: string | null
+}
+
+export interface ApplicationRun {
+  id: number
+  trackedJobId: number
+  jobTitle: string
+  company: string
+  jobUrl: string
+  channel: string
+  state: 'PREPARED' | 'CONFIRMED' | 'SUBMITTED' | 'FAILED' | 'CANCELLED'
+  attempt: number
+  packetHash: string
+  resumeId: number | null
+  resumeName: string
+  failureReason: string | null
+  createdAt: string | null
+  confirmedAt: string | null
+  submittedAt: string | null
+}
+
+export interface ApplicationRunDetail {
+  run: ApplicationRun
+  packet: ApplicationPacket
+}
+
+export interface AutomationTaskDetail {
+  task: AutomationTask
+  application: ApplicationRunDetail | null
+}
+
+export function listAutomationTasks() {
+  return authedRequest<AutomationTask[]>('/api/automation/tasks', {}, 'Could not load the automation queue')
+}
+
+export function getAutomationTask(id: number) {
+  return authedRequest<AutomationTaskDetail>(
+    `/api/automation/tasks/${id}`,
+    {},
+    'Could not open that packet'
+  )
+}
+
+export function approveAutomationTask(id: number) {
+  return authedRequest<AutomationTask>(
+    `/api/automation/tasks/${id}/approve`,
+    { method: 'POST' },
+    'Could not approve that packet'
+  )
+}
+
+export function skipAutomationTask(id: number, reason?: string) {
+  return authedRequest<AutomationTask>(
+    `/api/automation/tasks/${id}/skip`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(reason?.trim() ? { reason } : {}),
+    },
+    'Could not skip that packet'
   )
 }
 

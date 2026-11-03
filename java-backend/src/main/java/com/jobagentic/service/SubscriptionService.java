@@ -61,8 +61,21 @@ public class SubscriptionService {
      */
     @Transactional
     public SubscriptionResponse setAutomation(Long userId, boolean enabled) {
+        return setAutomation(userId, enabled, null);
+    }
+
+    /**
+     * Sets the standing instruction and, when supplied, the review gate.
+     * Keeping the gate optional means an older client that only sends
+     * {@code enabled} cannot accidentally turn review off.
+     */
+    @Transactional
+    public SubscriptionResponse setAutomation(Long userId, boolean enabled, Boolean requireApproval) {
         Subscription subscription = getOrCreate(userId);
         subscription.setAutomationEnabled(enabled);
+        if (requireApproval != null) {
+            subscription.setRequireApproval(requireApproval);
+        }
         return toResponse(entitlementOf(subscriptions.save(subscription)));
     }
 
@@ -183,6 +196,7 @@ public class SubscriptionService {
             .plan(SubscriptionPlan.FREE.name())
             .status(SubscriptionStatus.ACTIVE.name())
             .automationEnabled(false)
+            .requireApproval(false)
             .build()));
     }
 
@@ -192,7 +206,9 @@ public class SubscriptionService {
         LocalDateTime periodStart = periodStart(Timestamps.now());
         long used = usage.countByUserIdAndConsumedAtGreaterThanEqual(subscription.getUserId(), periodStart);
         long inFlight = tasks.countByUserIdAndStateIn(subscription.getUserId(),
-            List.of(ApplicationTaskState.QUEUED.name(), ApplicationTaskState.CLAIMED.name()));
+            List.of(ApplicationTaskState.PENDING_APPROVAL.name(),
+                ApplicationTaskState.QUEUED.name(),
+                ApplicationTaskState.CLAIMED.name()));
         long dailyUsed = tasks.countByUserIdAndCreatedAtGreaterThanEqualAndStateNot(
             subscription.getUserId(), LocalDate.now().atStartOfDay(), ApplicationTaskState.SKIPPED.name());
         long remaining = Math.max(0, plan.monthlyAllowance() - used - inFlight);
@@ -202,6 +218,7 @@ public class SubscriptionService {
             plan,
             status,
             subscription.isAutomationEnabled(),
+            subscription.isRequireApproval(),
             subscription.getStripeCustomerId() != null && !subscription.getStripeCustomerId().isBlank(),
             used,
             inFlight,
@@ -217,6 +234,7 @@ public class SubscriptionService {
             .plan(entitlement.plan().name())
             .status(entitlement.status().name())
             .automationEnabled(entitlement.automationEnabled())
+            .approvalRequired(entitlement.approvalRequired())
             .billingManaged(entitlement.billingManaged())
             .monthlyAllowance(entitlement.plan().monthlyAllowance())
             .used(entitlement.used())
@@ -252,6 +270,7 @@ public class SubscriptionService {
         SubscriptionPlan plan,
         SubscriptionStatus status,
         boolean automationEnabled,
+        boolean approvalRequired,
         boolean billingManaged,
         long used,
         long inFlight,
