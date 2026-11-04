@@ -2,12 +2,16 @@ package com.jobagentic.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jobagentic.dto.EvaluationRequest;
+import com.jobagentic.dto.SuggestionFeedbackRequest;
+import com.jobagentic.model.EditorTier;
 import com.jobagentic.model.EvaluationReport;
 import com.jobagentic.model.JobPosting;
 import com.jobagentic.model.KeywordHit;
 import com.jobagentic.model.KeywordObservation;
 import com.jobagentic.model.KeywordStatus;
 import com.jobagentic.model.StoredResumeSample;
+import com.jobagentic.model.SuggestionFeedback;
+import com.jobagentic.model.SuggestionFeedbackAction;
 import com.jobagentic.model.Verdict;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -97,6 +101,61 @@ class ResumeCorpusStoreTest {
     }
 
     @Test
+    void recordsSuggestionFeedbackOnlyWhenConsentedAndKeepsItOutOfScoreObservations() throws Exception {
+        ResumeCorpusStore store = store(true, key);
+        String subject = ResumeCorpusStore.subjectHash("priya.raman@example.com");
+
+        assertThat(store.recordSuggestionFeedback(subject, feedbackRequest(true))).isEqualTo(2);
+
+        List<SuggestionFeedback> feedback = store.readSuggestionFeedback();
+        assertThat(feedback).hasSize(2);
+        assertThat(feedback).extracting(SuggestionFeedback::action)
+            .containsOnly(SuggestionFeedbackAction.ACCEPTED.name());
+        assertThat(feedback).extracting(SuggestionFeedback::tier)
+            .containsExactlyInAnyOrder(EditorTier.VERIFIED.name(), EditorTier.SUGGESTED.name());
+        assertThat(feedback).allMatch(row -> row.consentSubjectHash().equals(subject));
+        assertThat(feedback).allMatch(row -> row.consentVersion().equals(ResumeCorpusStore.CONSENT_VERSION));
+        assertThat(feedback).allMatch(row -> row.jobTitle().equals("Senior Machine Learning Engineer"));
+
+        // The score gate reads only keyword observations. Feedback must not
+        // appear there, or an accepted suggestion would look like measured lift.
+        assertThat(store.readKeywordObservations()).isEmpty();
+
+        String file = readOnlyFile("suggestion-feedback-", ".jsonl");
+        assertThat(file).contains("Kubernetes").contains("Terraform");
+        assertThat(file).doesNotContain("secret-marker").doesNotContain("PRIYA RAMAN");
+    }
+
+    @Test
+    void feedbackWithoutConsentOrWithAnUnreviewableTierWritesNothing() {
+        ResumeCorpusStore store = store(true, key);
+        String subject = ResumeCorpusStore.subjectHash("priya.raman@example.com");
+
+        assertThat(store.recordSuggestionFeedback(subject, feedbackRequest(false))).isZero();
+
+        SuggestionFeedbackRequest invalid = feedbackRequest(true);
+        invalid.getRecommendations().get(0).setTier(EditorTier.MATCHED);
+        assertThat(store.recordSuggestionFeedback(subject, invalid)).isZero();
+
+        assertThat(store.readSuggestionFeedback()).isEmpty();
+    }
+
+    @Test
+    void deletingAnAccountRemovesItsSuggestionFeedback() {
+        ResumeCorpusStore store = store(true, key);
+        String priya = ResumeCorpusStore.subjectHash("priya.raman@example.com");
+        String other = ResumeCorpusStore.subjectHash("other@example.com");
+
+        assertThat(store.recordSuggestionFeedback(priya, feedbackRequest(true))).isEqualTo(2);
+        assertThat(store.recordSuggestionFeedback(other, feedbackRequest(true))).isEqualTo(2);
+
+        assertThat(store.deleteBySubjectHash(priya)).isEqualTo(1);
+        assertThat(store.readSuggestionFeedback())
+            .extracting(SuggestionFeedback::consentSubjectHash)
+            .containsOnly(other);
+    }
+
+    @Test
     void aMissingOrInvalidKeyLeavesStorageDisabled() {
         ResumeCorpusStore noKey = store(true, "");
         ResumeCorpusStore badKey = store(true, "not-base64");
@@ -140,6 +199,35 @@ class ResumeCorpusStoreTest {
                 .build())
             .consentToTraining(consent)
             .consentSubjectHash(ResumeCorpusStore.subjectHash(subject))
+            .build();
+    }
+
+    private SuggestionFeedbackRequest feedbackRequest(boolean consent) {
+        return SuggestionFeedbackRequest.builder()
+            .action(SuggestionFeedbackAction.ACCEPTED)
+            .consentToTraining(consent)
+            .jobTitle("Senior Machine Learning Engineer")
+            .jobCompany("Northwind")
+            .jobDomain("Search")
+            .jobSeniority("Senior")
+            .recommendations(List.of(
+                SuggestionFeedbackRequest.Item.builder()
+                    .keyword("Kubernetes")
+                    .tier(EditorTier.VERIFIED)
+                    .sampleSize(25)
+                    .observedLift(8.0)
+                    .matchedSamples(12)
+                    .missingSamples(13)
+                    .build(),
+                SuggestionFeedbackRequest.Item.builder()
+                    .keyword("Terraform")
+                    .tier(EditorTier.SUGGESTED)
+                    .sampleSize(0)
+                    .observedLift(null)
+                    .matchedSamples(0)
+                    .missingSamples(0)
+                    .build()
+            ))
             .build();
     }
 

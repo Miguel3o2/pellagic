@@ -11,6 +11,7 @@ import {
   generateDOCX,
   getConfig,
   getImprovementSuggestions,
+  recordSuggestionFeedback,
 } from '../lib/api'
 import {
   saveReport,
@@ -19,7 +20,11 @@ import {
   loadPendingJob,
   clearPendingJob,
 } from '../lib/evaluate'
-import type { AppConfig, EditorRecommendation } from '../lib/api'
+import type {
+  AppConfig,
+  EditorRecommendation,
+  SuggestionFeedbackAction,
+} from '../lib/api'
 import type { KeywordHit, ResumeEditResult } from '../types'
 import { track } from '../lib/analytics'
 
@@ -59,8 +64,10 @@ export default function Evaluate() {
   const [resumeName, setResumeName] = useState(() => loadResumeDraft()?.name ?? 'priya-raman.txt')
   const [resumeText, setResumeText] = useState(() => loadResumeDraft()?.text ?? SAMPLE_RESUME)
   const [editedResume, setEditedResume] = useState('')
+  const [aiDraft, setAiDraft] = useState('')
   const [aiFallback, setAiFallback] = useState<string | null>(null)
   const [aiRecommendations, setAiRecommendations] = useState<EditorRecommendation[]>([])
+  const [feedbackConsent, setFeedbackConsent] = useState(false)
   const [resumeFile, setResumeFile] = useState<File | null>(null)
   const [customJd, setCustomJd] = useState(pendingJob !== null)
   const [jobDraft, setJobDraft] = useState(pendingJob ?? initialJob)
@@ -220,6 +227,8 @@ export default function Evaluate() {
     setAiEditing(true)
     setAiFallback(null)
     setAiRecommendations([])
+    setAiDraft('')
+    setFeedbackConsent(false)
     try {
       const job = resolveJob()
       // This is a re-evaluation for the editor, not another submission: do not
@@ -272,6 +281,7 @@ export default function Evaluate() {
       }
 
       setEditedResume(edited.editedResume)
+      setAiDraft(edited.editedResume)
       track('resume_edit_completed', {
         mode: edited.fallback
           ? 'ai_fallback'
@@ -377,11 +387,78 @@ export default function Evaluate() {
     }
   }
 
+  /**
+   * Sends the person's decision to the optional feedback stream. It is
+   * fire-and-forget: a feedback outage must never block applying or discarding
+   * the resume. No keyword text goes to analytics; the consent-gated backend
+   * row is the only place a term is stored.
+   */
+  async function sendSuggestionFeedback(action: SuggestionFeedbackAction) {
+    const suggestions = aiRecommendations.filter(
+      (recommendation) =>
+        recommendation.tier === 'VERIFIED' || recommendation.tier === 'SUGGESTED'
+    )
+    if (aiFallback || suggestions.length === 0) return
+
+    const verified = suggestions.filter(
+      (recommendation) => recommendation.tier === 'VERIFIED'
+    ).length
+    const suggested = suggestions.length - verified
+
+    if (!trainingCorpus.enabled || !feedbackConsent) {
+      track('suggestion_feedback', {
+        action,
+        suggestions: suggestions.length,
+        verified_suggestions: verified,
+        suggested_suggestions: suggested,
+        consent_to_corpus: false,
+        recorded: false,
+      })
+      return
+    }
+
+    const job = resolveJob()
+    try {
+      const result = await recordSuggestionFeedback({
+        action,
+        consentToTraining: true,
+        jobTitle: job.title,
+        jobCompany: job.company,
+        jobDomain: job.domain,
+        jobSeniority: job.seniority,
+        recommendations: suggestions.map((recommendation) => ({
+          keyword: recommendation.keyword,
+          tier: recommendation.tier as 'VERIFIED' | 'SUGGESTED',
+          sampleSize: recommendation.stats.sampleSize,
+          observedLift: recommendation.stats.observedLift,
+          matchedSamples: recommendation.stats.matchedSamples,
+          missingSamples: recommendation.stats.missingSamples,
+        })),
+      })
+      track('suggestion_feedback', {
+        action,
+        suggestions: suggestions.length,
+        verified_suggestions: verified,
+        suggested_suggestions: suggested,
+        consent_to_corpus: true,
+        recorded: result.recorded,
+      })
+    } catch (error) {
+      console.error('Suggestion feedback failed:', error)
+      track('suggestion_feedback_failed', { action })
+    }
+  }
+
   function useEditedResume() {
+    const action: SuggestionFeedbackAction =
+      aiDraft && editedResume !== aiDraft ? 'EDITED' : 'ACCEPTED'
+    void sendSuggestionFeedback(action)
     setResumeText(editedResume)
     setEditedResume('')
+    setAiDraft('')
     setAiFallback(null)
     setAiRecommendations([])
+    setFeedbackConsent(false)
     setResumeFile(null)
   }
 
@@ -399,8 +476,10 @@ export default function Evaluate() {
     setResumeName('priya-raman.txt')
     setResumeFile(null)
     setEditedResume('')
+    setAiDraft('')
     setAiFallback(null)
     setAiRecommendations([])
+    setFeedbackConsent(false)
     setAutoResult(null)
     setShowSuggestions(false)
     setStatus(null)
@@ -731,6 +810,7 @@ export default function Evaluate() {
               onClick={() => {
                 setResumeText(autoResult.cleanResume)
                 setEditedResume('')
+                setAiDraft('')
                 setAiFallback(null)
                 setAiRecommendations([])
                 setAutoResult(null)
@@ -817,6 +897,25 @@ export default function Evaluate() {
             </ul>
           )}
 
+          {!aiFallback && trainingCorpus.enabled && visibleAiRecommendations.length > 0 && (
+            <label className="consent-row">
+              <input
+                type="checkbox"
+                checked={feedbackConsent}
+                onChange={(e) => setFeedbackConsent(e.target.checked)}
+              />
+              <span>
+                <strong>Record my decisions about these suggestions.</strong> Optional. If you
+                tick this, accepting, rejecting, or changing a verified or experimental suggestion
+                stores the keyword, tier, sample size, observed lift, and posting context for up to{' '}
+                {trainingCorpus.retentionDays} days. It is kept separately from score-lift evidence
+                and never changes the match score or the evidence gate. It is deleted with your
+                account.
+                <span className="meta"> Consent {trainingCorpus.consentVersion}.</span>
+              </span>
+            </label>
+          )}
+
           <div className="panel-actions mb-1">
             <button className="btn" onClick={useEditedResume}>
               Use edited version
@@ -824,9 +923,12 @@ export default function Evaluate() {
             <button
               className="btn ghost"
               onClick={() => {
+                void sendSuggestionFeedback('REJECTED')
                 setEditedResume('')
+                setAiDraft('')
                 setAiFallback(null)
                 setAiRecommendations([])
+                setFeedbackConsent(false)
               }}
             >
               Discard

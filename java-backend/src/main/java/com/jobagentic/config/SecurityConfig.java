@@ -35,7 +35,7 @@ public class SecurityConfig {
         "/api/auth/me", "/api/auth/profile", "/api/auth/password", "/api/auth/account",
         "/api/auth/email/change", "/api/auth/email/change/confirm",
         "/api/evaluate", "/api/evaluate/file", "/api/extract-text", "/api/edit-resume",
-        "/api/edit-resume/auto", "/api/generate-pdf", "/api/generate-docx",
+        "/api/edit-resume/auto", "/api/edit-resume/feedback", "/api/generate-pdf", "/api/generate-docx",
         "/api/improve-suggestions",
         // Both of these read the person's own resume and report, so neither is
         // public, even though neither writes anything.

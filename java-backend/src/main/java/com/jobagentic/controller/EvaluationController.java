@@ -13,6 +13,7 @@ import com.jobagentic.dto.InterviewPrepRequest;
 import com.jobagentic.dto.InterviewPrepResponse;
 import com.jobagentic.dto.ResumeEditRequest;
 import com.jobagentic.dto.ResumeEditResult;
+import com.jobagentic.dto.SuggestionFeedbackRequest;
 import com.jobagentic.model.EditorTier;
 import com.jobagentic.model.EvaluationReport;
 import com.jobagentic.model.JobPosting;
@@ -377,6 +378,64 @@ public class EvaluationController {
         } catch (Exception e) {
             return failure(HttpStatus.INTERNAL_SERVER_ERROR, "AI resume editing failed", e);
         }
+    }
+
+    /**
+     * Records what the person did with the suggestions they were shown.
+     *
+     * <p>Feedback is optional and consent-gated. It is written to its own
+     * de-identified stream, never to the keyword observations that feed the
+     * score-lift gate. A missing consent flag is not an error: the response says
+     * the feedback was not recorded, and the evaluation remains unaffected.
+     */
+    @PostMapping("/edit-resume/feedback")
+    public ResponseEntity<?> recordSuggestionFeedback(
+            @Valid @RequestBody SuggestionFeedbackRequest request,
+            Authentication authentication) {
+        String subjectHash = subjectHash(authentication);
+        if (subjectHash == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(ErrorResponse.builder()
+                    .error("Unauthorized")
+                    .message("Sign in before recording suggestion feedback.")
+                    .status(HttpStatus.UNAUTHORIZED.value())
+                    .build());
+        }
+
+        if (request.getRecommendations() == null) {
+            return ResponseEntity.badRequest()
+                .body(ErrorResponse.builder()
+                    .error("Suggestion feedback required")
+                    .message("At least one VERIFIED or SUGGESTED term is required.")
+                    .status(HttpStatus.BAD_REQUEST.value())
+                    .build());
+        }
+        for (SuggestionFeedbackRequest.Item item : request.getRecommendations()) {
+            if (item == null
+                || (item.getTier() != EditorTier.VERIFIED && item.getTier() != EditorTier.SUGGESTED)) {
+                return ResponseEntity.badRequest()
+                    .body(ErrorResponse.builder()
+                        .error("Unreviewable suggestion")
+                        .message("Only VERIFIED and SUGGESTED terms can receive feedback.")
+                        .status(HttpStatus.BAD_REQUEST.value())
+                        .build());
+            }
+        }
+
+        int written = resumeCorpusStore.recordSuggestionFeedback(subjectHash, request);
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("recorded", written > 0);
+        response.put("feedbackRows", written);
+        if (written == 0) {
+            if (!resumeCorpusStore.isEnabled()) {
+                response.put("reason", "corpus_disabled");
+            } else if (!request.isConsentToTraining()) {
+                response.put("reason", "consent_required");
+            } else {
+                response.put("reason", "not_recorded");
+            }
+        }
+        return ResponseEntity.ok(response);
     }
 
     /** One requested term and whether the report found adjacent evidence for it. */

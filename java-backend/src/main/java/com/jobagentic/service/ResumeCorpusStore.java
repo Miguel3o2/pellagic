@@ -2,11 +2,14 @@ package com.jobagentic.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jobagentic.dto.EvaluationRequest;
+import com.jobagentic.dto.SuggestionFeedbackRequest;
+import com.jobagentic.model.EditorTier;
 import com.jobagentic.model.EvaluationReport;
 import com.jobagentic.model.KeywordHit;
 import com.jobagentic.model.KeywordObservation;
 import com.jobagentic.model.KeywordStatus;
 import com.jobagentic.model.StoredResumeSample;
+import com.jobagentic.model.SuggestionFeedback;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -53,9 +56,10 @@ import java.util.stream.Stream;
  * and the operator supplied a valid AES-256 key. The raw resume is written as
  * AES-GCM encrypted JSONL; a separate, de-identified keyword observation file
  * is written in clear text so the effectiveness analysis can run without
- * decrypting resumes. Both live outside the web root, under a directory whose
- * permissions are narrowed to the service account where the filesystem
- * supports it.
+ * decrypting resumes. AI suggestion feedback is a third, separate stream: it
+ * records what a person did with a suggestion, never a score-lift sample. All
+ * three live outside the web root, under a directory whose permissions are
+ * narrowed to the service account where the filesystem supports it.
  *
  * <p>Samples are one file each, named with a one-way account hash and the
  * sample id. That shape makes deletion exact: removing an account can delete
@@ -80,8 +84,9 @@ public class ResumeCorpusStore {
     private static final int GCM_TAG_BITS = 128;
     private static final String RESUME_DIR_PREFIX = "resumes-";
     private static final String OBSERVATION_DIR_PREFIX = "keyword-observations-";
+    private static final String FEEDBACK_DIR_PREFIX = "suggestion-feedback-";
     private static final Pattern MONTHLY_DIRECTORY = Pattern.compile(
-        "(?:resumes|keyword-observations)-(\\d{4})-(\\d{2})");
+        "(?:resumes|keyword-observations|suggestion-feedback)-(\\d{4})-(\\d{2})");
     private static final Pattern SUBJECT_HASH = Pattern.compile("[0-9a-f]{64}");
 
     private final boolean enabled;
@@ -280,6 +285,80 @@ public class ResumeCorpusStore {
     }
 
     /**
+     * Records what a person did with the AI suggestions they were shown.
+     *
+     * <p>This is deliberately a separate stream from {@link KeywordObservation}.
+     * Accepting a suggestion is not proof that the term improves a score, and it
+     * must never be counted as a score-lift sample. The row keeps the tier and
+     * the evidence the panel displayed, plus coarse posting context, so the
+     * feedback can be interpreted without a resume or a job description.
+     *
+     * <p>Returns the number of rows written. Zero is the normal answer when the
+     * corpus is off, consent is absent, or the payload is not reviewable.
+     */
+    public int recordSuggestionFeedback(String subjectHash, SuggestionFeedbackRequest request) {
+        if (!enabled || request == null || !request.isConsentToTraining()
+            || subjectHash == null || !SUBJECT_HASH.matcher(subjectHash).matches()) {
+            return 0;
+        }
+        if (request.getAction() == null || request.getRecommendations() == null
+            || request.getRecommendations().isEmpty()) {
+            return 0;
+        }
+
+        for (SuggestionFeedbackRequest.Item item : request.getRecommendations()) {
+            if (item == null || item.getKeyword() == null || item.getKeyword().isBlank()
+                || item.getTier() == null
+                || (item.getTier() != EditorTier.VERIFIED && item.getTier() != EditorTier.SUGGESTED)
+                || item.getSampleSize() < 0
+                || item.getMatchedSamples() < 0
+                || item.getMissingSamples() < 0
+                || (item.getObservedLift() != null && !Double.isFinite(item.getObservedLift()))) {
+                return 0;
+            }
+        }
+
+        String feedbackId = "feedback-" + UUID.randomUUID();
+        String submittedAt = Instant.now().toString();
+        String month = YearMonth.now(ZoneOffset.UTC).toString();
+        Path feedbackFile = directory
+            .resolve(FEEDBACK_DIR_PREFIX + month)
+            .resolve(subjectHash + "-" + feedbackId + ".jsonl");
+
+        int written = 0;
+        try {
+            purgeExpiredFiles();
+            for (SuggestionFeedbackRequest.Item item : request.getRecommendations()) {
+                SuggestionFeedback feedback = new SuggestionFeedback(
+                    feedbackId,
+                    submittedAt,
+                    subjectHash,
+                    CONSENT_VERSION,
+                    request.getAction().name(),
+                    item.getKeyword().trim(),
+                    item.getTier().name(),
+                    item.getSampleSize(),
+                    item.getObservedLift(),
+                    item.getMatchedSamples(),
+                    item.getMissingSamples(),
+                    trimToNull(request.getJobTitle()),
+                    trimToNull(request.getJobCompany()),
+                    trimToNull(request.getJobDomain()),
+                    trimToNull(request.getJobSeniority())
+                );
+                appendLine(feedbackFile, objectMapper.writeValueAsString(feedback));
+                written++;
+            }
+            return written;
+        } catch (Exception e) {
+            // The feedback rows are de-identified, but keep the log to the
+            // failure type rather than echoing the payload.
+            logger.warn("Could not record AI suggestion feedback: {}", e.toString());
+            return 0;
+        }
+    }
+
+    /**
      * Moves an account's corpus files to a new subject hash after a confirmed
      * email change. Without this, deleting the account later would find nothing
      * under the new hash and leave the old consented files behind.
@@ -354,6 +433,28 @@ public class ResumeCorpusStore {
             }
         }
         return observations;
+    }
+
+    /**
+     * Reads the de-identified AI suggestion feedback. Used by tests and by an
+     * operator export; the effectiveness gate never reads this stream.
+     */
+    public List<SuggestionFeedback> readSuggestionFeedback() {
+        List<SuggestionFeedback> feedback = new ArrayList<>();
+        for (Path file : corpusFiles(FEEDBACK_DIR_PREFIX, ".jsonl")) {
+            for (String line : readLines(file)) {
+                try {
+                    SuggestionFeedback row = objectMapper.readValue(line, SuggestionFeedback.class);
+                    if (withinRetention(row.submittedAt())) {
+                        feedback.add(row);
+                    }
+                } catch (Exception e) {
+                    logger.warn("Skipping an unreadable suggestion feedback row in {}: {}",
+                        file.getFileName(), e.getClass().getSimpleName());
+                }
+            }
+        }
+        return feedback;
     }
 
     /**
@@ -587,6 +688,13 @@ public class ResumeCorpusStore {
         }
         String trimmed = source.trim().toLowerCase(Locale.ROOT);
         return trimmed.length() > 32 ? trimmed.substring(0, 32) : trimmed;
+    }
+
+    private static String trimToNull(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.trim();
     }
 
     /**

@@ -362,6 +362,46 @@ export async function editResumeWithAI(input: {
   return response.json()
 }
 
+export type SuggestionFeedbackAction = 'ACCEPTED' | 'REJECTED' | 'EDITED'
+
+/** The evidence the panel showed when the person made the decision. */
+export interface SuggestionFeedbackItem {
+  keyword: string
+  tier: 'VERIFIED' | 'SUGGESTED'
+  sampleSize: number
+  observedLift: number | null
+  matchedSamples: number
+  missingSamples: number
+}
+
+/**
+ * Records what the person did with the suggestions. This is separate outcome
+ * evidence: the backend never counts it as a score-lift sample. Feedback is
+ * only stored when the person ticked the optional consent box.
+ */
+export function recordSuggestionFeedback(input: {
+  action: SuggestionFeedbackAction
+  consentToTraining: boolean
+  jobTitle?: string
+  jobCompany?: string
+  jobDomain?: string
+  jobSeniority?: string
+  recommendations: SuggestionFeedbackItem[]
+}) {
+  return authedRequest<{ recorded: boolean; feedbackRows: number; reason?: string }>(
+    '/api/edit-resume/feedback',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+      // The panel disappears as soon as the person applies or discards the
+      // draft. Keep the feedback request alive across that navigation.
+      keepalive: true,
+    },
+    'Could not record suggestion feedback'
+  )
+}
+
 export async function autoEditResume(input: {
   resumeText: string
   resumeName: string

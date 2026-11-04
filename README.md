@@ -333,8 +333,9 @@ The backend ships with safe local defaults; production must set the secrets.
 ### Product analytics and legal drafts
 
 Set `VITE_POSTHOG_KEY` to enable a small PostHog Cloud funnel: page views,
-sign-up completion, evaluation completion, resume edits, tracker saves, sourcing
-runs and checkout starts. The wrapper in `src/lib/analytics.ts` sends only
+sign-up completion, evaluation completion, resume edits, AI suggestion feedback,
+tracker saves, sourcing runs and checkout starts. The wrapper in
+`src/lib/analytics.ts` sends only
 product facts and an anonymous browser id; it never sends resume text, job
 descriptions, names or email addresses. With the key empty, no events are sent
 and no analytics id is stored. The backend CSP allows `https://*.posthog.com`;
@@ -528,6 +529,23 @@ exposed alongside it as `outcomeSamples`, `outcomeMatched`, `outcomeMissing` and
 `outcomeMatchedRate`. That is the feedback path from real candidate progress back
 to de-identified keywords, and it stays advisory: the deterministic score and
 the evidence gate remain authoritative.
+
+**AI suggestion feedback.** After an AI edit, the panel can optionally record
+what the person did with each `VERIFIED` or `SUGGESTED` term. The checkbox is
+shown only when encrypted corpus storage is configured, and the backend writes
+nothing unless the request carries `consentToTraining: true`. The authenticated
+`POST /api/edit-resume/feedback` endpoint accepts `ACCEPTED`, `REJECTED`, or
+`EDITED` and stores one row per reviewed term under
+`suggestion-feedback-YYYY-MM/<subject-hash>-<feedback-id>.jsonl`. A row carries
+the consent version, keyword, tier, sample size, observed lift, matched/missing
+counts, and coarse posting context (title, company, domain, seniority). This stream is deliberately
+separate from `keyword-observations` and is never read by
+`KeywordEffectivenessService`: accepting a suggestion is not measured score lift,
+and the deterministic score and evidence gate remain authoritative. Feedback
+files use the same account subject hash as the rest of the corpus, so an email
+change renames them and an account deletion removes them. The web client also
+emits count-only analytics events (`suggestion_feedback` and
+`suggestion_feedback_failed`); keyword text is never sent to analytics.
 
 The directory is outside the web root. On POSIX filesystems it is narrowed to
 `rwx------` / `rw-------`; on Windows the ACL is narrowed to the service

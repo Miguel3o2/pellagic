@@ -246,7 +246,9 @@ configured with `TRAINING_CORPUS_ENABLED=true` and a valid
 `TRAINING_CORPUS_KEY`, a submission is stored only if the user ticks consent.
 The raw resume is AES-GCM encrypted; the analysis reads separate
 de-identified `keyword-observations-YYYY-MM/*.jsonl` files that contain no
-resume text.
+resume text. AI suggestion feedback lives in its own
+`suggestion-feedback-YYYY-MM/*.jsonl` stream and is deliberately not read by
+this analysis: an accepted or rejected suggestion is not a measured score lift.
 
 Analyse it without decrypting anything:
 
