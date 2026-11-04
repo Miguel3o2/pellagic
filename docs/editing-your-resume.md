@@ -62,6 +62,38 @@ know whether it happened.
 Missing skills stay on your gap list either way. The listing never edits itself
 just because the model found a sentence to hang a skill on.
 
+## What the panel labels mean
+
+The AI panel separates a term it can support from a term it cannot:
+
+| Label | What it means | Effect on the score |
+| --- | --- | --- |
+| **High-Impact Addition** | The corpus has enough matched and missing examples, and a measured lift above the threshold | Shows the historical lift; the score moves only after you apply the edit and evaluate again |
+| **Experimental Suggestion (Unvalidated)** | Not enough evidence yet, but your resume already shows adjacent evidence for the term | None. The suggestion is advisory and the score is unchanged |
+| **Hidden** | No adjacent evidence, or enough samples without a measured lift | The term is not suggested at all |
+
+"Experimental" does not mean the skill is probably right. It means the evidence
+is not there yet, so the panel shows the term and leaves the decision to you. A
+term with no adjacent evidence is never sent to the model, because there is
+nothing in your resume to attach it to.
+
+## Recording your decision (optional)
+
+When the deployment has consented corpus storage switched on, the AI panel also
+offers **Record my decisions about these suggestions.** It is off unless you tick
+it, it applies only to that edit, and the box resets when the panel closes.
+
+Ticking it records what you did with each verified or experimental term:
+accepted the draft, changed it before using it, or discarded it. The record
+holds the keyword, its tier, the sample size and observed lift the panel showed,
+the matched and missing counts, and the posting's title, company, domain and
+seniority. It does not hold the resume text or the job description.
+
+That record is feedback about the suggestions, not proof that a term improves
+your score. It is kept in its own stream, never read by the score-lift gate, and
+deleted with your account. Leaving the box unticked changes nothing about the
+edit or the report.
+
 ## Reviewing the result
 
 Nothing is applied silently:

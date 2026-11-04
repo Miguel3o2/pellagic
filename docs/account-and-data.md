@@ -79,7 +79,8 @@ confirm, plus your password if the account has one.
 
 Everything the service holds goes with it, including every saved role, every
 report attached to one, every resume version kept on the account, every
-consented keyword-corpus file, and every sourcing decision you made. The shared
+consented keyword-corpus file including AI suggestion feedback, and every
+sourcing decision you made. The shared
 public postings are not personal data and remain. The confirmation step exists
 because there is no undo.
 
@@ -119,17 +120,26 @@ the report score, and coarse posting context. That second file contains no
 resume text. The corpus is used to measure which keywords are associated with
 better reports.
 
-The AI editor only acts on a missing keyword after the corpus has enough
-matched and missing examples and a measured score lift above the configured
-threshold. Until then it falls back to the deterministic editor, which only
-surfaces wording your resume already supports. Correlation is not causation:
-clearing the threshold means "there is enough evidence to use this", not that
-adding the term guarantees a better score.
+The AI editor acts on a missing keyword only when the evidence supports it. A
+**verified** addition needs enough matched and missing examples and a measured
+score lift above the configured threshold. Below that bar, an **experimental**
+suggestion is offered only when your resume already shows adjacent evidence for
+the term, and it never changes the score. A term with no adjacent evidence is
+left out rather than guessed at. Correlation is not causation: clearing the
+threshold means "there is enough evidence to use this", not that adding the term
+guarantees a better score.
 
-Deleting your account deletes the corpus files that belong to it. The corpus
-stores a one-way hash of the account, not the email address, so deletion is an
-exact file delete. Samples also expire automatically after the retention
-window.
+After an AI edit you may also tick **Record my decisions about these
+suggestions.** That writes a third, separate file: whether you accepted, changed
+or discarded the draft, plus the keyword, tier, sample size, observed lift,
+matched and missing counts, and coarse posting context. It contains no resume
+text and no job description. That stream is feedback about the panel, not
+score-lift evidence, and the effectiveness gate never reads it.
+
+Deleting your account deletes the corpus files that belong to it, including the
+suggestion feedback. The corpus stores a one-way hash of the account, not the
+email address, so deletion is an exact file delete. Samples also expire
+automatically after the retention window.
 
 ## Sourcing
 
@@ -186,8 +196,9 @@ Beyond that it stores only what you save: your tracker rows — the role's
 details, the posting text, the report, the pipeline status and your note — any
 resume versions you keep on the account: the text, the filename it arrived
 under, its SHA-256, and when it was saved; if you opt a submission into the
-keyword corpus, the encrypted resume text, a one-way account hash, and the
-de-identified keyword observations described above; your sourcing decisions:
+keyword corpus, the encrypted resume text, a one-way account hash, the
+de-identified keyword observations described above, and any AI suggestion
+feedback you chose to record; your sourcing decisions:
 whether you saved or passed over a public posting, the score, the reason, and
 the tracker row it became; and the application answers you enter for the
 runner: your name parts, contact details, links, work authorization,

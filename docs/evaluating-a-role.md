@@ -47,7 +47,7 @@ Three controls can change your resume from this page:
 | Control | What it does |
 | --- | --- |
 | **Auto-edit to match** | Rewrites your wording towards the posting and repairs ATS structure. Deterministic, and always available. |
-| **AI edit** | Asks a language model to add the missing skills to your resume. It may only add, and everything it adds comes back in `[square brackets]`; a draft that rewrites the resume instead is discarded and the automatic editor answers. Off unless the operator has configured a provider. |
+| **AI edit** | Asks a language model to add the missing skills to your resume. It may only add, and everything it adds comes back in `[square brackets]`; a draft that rewrites the resume instead is discarded and the automatic editor answers. Each term is labelled as a measured addition or an unvalidated suggestion, and an unsupported term is left out. Off unless the operator has configured a provider. |
 | **Suggestions** | Proposed changes to consider, rather than an applied rewrite. Off unless a model provider is configured. |
 
 Nothing is applied silently. Where a result panel appears you get **Apply edited
