@@ -848,12 +848,15 @@ extension, and a resume name with `../` in it.
 npm run test:e2e
 ```
 
-Playwright starts (or reuses) the Vite dev server and checks the public
-navigation that has broken before: About and DPA from the footer, About from
-the nav, the `/about-us` alias, the mobile menu, and Method hash links. It also
-checks that the About page still renders its audience cards and FAQ, and that
-route-level title, description, canonical and robots metadata are set. The suite
-runs in CI on every push to `main` and every pull request.
+Playwright builds the site, serves it with `vite preview` on `127.0.0.1:4173`,
+and checks the public navigation that has broken before: About and DPA from the
+footer, About from the nav, the `/about-us` alias, the mobile menu, and Method
+hash links. It also checks that the About page still renders its audience cards
+and FAQ, and that route-level title, description, canonical and robots metadata
+are set. It runs against the production build rather than the dev server, so a
+cold first navigation does not depend on Vite transforming the route graph, and
+the suite covers what actually ships. It runs in CI on every push to `main` and
+every pull request.
 
 ### The two scorers must agree
 

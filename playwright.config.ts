@@ -1,15 +1,17 @@
 import { defineConfig, devices } from '@playwright/test'
 
-const baseURL = 'http://localhost:5173'
+// The suite runs against the production build, not the dev server. Vite's dev
+// server transforms the route graph on first request; on a cold Windows/OneDrive
+// checkout that took 47.5 s and once exceeded the test timeout. Built assets are
+// static, so the first navigation costs the same as the last, and the smoke test
+// covers what actually ships.
+const baseURL = 'http://127.0.0.1:4173'
 
 export default defineConfig({
   testDir: './e2e',
-  // Vite transforms the whole route graph on the first request. On a cold
-  // Windows/OneDrive checkout that can take longer than Playwright's default
-  // 30 seconds, so give the first navigation room and run one worker at a time.
-  // Measured here: the first dashboard navigation took 47.5 s cold and 6.3 s
-  // warm. 60 s left too little margin once another build shared the machine.
-  timeout: 90_000,
+  // One worker, because these tests assert on shared navigation state and the
+  // suite is small enough that parallelism buys little.
+  timeout: 60_000,
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
@@ -23,9 +25,11 @@ export default defineConfig({
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
-    command: 'npm run dev -- --host 127.0.0.1 --port 5173',
+    // --strictPort so a busy port fails here rather than moving to 4174 and
+    // leaving baseURL pointing at nothing.
+    command: 'npm run build && npm run preview -- --host 127.0.0.1 --port 4173 --strictPort',
     url: baseURL,
     reuseExistingServer: !process.env.CI,
-    timeout: 180_000,
+    timeout: 240_000,
   },
 })

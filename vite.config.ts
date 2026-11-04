@@ -21,7 +21,16 @@ export default defineConfig({
       '/login/oauth2': proxy,
     },
   },
+  // The browser smoke suite serves this build, so the preview server keeps the
+  // same API proxy as development: a page that calls /api/config sees the same
+  // failure it would in dev when no backend is running, rather than the SPA
+  // fallback answering with HTML.
   preview: {
-    port: 5173,
+    port: 4173,
+    proxy: {
+      '/api': proxy,
+      '/oauth2': proxy,
+      '/login/oauth2': proxy,
+    },
   },
 })
