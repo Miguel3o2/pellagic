@@ -7,6 +7,38 @@ Your account page is at `/account`, and you must be signed in to reach it.
 Your name, with **Save name** to change it. Your email address is fixed — it is
 the identity every session is tied to, and there is no email-change flow.
 
+## Terms and privacy
+
+Creating an account requires ticking the box that accepts the Terms of Service
+and the Privacy Policy. The server records which version you saw and when; the
+account page shows that record under **Your data**. If either document changes,
+a form loaded before the change is refused rather than recording agreement to
+text it never displayed — reload and try again. Accounts created before this was
+recorded show "not recorded" instead of an invented date.
+
+Social sign-in records the same acceptance from the line beside the provider
+buttons.
+
+## Downloading your data
+
+**Download my data** under **Your data** saves one JSON file containing your
+profile, resume versions, saved roles and their reports, sourcing decisions,
+application answers, automation history and plan.
+
+It does not contain your password, verification or reset codes, sign-in tokens,
+or anything belonging to another account. The optional encrypted resume corpus
+is not included either; it is research storage rather than an account record, and
+the file says so. Deleting the account still removes every corpus file tied to
+it.
+
+## Analytics
+
+Product analytics is off by default. If the operator has configured it, a
+first-visit prompt asks whether to allow anonymous usage events. Nothing is sent
+and no analytics identifier is stored until you allow it. You can change the
+choice at any time under **Analytics** on the account page; turning it off also
+forgets the anonymous identifier.
+
 ## Resume
 
 **Account → Resume** keeps the resume on the server, as a version log. The newest

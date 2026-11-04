@@ -77,6 +77,17 @@ public class User {
     @Column(name = "email_verified", nullable = false)
     private boolean emailVerified;
 
+    /**
+     * The Terms/Privacy version accepted when the account was created, and the
+     * server timestamp of that acceptance. NULL on accounts created before this
+     * was recorded; the product never invents agreement for them.
+     */
+    @Column(name = "terms_version", length = 32)
+    private String termsVersion;
+
+    @Column(name = "terms_accepted_at")
+    private LocalDateTime termsAcceptedAt;
+
     @Column(name = "verification_code")
     private String verificationCode;
 

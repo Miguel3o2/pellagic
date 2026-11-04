@@ -6,6 +6,7 @@ import {
   confirmEmailChange,
   deleteAccount,
   deleteResume,
+  exportAccountData,
   getApplicationProfile,
   getProfile,
   getResume,
@@ -20,6 +21,12 @@ import {
   type ResumeSummary,
 } from '../lib/api'
 import { clearSession, readUser, writeToken, writeUser } from '../lib/session'
+import {
+  analyticsConfigured,
+  analyticsConsent,
+  setAnalyticsConsent,
+  type AnalyticsConsent as AnalyticsChoice,
+} from '../lib/analytics'
 
 type Tone = 'ok' | 'error' | 'info'
 
@@ -127,6 +134,12 @@ export default function Account() {
   const [deletePassword, setDeletePassword] = useState('')
   const [deleteNote, setDeleteNote] = useState<Note | null>(null)
   const [deleting, setDeleting] = useState(false)
+
+  const [exporting, setExporting] = useState(false)
+  const [exportNote, setExportNote] = useState<Note | null>(null)
+  const [analyticsChoice, setAnalyticsChoice] = useState<AnalyticsChoice | null>(() =>
+    analyticsConsent()
+  )
 
   const [answers, setAnswers] = useState<ApplicationProfileInput>(EMPTY_ANSWERS)
   const [answersStatus, setAnswersStatus] = useState<ApplicationProfile | null>(null)
@@ -343,6 +356,32 @@ export default function Account() {
     }
   }
 
+  async function handleExport() {
+    setExporting(true)
+    setExportNote(null)
+    try {
+      const blob = await exportAccountData()
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `pelagic-account-${new Date().toISOString().slice(0, 10)}.json`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      URL.revokeObjectURL(url)
+      setExportNote({ tone: 'ok', text: 'Your data was downloaded.' })
+    } catch (error) {
+      setExportNote({ tone: 'error', text: message(error, 'Could not export your account data') })
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  function chooseAnalytics(granted: boolean) {
+    setAnalyticsConsent(granted)
+    setAnalyticsChoice(granted ? 'granted' : 'denied')
+  }
+
   async function handleAnswersSave(event: FormEvent) {
     event.preventDefault()
     setSavingAnswers(true)
@@ -510,6 +549,8 @@ export default function Account() {
               <a href="#applications">Application answers</a>
               <a href="#password">Password</a>
               <a href="#session">Session</a>
+              <a href="#data">Your data</a>
+              {analyticsConfigured() && <a href="#analytics">Analytics</a>}
               <a href="#danger">Delete account</a>
             </nav>
             <p className="meta settings-note">
@@ -1010,6 +1051,77 @@ export default function Account() {
                 </button>
               </div>
             </section>
+
+            <section id="data" className="settings-panel">
+              <header className="settings-head">
+                <h2>Your data</h2>
+                <p className="meta">
+                  A portable copy of what the server holds, in one JSON file.
+                </p>
+              </header>
+
+              <p className="small">
+                The download includes your profile, resume versions, saved roles and their
+                reports, sourcing decisions, application answers, automation history and plan.
+                It does not include your password, sign-in tokens or anything belonging to
+                another account.
+              </p>
+
+              <dl className="kv">
+                <div>
+                  <dt>Terms accepted</dt>
+                  <dd>
+                    {profile.termsVersion
+                      ? `${profile.termsVersion} · ${formatStamp(profile.termsAcceptedAt ?? null)}`
+                      : 'Not recorded — this account predates stored acceptance.'}
+                  </dd>
+                </div>
+              </dl>
+
+              <div className="row">
+                <button type="button" className="btn ghost" onClick={handleExport} disabled={exporting}>
+                  {exporting ? 'Preparing…' : 'Download my data'}
+                </button>
+              </div>
+              {exportNote && <Status note={exportNote} />}
+            </section>
+
+            {analyticsConfigured() && (
+              <section id="analytics" className="settings-panel">
+                <header className="settings-head">
+                  <h2>Analytics</h2>
+                  <p className="meta">Off unless you allow it. Nothing is sent before you choose.</p>
+                </header>
+
+                <p className="small">
+                  Anonymous usage events help show which parts of Pelagic are used. They never
+                  include resume text, job descriptions or your email address. Current choice:{' '}
+                  <strong>
+                    {analyticsChoice === 'granted' ? 'analytics allowed' : 'analytics not allowed'}
+                  </strong>
+                  .
+                </p>
+
+                <div className="row">
+                  <button
+                    type="button"
+                    className="btn ghost"
+                    onClick={() => chooseAnalytics(true)}
+                    disabled={analyticsChoice === 'granted'}
+                  >
+                    Allow analytics
+                  </button>
+                  <button
+                    type="button"
+                    className="btn ghost"
+                    onClick={() => chooseAnalytics(false)}
+                    disabled={analyticsChoice === 'denied'}
+                  >
+                    Turn analytics off
+                  </button>
+                </div>
+              </section>
+            )}
 
             <section id="danger" className="settings-panel danger">
               <header className="settings-head">

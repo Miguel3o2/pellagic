@@ -9,18 +9,23 @@ import com.jobagentic.dto.RequestEmailChangeRequest;
 import com.jobagentic.dto.UpdateProfileRequest;
 import com.jobagentic.model.User;
 import com.jobagentic.repository.UserRepository;
+import com.jobagentic.service.AccountExportService;
 import com.jobagentic.service.AuditLog;
 import com.jobagentic.service.EmailChangeService;
 import com.jobagentic.service.JWTService;
 import com.jobagentic.service.PasswordService;
 import com.jobagentic.service.ResumeCorpusStore;
 import jakarta.validation.Valid;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -39,19 +44,22 @@ public class AccountController {
     private final AuditLog auditLog;
     private final ResumeCorpusStore resumeCorpusStore;
     private final EmailChangeService emailChangeService;
+    private final AccountExportService accountExportService;
 
     public AccountController(UserRepository userRepository,
                              PasswordService passwordService,
                              JWTService jwtService,
                              AuditLog auditLog,
                              ResumeCorpusStore resumeCorpusStore,
-                             EmailChangeService emailChangeService) {
+                             EmailChangeService emailChangeService,
+                             AccountExportService accountExportService) {
         this.userRepository = userRepository;
         this.passwordService = passwordService;
         this.jwtService = jwtService;
         this.auditLog = auditLog;
         this.resumeCorpusStore = resumeCorpusStore;
         this.emailChangeService = emailChangeService;
+        this.accountExportService = accountExportService;
     }
 
     @GetMapping("/me")
@@ -62,6 +70,27 @@ public class AccountController {
             return sessionGone();
         }
         return ResponseEntity.ok(profile(user));
+    }
+
+    /**
+     * Everything held about the signed-in account, as a download. The response
+     * is built from the caller's id only, and the browser is told not to cache
+     * it: this is the most personal document the service produces.
+     */
+    @GetMapping("/account/export")
+    @Transactional(readOnly = true)
+    public ResponseEntity<?> exportAccount(Authentication authentication) {
+        User user = currentUser(authentication);
+        if (user == null) {
+            return sessionGone();
+        }
+
+        return ResponseEntity.ok()
+            .header(HttpHeaders.CONTENT_DISPOSITION,
+                "attachment; filename=\"pelagic-account-" + LocalDate.now() + ".json\"")
+            .cacheControl(CacheControl.noStore())
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(accountExportService.export(user));
     }
 
     @PutMapping("/profile")
@@ -236,6 +265,8 @@ public class AccountController {
             .passwordLogin(user.getPasswordHash() != null)
             .createdAt(user.getCreatedAt())
             .lastLoginAt(user.getLastLoginAt())
+            .termsVersion(user.getTermsVersion())
+            .termsAcceptedAt(user.getTermsAcceptedAt())
             .build();
     }
 

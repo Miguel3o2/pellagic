@@ -47,6 +47,9 @@ export async function registerUser(input: {
   name: string
   email: string
   password: string
+  /** The version of the Terms/Privacy page the form displayed. */
+  termsVersion: string
+  acceptedTerms: boolean
 }): Promise<AuthResult> {
   const response = await safeFetch(`${API_BASE_URL}/api/auth/register`, {
     method: 'POST',
@@ -141,6 +144,10 @@ export interface AppConfig {
     provider: string
     enabled: boolean
   }
+  /** The Terms/Privacy version the sign-up form must send back. */
+  terms: {
+    version: string
+  }
 }
 
 /** The shape to fall back on when the backend cannot be reached. */
@@ -161,6 +168,9 @@ const FALLBACK_CONFIG: AppConfig = {
     provider: 'stripe',
     enabled: false,
   },
+  terms: {
+    version: '2026-11-05',
+  },
 }
 
 /** Runtime capabilities of the backend. Falls back to safe defaults when offline. */
@@ -173,6 +183,7 @@ export async function getConfig(): Promise<AppConfig> {
     const data = await response.json()
     const corpus = data.trainingCorpus ?? {}
     const billing = data.billing ?? {}
+    const terms = data.terms ?? {}
     return {
       providers: Array.isArray(data.providers) ? data.providers : [],
       codeDelivery: data.codeDelivery === 'email' ? 'email' : 'console',
@@ -190,6 +201,9 @@ export async function getConfig(): Promise<AppConfig> {
       billing: {
         provider: typeof billing.provider === 'string' ? billing.provider : 'stripe',
         enabled: billing.enabled === true,
+      },
+      terms: {
+        version: typeof terms.version === 'string' ? terms.version : '2026-11-05',
       },
     }
   } catch {
@@ -487,6 +501,9 @@ export interface AccountProfile {
   passwordLogin: boolean
   createdAt: string | null
   lastLoginAt: string | null
+  /** The Terms/Privacy version accepted at sign-up; null on older accounts. */
+  termsVersion?: string | null
+  termsAcceptedAt?: string | null
 }
 
 async function authedRequest<T>(
@@ -577,6 +594,28 @@ export function cancelEmailChange() {
     { method: 'DELETE' },
     'Could not cancel the email change'
   )
+}
+
+/**
+ * Downloads everything the server holds about the signed-in account.
+ *
+ * <p>Fetched rather than opened as a link so the bearer token goes in the
+ * Authorization header instead of the URL. The response is a JSON attachment;
+ * the caller decides when to save it.
+ */
+export async function exportAccountData(): Promise<Blob> {
+  const response = await safeFetch(`${API_BASE_URL}/api/auth/account/export`, {
+    headers: getAuthHeaders(),
+  })
+  if (response.status === 401) {
+    handleUnauthorized()
+    throw new Error('Your session ended. Please sign in again.')
+  }
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}))
+    throw new Error(data.message || data.error || 'Could not export your account data')
+  }
+  return response.blob()
 }
 
 export function deleteAccount(input: { email: string; password?: string }) {

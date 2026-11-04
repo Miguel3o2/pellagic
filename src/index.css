@@ -7293,3 +7293,58 @@ button.pill.on {
     border-radius: 0;
   }
 }
+
+/* =====================================================================
+   Consent: sign-up acceptance and the analytics prompt
+   ===================================================================== */
+.terms-check {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  font-size: 0.9rem;
+  color: var(--text-2);
+  line-height: 1.5;
+}
+.terms-check input {
+  margin-top: 0.2rem;
+  flex: none;
+}
+.terms-check a,
+.terms-social a {
+  color: var(--cyan);
+  text-decoration: underline;
+}
+.terms-social {
+  margin: 0.25rem 0 0.75rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.consent-banner {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  left: 1rem;
+  z-index: 60;
+  max-width: 34rem;
+  padding: 1rem 1.1rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  box-shadow: var(--shadow);
+}
+.consent-banner p {
+  margin: 0 0 0.7rem;
+  font-size: 0.88rem;
+  color: var(--text-2);
+  line-height: 1.5;
+}
+.consent-banner strong {
+  color: var(--text);
+}
+@media (min-width: 720px) {
+  .consent-banner {
+    left: auto;
+    width: 30rem;
+  }
+}

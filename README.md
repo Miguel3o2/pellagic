@@ -1001,7 +1001,7 @@ details.
 | `/tracker` | Tracker - saved roles, the report behind each, and where it stands | required |
 | `/sourcing` | Sourcing - public ATS postings, search, details, save, and a bounded match run | required |
 | `/report` | The full report for the last evaluation, or a saved one at `/report?id=N` | required |
-| `/account` | Profile, email change, resume versions, application answers, password, session, delete account | required |
+| `/account` | Profile, email change, resume versions, application answers, password, session, data export, analytics choice, delete account | required |
 | `/login`, `/verify`, `/reset`, `/auth/callback` | Sign-in, emailed code, choosing a new password, OAuth return | — |
 
 The role library, home page, method page, score anatomy and field guide score
@@ -1161,6 +1161,31 @@ one into the editor, saves a version (a `200` is shown as "already current"
 rather than pretending a new version was written), and removes one. That is the
 supply of text for sourcing and automation; it is separate from the draft the
 evaluation workspace keeps in the browser.
+
+### Terms acceptance, analytics consent and the data export
+
+`V15__terms_acceptance.sql` adds `users.terms_version` and
+`users.terms_accepted_at`. The sign-up form shows the checkbox and sends the
+version it displayed; the server records the configured `TERMS_VERSION` and its
+own timestamp, and refuses a stale version so an old tab cannot agree to text it
+never showed. Social sign-up records the same acceptance from the "By
+continuing..." line beside the provider buttons. The account page shows which
+version was accepted. Accounts created before the columns existed show "not
+recorded" rather than a fabricated date.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/auth/account/export` | The caller's own data, as a JSON attachment with `Cache-Control: no-store` |
+
+The export is assembled field by field, scoped by the caller's id, and never
+includes password hashes, verification or reset codes, tokens, or another
+account's rows. The encrypted consented corpus is deliberately not in the file;
+the response says so. The Account page's **Your data** panel downloads it.
+
+Product analytics is off until the visitor allows it. The prompt appears only
+when `VITE_POSTHOG_KEY` is compiled in, the choice is stored separately from the
+anonymous id, and declining removes the id. The account page can change the
+choice later, and the privacy draft describes the same behaviour.
 
 ### Sourcing
 

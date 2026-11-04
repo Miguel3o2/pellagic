@@ -14,9 +14,11 @@ import java.util.Optional;
 public class OAuth2UserService {
 
     private final UserRepository userRepository;
+    private final TermsPolicy termsPolicy;
 
-    public OAuth2UserService(UserRepository userRepository) {
+    public OAuth2UserService(UserRepository userRepository, TermsPolicy termsPolicy) {
         this.userRepository = userRepository;
+        this.termsPolicy = termsPolicy;
     }
 
     @Transactional
@@ -45,6 +47,9 @@ public class OAuth2UserService {
             return userRepository.save(user);
         }
 
+        // The sign-in page carries "By continuing you agree to the Terms and
+        // Privacy Policy" next to the provider buttons. Clicking one is the
+        // acceptance, and this records which version was on screen.
         User newUser = User.builder()
             .email(email)
             .name(name)
@@ -52,6 +57,8 @@ public class OAuth2UserService {
             .providerId(providerId)
             .avatarUrl(avatarUrl)
             .emailVerified(false) // Will require 2FA verification
+            .termsVersion(termsPolicy.version())
+            .termsAcceptedAt(LocalDateTime.now())
             .build();
 
         return userRepository.save(newUser);

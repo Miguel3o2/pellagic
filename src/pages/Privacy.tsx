@@ -148,10 +148,10 @@ export default function Privacy() {
           <h2>8. Your rights</h2>
           <p>
             Depending on where you live, you may have the right to access, correct, delete, export, restrict
-            or object to processing of your personal data, and to withdraw consent. You can delete your
-            account in the product. You can also contact us at <strong>[privacy contact email]</strong>. We
-            may need to verify your identity before acting. You may complain to your local data protection
-            authority.
+            or object to processing of your personal data, and to withdraw consent. You can download a copy
+            of your account data and delete your account in the product. You can also contact us at{' '}
+            <strong>[privacy contact email]</strong>. We may need to verify your identity before acting. You
+            may complain to your local data protection authority.
           </p>
         </section>
 
@@ -159,9 +159,13 @@ export default function Privacy() {
           <h2>9. Cookies and local storage</h2>
           <p>
             Pelagic uses browser storage for essential functions: the signed-in session token, the display
-            name, a draft resume in the evaluation workspace, and an anonymous analytics identifier if
-            analytics is enabled. We do not use advertising cookies. You can clear these through your
-            browser, though clearing the session token signs you out.
+            name and a draft resume in the evaluation workspace. We do not use advertising cookies.
+          </p>
+          <p>
+            Product analytics is off by default. If the operator has configured it, a first-visit prompt
+            asks whether to allow anonymous usage events; nothing is sent and no analytics identifier is
+            stored unless you allow it. You can change that choice at any time on the account page.
+            Clearing browser storage removes the identifier and signs you out.
           </p>
         </section>
 

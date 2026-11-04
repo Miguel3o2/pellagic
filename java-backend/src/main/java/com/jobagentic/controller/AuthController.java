@@ -15,6 +15,7 @@ import com.jobagentic.service.JWTService;
 import com.jobagentic.service.OneTimeCodeService;
 import com.jobagentic.service.PasswordResetService;
 import com.jobagentic.service.PasswordService;
+import com.jobagentic.service.TermsPolicy;
 import com.jobagentic.service.TwoFactorAuthService;
 import com.jobagentic.util.EmailAddress;
 import jakarta.validation.Valid;
@@ -42,6 +43,7 @@ public class AuthController {
     private final PasswordResetService passwordResetService;
     private final PasswordService passwordService;
     private final AuditLog auditLog;
+    private final TermsPolicy termsPolicy;
 
     public AuthController(UserRepository userRepository,
                           JWTService jwtService,
@@ -50,7 +52,8 @@ public class AuthController {
                           EmailPolicy emailPolicy,
                           PasswordResetService passwordResetService,
                           PasswordService passwordService,
-                          AuditLog auditLog) {
+                          AuditLog auditLog,
+                          TermsPolicy termsPolicy) {
         this.userRepository = userRepository;
         this.jwtService = jwtService;
         this.twoFactorAuthService = twoFactorAuthService;
@@ -59,6 +62,7 @@ public class AuthController {
         this.passwordResetService = passwordResetService;
         this.passwordService = passwordService;
         this.auditLog = auditLog;
+        this.termsPolicy = termsPolicy;
     }
 
     @PostMapping("/register")
@@ -70,6 +74,17 @@ public class AuthController {
         if (rejection.isPresent()) {
             return ResponseEntity.badRequest().body(error(
                 HttpStatus.BAD_REQUEST, "Email not accepted", rejection.get()));
+        }
+
+        // The checkbox itself is enforced by @AssertTrue. This is the separate
+        // question of *which* document the browser showed: an old tab names an
+        // old version, and recording that against the current text would be a
+        // false record of consent.
+        if (!termsPolicy.isCurrent(request.getTermsVersion())) {
+            return ResponseEntity.badRequest().body(error(
+                HttpStatus.BAD_REQUEST, "Terms not accepted",
+                "The Terms or Privacy Policy changed since this page loaded. "
+                    + "Reload the page and try again."));
         }
 
         if (userRepository.existsByEmailCanonical(EmailAddress.canonical(email))) {
@@ -84,6 +99,8 @@ public class AuthController {
                 .provider("LOCAL")
                 .passwordHash(passwordEncoder.encode(request.getPassword()))
                 .emailVerified(false)
+                .termsVersion(termsPolicy.version())
+                .termsAcceptedAt(LocalDateTime.now())
                 .build());
         } catch (DataIntegrityViolationException e) {
             // Two registrations for the same email can pass the check above at the

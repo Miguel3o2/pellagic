@@ -16,7 +16,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -121,7 +123,7 @@ class AuthControllerTest {
 
         mockMvc.perform(post("/api/auth/register")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(json(Map.of("name", "Dup Again", "email", "dup@example.com", "password", "password123"))))
+                .content(json(registrationBody("Dup Again", "dup@example.com", "password123"))))
             .andExpect(status().isConflict());
     }
 
@@ -131,8 +133,46 @@ class AuthControllerTest {
 
         mockMvc.perform(post("/api/auth/register")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(json(Map.of("name", "Case Again", "email", "CASE.DUP@example.com", "password", "password123"))))
+                .content(json(registrationBody("Case Again", "CASE.DUP@example.com", "password123"))))
             .andExpect(status().isConflict());
+    }
+
+    @Test
+    void registerRequiresAcceptingTheTerms() throws Exception {
+        Map<String, Object> body = registrationBody("No Terms", "no-terms@example.com", "password123");
+        body.remove("acceptedTerms");
+
+        mockMvc.perform(post("/api/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json(body)))
+            .andExpect(status().isBadRequest());
+
+        assertFalse(userRepository.existsByEmailIgnoreCase("no-terms@example.com"),
+            "an unaccepted sign-up must not create an account");
+    }
+
+    @Test
+    void registerRejectsAStaleTermsVersion() throws Exception {
+        Map<String, Object> body = registrationBody("Stale", "stale-terms@example.com", "password123");
+        body.put("termsVersion", "2020-01-01");
+
+        mockMvc.perform(post("/api/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json(body)))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.message").value(containsString("changed")));
+
+        assertFalse(userRepository.existsByEmailIgnoreCase("stale-terms@example.com"),
+            "a stale form must not create an account");
+    }
+
+    @Test
+    void registerRecordsTheTermsVersionAndTimestamp() throws Exception {
+        register("Accepted", "accepted-terms@example.com", "password123");
+
+        User user = userRepository.findByEmailIgnoreCase("accepted-terms@example.com").orElseThrow();
+        assertEquals("test-terms-v1", user.getTermsVersion());
+        assertNotNull(user.getTermsAcceptedAt());
     }
 
     @Test
@@ -162,14 +202,22 @@ class AuthControllerTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.providers").isArray())
             .andExpect(jsonPath("$.codeDelivery").value("console"))
-            .andExpect(jsonPath("$.signupDomains").isArray());
+            .andExpect(jsonPath("$.signupDomains").isArray())
+            .andExpect(jsonPath("$.terms.version").value("test-terms-v1"));
     }
 
-    private void register(String name, String email, String password) throws Exception {
+    private Map<String, Object> registrationBody(String name, String email, String password) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("name", name);
         body.put("email", email);
         body.put("password", password);
+        body.put("termsVersion", "test-terms-v1");
+        body.put("acceptedTerms", true);
+        return body;
+    }
+
+    private void register(String name, String email, String password) throws Exception {
+        Map<String, Object> body = registrationBody(name, email, password);
 
         mockMvc.perform(post("/api/auth/register")
                 .contentType(MediaType.APPLICATION_JSON)

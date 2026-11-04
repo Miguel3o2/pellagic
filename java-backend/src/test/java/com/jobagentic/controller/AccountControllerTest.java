@@ -1,13 +1,18 @@
 package com.jobagentic.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jobagentic.model.Resume;
+import com.jobagentic.model.TrackedJob;
 import com.jobagentic.model.User;
+import com.jobagentic.repository.ResumeRepository;
+import com.jobagentic.repository.TrackedJobRepository;
 import com.jobagentic.repository.UserRepository;
 import com.jobagentic.service.JWTService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
@@ -25,6 +30,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -51,6 +57,62 @@ class AccountControllerTest {
 
     @Autowired
     private JWTService jwtService;
+
+    @Autowired
+    private ResumeRepository resumeRepository;
+
+    @Autowired
+    private TrackedJobRepository trackedJobRepository;
+
+    @Test
+    void exportRequiresAuthentication() throws Exception {
+        mockMvc.perform(get("/api/auth/account/export"))
+            .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void exportContainsOnlyTheCallersDataAndNoSecrets() throws Exception {
+        User owner = createLocalUser("export.owner@example.com", "password-1234");
+        User other = createLocalUser("export.other@example.com", "password-1234");
+
+        resumeRepository.save(Resume.builder()
+            .userId(owner.getId())
+            .name("owner.txt")
+            .content("Owner resume text")
+            .contentHash("a".repeat(64))
+            .build());
+        resumeRepository.save(Resume.builder()
+            .userId(other.getId())
+            .name("other.txt")
+            .content("Other account resume")
+            .contentHash("b".repeat(64))
+            .build());
+        trackedJobRepository.save(TrackedJob.builder()
+            .userId(owner.getId())
+            .jobTitle("Owner role")
+            .company("Owner Co")
+            .status("SAVED")
+            .build());
+
+        String body = mockMvc.perform(get("/api/auth/account/export")
+                .header("Authorization", bearer(owner)))
+            .andExpect(status().isOk())
+            .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, containsString("attachment")))
+            .andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("no-store")))
+            .andExpect(jsonPath("$.account.email").value("export.owner@example.com"))
+            .andExpect(jsonPath("$.resumes.length()").value(1))
+            .andExpect(jsonPath("$.resumes[0].content").value("Owner resume text"))
+            .andExpect(jsonPath("$.trackedJobs[0].jobTitle").value("Owner role"))
+            .andExpect(jsonPath("$.account.passwordHash").doesNotExist())
+            .andExpect(jsonPath("$.account.verificationCode").doesNotExist())
+            .andExpect(jsonPath("$.account.passwordResetCode").doesNotExist())
+            .andReturn().getResponse().getContentAsString();
+
+        assertFalse(body.contains("Other account resume"),
+            "the export must not contain another account's resume");
+        assertFalse(body.contains("export.other@example.com"),
+            "the export must not contain another account's email");
+    }
 
     @Test
     void meRequiresAuthentication() throws Exception {

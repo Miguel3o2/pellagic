@@ -92,6 +92,8 @@ class SignupPolicyWebTest {
         body.put("name", name);
         body.put("email", email);
         body.put("password", password);
+        body.put("termsVersion", "test-terms-v1");
+        body.put("acceptedTerms", true);
 
         return post("/api/auth/register")
             .contentType(MediaType.APPLICATION_JSON)

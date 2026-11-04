@@ -21,7 +21,7 @@ sent there.
 | [Editing your resume](editing-your-resume.md) | The deterministic editor, the opt-in AI editor, and what neither will do |
 | [Sourcing roles](sourcing-roles.md) | Reading public employer boards, matching them to your resume, and what is remembered |
 | [Your tracker](your-tracker.md) | Saving roles, the pipeline, notes, and re-opening a saved report |
-| [Your account and data](account-and-data.md) | Profile, resume versions, application answers, password, forgotten password, sessions, sourcing data, deleting the account |
+| [Your account and data](account-and-data.md) | Profile, terms acceptance, data export, analytics choice, resume versions, application answers, password, forgotten password, sessions, sourcing data, deleting the account |
 | [Troubleshooting](troubleshooting.md) | Codes that never arrive, greyed-out buttons, reports that vanish |
 
 ## The idea in one paragraph

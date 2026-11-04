@@ -20,6 +20,9 @@ public interface SourcedJobMatchRepository extends JpaRepository<SourcedJobMatch
 
     Optional<SourcedJobMatch> findByUserIdAndSourcedJobId(Long userId, Long sourcedJobId);
 
+    /** Every decision this account has made, newest first, for the data export. */
+    List<SourcedJobMatch> findByUserIdOrderByCreatedAtDescIdDesc(Long userId);
+
     List<SourcedJobMatch> findByUserIdAndSourcedJobIdIn(Long userId, Collection<Long> sourcedJobIds);
 
     long countByUserIdAndStatus(Long userId, String status);

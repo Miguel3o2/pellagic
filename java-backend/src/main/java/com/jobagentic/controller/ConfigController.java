@@ -5,6 +5,7 @@ import com.jobagentic.service.EmailPolicy;
 import com.jobagentic.service.KeywordEffectivenessService;
 import com.jobagentic.service.ResumeCorpusStore;
 import com.jobagentic.service.StripeBillingService;
+import com.jobagentic.service.TermsPolicy;
 import com.jobagentic.service.TwoFactorAuthService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
@@ -34,6 +35,7 @@ public class ConfigController {
     private final ResumeCorpusStore resumeCorpusStore;
     private final KeywordEffectivenessService keywordEffectivenessService;
     private final StripeBillingService stripeBillingService;
+    private final TermsPolicy termsPolicy;
 
     public ConfigController(ObjectProvider<ClientRegistrationRepository> registrations,
                             TwoFactorAuthService twoFactorAuthService,
@@ -41,7 +43,8 @@ public class ConfigController {
                             EmailPolicy emailPolicy,
                             ResumeCorpusStore resumeCorpusStore,
                             KeywordEffectivenessService keywordEffectivenessService,
-                            StripeBillingService stripeBillingService) {
+                            StripeBillingService stripeBillingService,
+                            TermsPolicy termsPolicy) {
         this.registrations = registrations;
         this.twoFactorAuthService = twoFactorAuthService;
         this.aiResumeEditor = aiResumeEditor;
@@ -49,6 +52,7 @@ public class ConfigController {
         this.resumeCorpusStore = resumeCorpusStore;
         this.keywordEffectivenessService = keywordEffectivenessService;
         this.stripeBillingService = stripeBillingService;
+        this.termsPolicy = termsPolicy;
     }
 
     @GetMapping
@@ -76,7 +80,10 @@ public class ConfigController {
             "billing", Map.of(
                 "provider", "stripe",
                 "enabled", stripeBillingService.isConfigured()
-            )
+            ),
+            // The sign-up form sends this back with the acceptance checkbox, so
+            // the server can tell whether the person saw the current documents.
+            "terms", Map.of("version", termsPolicy.version())
         );
     }
 

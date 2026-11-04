@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import AuthBrand from '../components/AuthBrand'
 import {
   API_BASE_URL,
@@ -80,6 +80,7 @@ export default function Login() {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [acceptedTerms, setAcceptedTerms] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [config, setConfig] = useState<AppConfig>({
@@ -98,6 +99,9 @@ export default function Login() {
     billing: {
       provider: 'stripe',
       enabled: false,
+    },
+    terms: {
+      version: '2026-11-05',
     },
   })
 
@@ -128,6 +132,11 @@ export default function Login() {
       return
     }
 
+    if (mode === 'signup' && !acceptedTerms) {
+      setError('Accept the Terms and Privacy Policy to create an account.')
+      return
+    }
+
     setLoading(true)
     track(mode === 'signup' ? 'signup_started' : mode === 'signin' ? 'signin_started' : 'password_reset_started')
 
@@ -142,7 +151,13 @@ export default function Login() {
       const data =
         mode === 'signin'
           ? await login({ email, password })
-          : await registerUser({ name, email, password })
+          : await registerUser({
+              name,
+              email,
+              password,
+              acceptedTerms: true,
+              termsVersion: config.terms.version,
+            })
 
       if (data.requiresVerification) {
         track('signup_verification_sent')
@@ -219,6 +234,21 @@ export default function Login() {
                 </small>
               )}
             </label>
+
+            {mode === 'signup' && (
+              <label className="terms-check">
+                <input
+                  type="checkbox"
+                  checked={acceptedTerms}
+                  onChange={(event) => setAcceptedTerms(event.target.checked)}
+                  required
+                />
+                <span>
+                  I agree to the <Link to="/terms">Terms of Service</Link> and the{' '}
+                  <Link to="/privacy">Privacy Policy</Link>.
+                </span>
+              </label>
+            )}
 
             {mode !== 'forgot' && (
               <label className="field">
@@ -304,6 +334,11 @@ export default function Login() {
               <div className="divider">
                 <span>or continue with</span>
               </div>
+
+              <p className="terms-social">
+                By continuing with a provider you agree to the <Link to="/terms">Terms of Service</Link>{' '}
+                and the <Link to="/privacy">Privacy Policy</Link>.
+              </p>
 
               <div className="auth-stack">
                 {config.providers.map((provider) => (

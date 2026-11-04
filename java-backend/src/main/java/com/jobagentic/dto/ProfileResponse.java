@@ -28,4 +28,8 @@ public class ProfileResponse {
 
     private LocalDateTime createdAt;
     private LocalDateTime lastLoginAt;
+
+    /** The Terms/Privacy version accepted at sign-up; null on older accounts. */
+    private String termsVersion;
+    private LocalDateTime termsAcceptedAt;
 }
