@@ -19,7 +19,7 @@ source: the headers, the status codes and the timings below came from
 
 | What | Command |
 | --- | --- |
-| Backend tests (318) | `cd java-backend && .\mvnw.cmd test` |
+| Backend tests (342) | `cd java-backend && .\mvnw.cmd test` |
 | Frontend build and typecheck | `npm run build` |
 | Public browser smoke tests | `npm run test:e2e` |
 | Known CVEs, both halves | `npm run check:dependencies` |
@@ -84,14 +84,15 @@ source: the headers, the status codes and the timings below came from
 | Concern | Status | What it is |
 | --- | --- | --- |
 | SQL injection | Not present by construction | Every query goes through Spring Data JPA or a derived query method. There is no `@Query` with string concatenation, no `createNativeQuery`, no `EntityManager.createQuery` built from input. |
-| Schema is versioned | Done | Flyway, `V1`–`V11`, applied on startup and verified against both H2 and PostgreSQL 18.3. Flyway is pinned to `11.20.3`, the last 11.x release, so PostgreSQL 18 no longer produces the "newer than tested" warning while Spring Boot 3.5's Flyway autoconfiguration keeps its expected API. |
+| Schema is versioned | Done | Flyway, `V1`–`V14`, applied on startup and verified against both H2 and PostgreSQL 18.3. Flyway is pinned to `11.20.3`, the last 11.x release, so PostgreSQL 18 no longer produces the "newer than tested" warning while Spring Boot 3.5's Flyway autoconfiguration keeps its expected API. |
 | Database portability | Done | The migrations are portable ANSI SQL. `flyway-database-postgresql` is an explicit dependency, because Flyway 10 no longer ships database support in `flyway-core`; without it PostgreSQL fails at startup with "Unsupported Database". `tools/copy-h2-to-postgres.ps1` moves the old H2 data across, preserving ids and advancing every identity sequence. |
 | Uniqueness | Done | Unique `email_canonical` (one account per mailbox, case- and dot-insensitive), the tracker upserts on `job_url` falling back to title plus company, sourced postings are unique on `(provider, external_id)`, and a match is unique on `(user_id, sourced_job_id)`. |
 | Referential integrity | Done | Tracked jobs reference the owner with `ON DELETE CASCADE`, so deleting an account cannot leave rows behind. Sourced matches cascade with both the account and the posting. |
 | Query performance | Done | Index on `(user_id, updated_at)` for the tracker's own listing, and indexes on the sourcing feed's `(active, posted_at)` and match lookups. Evaluated by reading the access patterns; no N+1 — the report is one row, the tracker list is one query, and the feed page is one query plus this account's decisions. |
 | Concurrency | Done | Write paths are `@Transactional`. Saving a tracked job is an idempotent upsert, so two saves of the same posting converge instead of racing. A refresh holds one process-local lock and a cooldown, and each board is applied in its own transaction so a bad board cannot roll back the others. |
 | Optimistic locking | **Not built** | Every row here has one writer — one person editing their own tracker. A `@Version` column would add conflict handling for a situation that does not arise. It becomes worth adding the moment two people can edit one record. |
-| Payments | **Not applicable** | There is no money in this product. The pricing page describes nothing that is charged for, and nothing stores a card. |
+| Consented corpus is three separate streams | Done | With `TRAINING_CORPUS_ENABLED=true` and a valid 32-byte AES key, a submission is stored only when the person ticks consent. Raw resumes are AES-GCM encrypted under `resumes-YYYY-MM/`; de-identified `keyword-observations-YYYY-MM/` rows feed the effectiveness analysis; `suggestion-feedback-YYYY-MM/` rows record what someone did with an AI suggestion. The feedback stream is never read by `KeywordEffectivenessService`, so an accepted suggestion cannot be counted as measured score lift. All three files carry the same one-way subject hash, so an email change renames them and account deletion removes them; retention is enforced on write and on read. |
+| Payments | Wired, visibly off | Stripe Checkout, the customer portal and the signature-verified webhook are implemented, but `GET /api/config` reports billing as disconnected until `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and all four price IDs are set, and the pricing page shows that state rather than a button that would fail. No card data reaches this server: Checkout is hosted by Stripe, and only the subscription state and customer id are stored. Entitlements can still be granted deliberately with `tools/set-plan.ps1`. |
 
 ## Files and exports
 
@@ -170,13 +171,14 @@ change the answer.
 
 | Concern | Status | What it is |
 | --- | --- | --- |
-| Backend suite | 318 tests, green | `.\mvnw.cmd test`. Controller, service and provider-client layers, including the hardening regressions below. |
+| Backend suite | 342 tests, green | `.\mvnw.cmd test`. Controller, service and provider-client layers, including the hardening regressions below. |
 | Applied-at backfill | Done | `AppliedAtBackfillTest` inserts an APPLIED row with an event, one older than the event log, and one still SAVED, then runs the real `V11` file. The event date wins, `updated_at` is the fallback, SAVED stays null, and a second run changes nothing. |
 | The two scorers agree | Done | `ScoringParityTest` replays `tools/scoring-cases.json` through the Java scorer and requires an exact field-by-field match against `tools/scoring-golden.json`, which the TypeScript scorer generates. Only the report id, its timestamp and the line naming which engine ran are excluded, because those cannot agree by construction. |
 | …and it earned its place | Found 5 real bugs | Writing it exposed divergences that had been in the product the whole time: straight quotes on the Java side where TypeScript used typographic ones in the action and ATS text; `sentenceWindow` splitting on the punctuation itself rather than the whitespace after it, so the evidence quoted back to the user began mid-email-address; `evidence` written as `null` where TypeScript omitted the key; `jobSeniority` resolving key order differently because Java iterated a `HashMap`; and, worst, a posting labelled "Mid-Senior" scoring as one rank or another depending on hash order, which means the same resume could get a different overall score after a server restart. All five are fixed, and the test now holds them. A later audit added the substring-collision case: both implementations agreed, but both were wrong, which is exactly what a parity contract cannot catch on its own. |
 | Hardening regressions | Done | `HttpHardeningTest`, `AuthEnumerationTest`, `SpaFallbackFilterPathTest`, `DownloadNamesTest`, `FileExtractionServiceSignatureTest`, `EvaluationUtilsEmailTest`, `EvaluationUtilsTest`, `OneTimeCodeServiceLoggingTest`, `ResumeEditGuardTest`, `ResumeEditFallbackTest`, `AiRateLimitFilterTest`, `EvaluationFileControllerTest`, `DocumentGenerationControllerTest` - each named for an observed failure or a concrete boundary rather than an imagined one. |
 | Sourcing | Done | `SourcingClientTest` parses Greenhouse, Lever and Ashby fixtures; `SourcingServiceTest` pins upsert, dedupe and deactivate semantics; `SourcingTest` covers auth, save-without-resume, the `hasResume` status flag that disables matching, scoring into the tracker, threshold saving, a confidently cross-family title skipped with its score and reason, remembered skips and only-skips re-scoring; `RoleFamilyTest` pins the classifier, including the recruiting title that slipped through a live run. Live refresh read 6/6 boards (1,428 postings seen, 758 active); a live re-score of the three newest unmatched roles skipped finance 73, operations 78 and sales 67 with reasons, saving none; and the rendered Sourcing and Account pages were checked against that data. |
-| Frontend | Build clean | `tsc` and `vite build`, 74 modules, no warnings. |
+| Suggestion feedback | Done | `SuggestionFeedbackControllerTest` covers authentication, consent gating, an unreviewable `MATCHED` tier, an empty body and the unconsented `recorded: false` answer. `ResumeCorpusStoreTest` proves the rows land in `suggestion-feedback-YYYY-MM/`, carry the consent version and posting context, stay out of `readKeywordObservations()`, and disappear on account deletion. |
+| Frontend | Build clean | `tsc` and `vite build`, 76 modules. The entry chunk is 522 kB (152 kB gzip) and trips Vite's 500 kB advisory; it is one chunk by design because the app is a single page, and it is a warning rather than a failure. |
 | Score stability under a hostile input | Done | The 100 KB timing probe above is the regression for the quadratic pattern. |
 | Coverage measurement | **Not built** | No threshold is asserted, because a number that is enforced invites writing tests for the number. |
 | Browser/end-to-end automation | Public smoke suite | `npm run test:e2e` runs a committed Playwright suite against the Vite server. It covers the public navigation that has broken before: About from the nav and footer, DPA from the footer, `/about-us`, the mobile menu, and Method hash links, plus the About audience cards and FAQ. It runs in CI on every push to `main` and every pull request. Deeper account, sourcing, tracker and saved-report flows were checked against the running API and rendered DOM during the engineering review; the extension's real worker and popup still cannot be installed in this environment. |
@@ -235,6 +237,13 @@ sidecar. The sidecar is not part of the default deployment.
   experimental. The sidecar does not log or persist request bodies and does not
   train on requests. The checkpoint is not in the default Docker image; run the
   sidecar on the host or a private network and point `RERANKER_URL` at it.
+- **Human feedback, kept but not trained on.** The editor can record what a
+  person did with a `VERIFIED` or `SUGGESTED` term — accepted it, rejected it, or
+  changed it before use — in its own consent-gated `suggestion-feedback-YYYY-MM/`
+  stream. It is outcome evidence about the panel, not score-lift evidence, and
+  nothing in `ml/` reads it. Turning it into a training set would need the same
+  privacy and governance decision as any other customer data, so it stays
+  collected-and-unused until that decision is made deliberately.
 - **Why a reranker rather than a generative editor.** The model predicts a fit
   score; it never writes resume text. A generative self-training loop would put
   the no-invention promise at risk and would need a larger model and a much

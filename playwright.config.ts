@@ -7,7 +7,9 @@ export default defineConfig({
   // Vite transforms the whole route graph on the first request. On a cold
   // Windows/OneDrive checkout that can take longer than Playwright's default
   // 30 seconds, so give the first navigation room and run one worker at a time.
-  timeout: 60_000,
+  // Measured here: the first dashboard navigation took 47.5 s cold and 6.3 s
+  // warm. 60 s left too little margin once another build shared the machine.
+  timeout: 90_000,
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
