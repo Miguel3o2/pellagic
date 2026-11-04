@@ -510,7 +510,7 @@ the caller sends `true`. Storage is also account-linked: an unauthenticated API
 caller can still evaluate, but it cannot opt in, because there would be no
 account whose deletion could remove the sample.
 
-When storage is enabled, a consented submission writes two streams under
+When storage is enabled, a consented evaluation writes two streams under
 `TRAINING_CORPUS_DIR`:
 
 - `resumes-YYYY-MM/<subject-hash>-<sample-id>.jsonl.enc` — the raw resume text,
@@ -546,6 +546,19 @@ files use the same account subject hash as the rest of the corpus, so an email
 change renames them and an account deletion removes them. The web client also
 emits count-only analytics events (`suggestion_feedback` and
 `suggestion_feedback_failed`); keyword text is never sent to analytics.
+
+Summarise that stream without decrypting anything:
+
+```powershell
+npm run feedback:summary
+npm run feedback:summary -- --json
+```
+
+The tool reads only `suggestion-feedback-*` directories, applies the same
+retention window, and reports accept, edit and reject rates per term and tier.
+It prints to stdout and writes nothing. It is advisory: the rows never feed the
+score, the evidence gate or `ml/`. Point it at another deployment with
+`--dir <path>` or `TRAINING_CORPUS_DIR`.
 
 The directory is outside the web root. On POSIX filesystems it is narrowed to
 `rwx------` / `rw-------`; on Windows the ACL is narrowed to the service

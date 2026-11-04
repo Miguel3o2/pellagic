@@ -249,6 +249,8 @@ de-identified `keyword-observations-YYYY-MM/*.jsonl` files that contain no
 resume text. AI suggestion feedback lives in its own
 `suggestion-feedback-YYYY-MM/*.jsonl` stream and is deliberately not read by
 this analysis: an accepted or rejected suggestion is not a measured score lift.
+`npm run feedback:summary` reports those decisions per term and tier for an
+operator, and nothing in `ml/` consumes its output either.
 
 Analyse it without decrypting anything:
 
