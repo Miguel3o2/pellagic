@@ -23,7 +23,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = {
     "app.rate-limit.enabled=true",
     "app.rate-limit.auth.requests=3",
-    "app.rate-limit.auth.window-seconds=60"
+    "app.rate-limit.auth.window-seconds=60",
+    "app.rate-limit.work.requests=2",
+    "app.rate-limit.work.window-seconds=60"
 })
 @ActiveProfiles("test")
 @AutoConfigureMockMvc

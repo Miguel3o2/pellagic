@@ -92,6 +92,8 @@ public class ResumeCorpusStore {
     private final boolean enabled;
     private final Path directory;
     private final int retentionDays;
+    private final int maxSamplesPerAccount;
+    private final int maxFeedbackFilesPerAccount;
     private final SecretKeySpec key;
     private final ObjectMapper objectMapper;
     private final SecureRandom random = new SecureRandom();
@@ -101,9 +103,14 @@ public class ResumeCorpusStore {
             @Value("${app.training.corpus.key:}") String keyBase64,
             @Value("${app.training.corpus.dir:./data/training/resumes}") String directory,
             @Value("${app.training.corpus.retention-days:365}") int retentionDays,
+            @Value("${app.training.corpus.max-samples-per-account:500}") int maxSamplesPerAccount,
+            @Value("${app.training.corpus.max-feedback-files-per-account:500}")
+            int maxFeedbackFilesPerAccount,
             ObjectMapper objectMapper) {
         this.directory = Paths.get(directory).toAbsolutePath().normalize();
         this.retentionDays = Math.max(1, retentionDays);
+        this.maxSamplesPerAccount = Math.max(0, maxSamplesPerAccount);
+        this.maxFeedbackFilesPerAccount = Math.max(0, maxFeedbackFilesPerAccount);
         this.objectMapper = objectMapper;
         this.key = parseKey(keyBase64);
         this.enabled = enabled && key != null;
@@ -165,6 +172,10 @@ public class ResumeCorpusStore {
 
         try {
             purgeExpiredFiles();
+            if (overQuota(subjectHash, RESUME_DIR_PREFIX, ".jsonl.enc", maxSamplesPerAccount)) {
+                logger.warn("Consented corpus quota reached for an account; sample not stored.");
+                return false;
+            }
 
             List<KeywordObservation> observations = observationsFor(
                 sampleId, submittedAt, subjectHash, resumeHash, request, report);
@@ -236,6 +247,11 @@ public class ResumeCorpusStore {
             EvaluationReport report = objectMapper.readValue(reportJson, EvaluationReport.class);
             if (!Boolean.TRUE.equals(report.getConsentToTraining()) || report.getKeywords() == null
                 || report.getKeywords().isEmpty()) {
+                return false;
+            }
+            purgeExpiredFiles();
+            if (overQuota(subjectHash, OBSERVATION_DIR_PREFIX, ".jsonl", maxSamplesPerAccount)) {
+                logger.warn("Consented corpus quota reached for an account; outcome not recorded.");
                 return false;
             }
 
@@ -328,6 +344,11 @@ public class ResumeCorpusStore {
         int written = 0;
         try {
             purgeExpiredFiles();
+            if (overQuota(subjectHash, FEEDBACK_DIR_PREFIX, ".jsonl",
+                maxFeedbackFilesPerAccount)) {
+                logger.warn("Suggestion feedback quota reached for an account; submission not recorded.");
+                return 0;
+            }
             for (SuggestionFeedbackRequest.Item item : request.getRecommendations()) {
                 SuggestionFeedback feedback = new SuggestionFeedback(
                     feedbackId,
@@ -526,6 +547,24 @@ public class ResumeCorpusStore {
             ));
         }
         return observations;
+    }
+
+    /**
+     * True when this account already owns {@code max} files of one kind.
+     *
+     * <p>Files are counted by the subject hash in their name rather than by
+     * decrypting them, so the check stays cheap and works after a key rotation.
+     * A zero or negative ceiling means unlimited.
+     */
+    private boolean overQuota(String subjectHash, String directoryPrefix, String suffix, int max) {
+        if (max <= 0) {
+            return false;
+        }
+        String prefix = subjectHash + "-";
+        long count = corpusFiles(directoryPrefix, suffix).stream()
+            .filter(path -> path.getFileName().toString().startsWith(prefix))
+            .count();
+        return count >= max;
     }
 
     private List<Path> corpusFiles(String directoryPrefix, String suffix) {

@@ -289,6 +289,8 @@ The backend ships with safe local defaults; production must set the secrets.
 | `TRAINING_CORPUS_KEY` | *(unset)* | Base64-encoded 32-byte AES key. Required for storage; a missing key disables it |
 | `TRAINING_CORPUS_DIR` | `./data/training/resumes` | Protected corpus directory, outside the web root |
 | `TRAINING_CORPUS_RETENTION_DAYS` | `365` | Samples older than this are ignored and monthly files are purged |
+| `TRAINING_CORPUS_MAX_SAMPLES` | `500` | Per-account ceiling on encrypted resume samples; writes past it are refused |
+| `TRAINING_CORPUS_MAX_FEEDBACK_FILES` | `500` | Per-account ceiling on de-identified suggestion-feedback files |
 | `KEYWORD_MIN_SAMPLES` | `20` | Minimum observations before a keyword can be verified; below this it is only an experimental suggestion |
 | `KEYWORD_MIN_GROUP` | `5` | Minimum matched and missing observations in each comparison group for verified status |
 | `KEYWORD_MIN_LIFT` | `3.0` | Minimum mean-score lift (matched minus missing) for verified status |
@@ -306,6 +308,8 @@ The backend ships with safe local defaults; production must set the secrets.
 | `RATE_LIMIT_AUTH_WINDOW_SECONDS` | `300` | Length of that window |
 | `RATE_LIMIT_AI_REQUESTS` | `30` | Provider-backed AI requests allowed per window, per endpoint |
 | `RATE_LIMIT_AI_WINDOW_SECONDS` | `3600` | Length of that window |
+| `RATE_LIMIT_WORK_REQUESTS` | `60` | Scoring and feedback requests allowed per window, per endpoint |
+| `RATE_LIMIT_WORK_WINDOW_SECONDS` | `3600` | Length of that window |
 | `SOURCING_ENABLED` | `true` | Turn the public-board feed and its routes on or off |
 | `SOURCING_BOARDS` | Stripe, Datadog, Figma, Linear, PostHog, Spotify | Comma-separated `provider:token` boards; providers are `greenhouse`, `lever`, `ashby` |
 | `SOURCING_SCHEDULER_ENABLED` | `true` | Run the background refresh; a manual refresh still works when this is off |
@@ -572,6 +576,13 @@ when the next sample is written. Rotating the key makes existing encrypted
 samples unreadable; export them before rotating. Deleting an account also
 deletes every corpus file whose name carries that account's one-way hash; the
 email itself is never stored in the corpus.
+
+One account cannot fill the disk: it may hold at most 500 encrypted samples and
+500 feedback files by default. The store counts files by the subject hash in
+their names, refuses the write past the ceiling, and logs the refusal; other
+accounts are unaffected. `TRAINING_CORPUS_MAX_SAMPLES` and
+`TRAINING_CORPUS_MAX_FEEDBACK_FILES` change the ceilings, and a value of zero
+means unlimited. The same per-account ceiling bounds keyword-outcome files.
 
 **The AI action gate.** `KeywordEffectivenessService` compares the mean report
 score when a term is matched with the mean when it is missing. The gate has four
@@ -1580,8 +1591,11 @@ tools/                    Local helpers: mock OpenAI-compatible server, mock SMT
 
 - Verification codes are stored as a keyed hash, never in the clear, with a
   10-minute expiry, and the endpoints that check a credential are rate limited
-  per client IP. Those counters live in memory, so they protect a single
-  instance rather than a cluster; a fleet needs a shared store such as Redis.
+  per client IP. Scoring (`/api/evaluate`, `/api/evaluate/file`) and suggestion
+  feedback have their own hourly bucket, separate from provider calls, so one
+  session cannot turn the CPU-heavy path or the research store into a flood.
+  Those counters live in memory, so they protect a single instance rather than a
+  cluster; a fleet needs a shared store such as Redis.
 - A password reset is the one way into an account without the old password, so it
   is deliberately narrow. The reply never reveals whether an address is
   registered here, the code is single-use and expires in ten minutes, and

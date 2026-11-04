@@ -25,7 +25,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * the network allows. The limit is per client IP and per endpoint, so a flood
  * against /login cannot lock anyone out of /verify. The AI endpoints are
  * separate: a normal session can make several edits, but a script cannot turn
- * one account into an unbounded provider bill.
+ * one account into an unbounded provider bill. The scoring and feedback routes
+ * have their own bucket: scoring is local and free, but it is the CPU-heavy
+ * path, and feedback is a write into research storage.
  *
  * <p>State is in memory, which is the right trade for a single instance and
  * deliberately not a claim about a cluster: behind several instances each one
@@ -65,6 +67,18 @@ public class RateLimitFilter extends OncePerRequestFilter {
         "/api/improve-suggestions"
     );
 
+    /**
+     * Scoring and feedback. These do not call a paid provider, but they are the
+     * expensive local work: a full evaluation parses and compares a document,
+     * and feedback appends to the consented corpus. One browser session does
+     * not need a hundred of either in an hour.
+     */
+    private static final List<String> WORK_PATHS = List.of(
+        "/api/evaluate",
+        "/api/evaluate/file",
+        "/api/edit-resume/feedback"
+    );
+
     /** Upper bound on tracked buckets, so a spray of addresses cannot exhaust memory. */
     private static final int MAX_TRACKED_KEYS = 10_000;
 
@@ -72,6 +86,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private final boolean enabled;
     private final Limit authLimit;
     private final Limit aiLimit;
+    private final Limit workLimit;
     private final long maxWindowMillis;
 
     private record Limit(int requests, long windowMillis) {}
@@ -80,11 +95,15 @@ public class RateLimitFilter extends OncePerRequestFilter {
                            @Value("${app.rate-limit.auth.requests:20}") int authRequests,
                            @Value("${app.rate-limit.auth.window-seconds:300}") long authWindowSeconds,
                            @Value("${app.rate-limit.ai.requests:30}") int aiRequests,
-                           @Value("${app.rate-limit.ai.window-seconds:3600}") long aiWindowSeconds) {
+                           @Value("${app.rate-limit.ai.window-seconds:3600}") long aiWindowSeconds,
+                           @Value("${app.rate-limit.work.requests:60}") int workRequests,
+                           @Value("${app.rate-limit.work.window-seconds:3600}") long workWindowSeconds) {
         this.enabled = enabled;
         this.authLimit = new Limit(authRequests, authWindowSeconds * 1000L);
         this.aiLimit = new Limit(aiRequests, aiWindowSeconds * 1000L);
-        this.maxWindowMillis = Math.max(authLimit.windowMillis(), aiLimit.windowMillis());
+        this.workLimit = new Limit(workRequests, workWindowSeconds * 1000L);
+        this.maxWindowMillis = Math.max(
+            authLimit.windowMillis(), Math.max(aiLimit.windowMillis(), workLimit.windowMillis()));
     }
 
     @Override
@@ -122,6 +141,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
         }
         if (AI_PATHS.contains(path)) {
             return aiLimit;
+        }
+        if (WORK_PATHS.contains(path)) {
+            return workLimit;
         }
         return null;
     }

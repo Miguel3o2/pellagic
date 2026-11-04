@@ -18,7 +18,7 @@ class AiRateLimitFilterTest {
     @Test
     @DisplayName("AI endpoints are limited after the configured allowance")
     void aiRequestsAreLimited() throws Exception {
-        RateLimitFilter filter = new RateLimitFilter(true, 100, 60, 1, 60);
+        RateLimitFilter filter = new RateLimitFilter(true, 100, 60, 1, 60, 100, 60);
 
         MockHttpServletRequest first = request("/api/edit-resume");
         MockHttpServletResponse firstResponse = new MockHttpServletResponse();
@@ -34,7 +34,7 @@ class AiRateLimitFilterTest {
     @Test
     @DisplayName("the AI allowance does not consume the credential allowance")
     void authAndAiHaveSeparateBuckets() throws Exception {
-        RateLimitFilter filter = new RateLimitFilter(true, 1, 60, 1, 60);
+        RateLimitFilter filter = new RateLimitFilter(true, 1, 60, 1, 60, 100, 60);
 
         MockHttpServletResponse ai = new MockHttpServletResponse();
         filter.doFilter(request("/api/improve-suggestions"), ai, new MockFilterChain());
@@ -43,6 +43,25 @@ class AiRateLimitFilterTest {
         MockHttpServletResponse login = new MockHttpServletResponse();
         filter.doFilter(request("/api/auth/login"), login, new MockFilterChain());
         assertThat(login.getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("scoring and feedback have their own budget, separate from provider calls")
+    void scoringAndFeedbackAreLimitedSeparately() throws Exception {
+        RateLimitFilter filter = new RateLimitFilter(true, 100, 60, 100, 60, 1, 60);
+
+        MockHttpServletResponse scoring = new MockHttpServletResponse();
+        filter.doFilter(request("/api/evaluate"), scoring, new MockFilterChain());
+        assertThat(scoring.getStatus()).isEqualTo(200);
+
+        MockHttpServletResponse secondScoring = new MockHttpServletResponse();
+        filter.doFilter(request("/api/evaluate"), secondScoring, new MockFilterChain());
+        assertThat(secondScoring.getStatus()).isEqualTo(429);
+
+        // The scoring bucket is exhausted, but the feedback bucket is untouched.
+        MockHttpServletResponse feedback = new MockHttpServletResponse();
+        filter.doFilter(request("/api/edit-resume/feedback"), feedback, new MockFilterChain());
+        assertThat(feedback.getStatus()).isEqualTo(200);
     }
 
     private MockHttpServletRequest request(String path) {

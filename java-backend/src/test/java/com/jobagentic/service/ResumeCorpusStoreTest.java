@@ -156,6 +156,30 @@ class ResumeCorpusStoreTest {
     }
 
     @Test
+    void stopsStoringSamplesAtThePerAccountQuota() {
+        ResumeCorpusStore store = storeWithQuota(2, 500);
+
+        assertThat(store.store(request(true), report(), "paste")).isTrue();
+        assertThat(store.store(request(true), report(), "paste")).isTrue();
+        assertThat(store.store(request(true), report(), "paste")).isFalse();
+
+        assertThat(store.readSamples()).hasSize(2);
+    }
+
+    @Test
+    void stopsRecordingFeedbackAtThePerAccountQuotaWithoutBlockingAnotherAccount() {
+        ResumeCorpusStore store = storeWithQuota(500, 2);
+        String subject = ResumeCorpusStore.subjectHash("priya.raman@example.com");
+
+        assertThat(store.recordSuggestionFeedback(subject, feedbackRequest(true))).isEqualTo(2);
+        assertThat(store.recordSuggestionFeedback(subject, feedbackRequest(true))).isEqualTo(2);
+        assertThat(store.recordSuggestionFeedback(subject, feedbackRequest(true))).isZero();
+
+        String other = ResumeCorpusStore.subjectHash("other@example.com");
+        assertThat(store.recordSuggestionFeedback(other, feedbackRequest(true))).isEqualTo(2);
+    }
+
+    @Test
     void aMissingOrInvalidKeyLeavesStorageDisabled() {
         ResumeCorpusStore noKey = store(true, "");
         ResumeCorpusStore badKey = store(true, "not-base64");
@@ -170,7 +194,12 @@ class ResumeCorpusStoreTest {
     }
 
     private ResumeCorpusStore store(boolean enabled, String keyValue) {
-        return new ResumeCorpusStore(enabled, keyValue, tempDir.toString(), 365, mapper);
+        return new ResumeCorpusStore(enabled, keyValue, tempDir.toString(), 365, 500, 500, mapper);
+    }
+
+    private ResumeCorpusStore storeWithQuota(int maxSamples, int maxFeedback) {
+        return new ResumeCorpusStore(true, key, tempDir.toString(), 365,
+            maxSamples, maxFeedback, mapper);
     }
 
     private EvaluationRequest request(boolean consent) {
