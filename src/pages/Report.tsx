@@ -14,6 +14,23 @@ const VERDICT: Record<string, string> = {
   weak: 'Weak match',
 }
 
+/**
+ * The report's three keyword states, in the same language the editor uses.
+ * "Verified Skill" means the exact term is in the resume, not that the corpus
+ * has proven a lift; the title says so on hover.
+ */
+const KEYWORD_LABEL: Record<string, string> = {
+  matched: 'Verified Skill',
+  partial: 'Related evidence',
+  missing: 'Gap',
+}
+
+const KEYWORD_TITLE: Record<string, string> = {
+  matched: 'The exact term appears in the resume text.',
+  partial: 'A related term appears, but not this exact one.',
+  missing: 'No supporting line was found in the resume.',
+}
+
 type SaveState = 'idle' | 'saving' | 'saved'
 
 /**
@@ -262,8 +279,12 @@ export default function Report() {
             <p className="meta">Keyword coverage</p>
             <div className="keywords">
               {report.keywords.map((k) => (
-                <span key={k.term} className={`chip ${k.status}`}>
-                  {k.term} · {k.status}
+                <span
+                  key={k.term}
+                  className={`chip ${k.status}`}
+                  title={KEYWORD_TITLE[k.status]}
+                >
+                  {k.term} · {KEYWORD_LABEL[k.status] ?? k.status}
                 </span>
               ))}
             </div>

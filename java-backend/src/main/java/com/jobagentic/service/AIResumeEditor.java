@@ -194,10 +194,10 @@ public class AIResumeEditor {
 
     private String buildEditPrompt(String resume, List<String> missingSkills, String jobDescription) {
         StringBuilder prompt = new StringBuilder();
-        prompt.append("Rewrite nothing. Add the missing skills below to the resume, where — and only where — the ")
+        prompt.append("Rewrite nothing. Add the candidate skills below to the resume, where — and only where — the ")
             .append("resume already shows the work that would use them.\n\n");
         List<String> gaps = missingSkills == null ? List.of() : missingSkills;
-        prompt.append("MISSING SKILLS: ").append(String.join(", ", gaps)).append("\n\n");
+        prompt.append("CANDIDATE SKILLS: ").append(String.join(", ", gaps)).append("\n\n");
         prompt.append("JOB DESCRIPTION: ").append(jobDescription).append("\n\n");
         prompt.append("ORIGINAL RESUME:\n").append(resume).append("\n\n");
         prompt.append("RULES:\n");
@@ -210,7 +210,7 @@ public class AIResumeEditor {
             .append("platform team's servers.\n");
         prompt.append("4. Bracket the whole phrase you add, not just the skill name. Never leave an added word ")
             .append("outside brackets.\n");
-        prompt.append("5. If a skill cannot be attached to work the resume already shows, leave it out. Missing ")
+        prompt.append("5. If a skill cannot be attached to work the resume already shows, leave it out. Unsupported ")
             .append("skills are already reported to the applicant as gaps; it is not your job to fit them all in.\n");
         prompt.append("6. Plain text only. No markdown, no # headings, no bold, no italics, no horizontal rules, ")
             .append("no code fences.\n");

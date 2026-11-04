@@ -1,6 +1,7 @@
 package com.jobagentic.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jobagentic.model.EditorTier;
 import com.jobagentic.service.AIResumeEditor;
 import com.jobagentic.service.KeywordEffectivenessService;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,6 +24,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -71,7 +73,10 @@ class ResumeEditFallbackTest {
 
     @BeforeEach
     void allowEveryKeywordByDefault() {
-        when(keywordEffectivenessService.isEffective(anyString())).thenReturn(true);
+        when(keywordEffectivenessService.confidence(anyString(), anyBoolean())).thenAnswer(invocation -> {
+            boolean implicitSupport = invocation.getArgument(1);
+            return implicitSupport ? verified() : omitted();
+        });
     }
 
     private Map<String, Object> body(boolean withJob) {
@@ -86,12 +91,36 @@ class ResumeEditFallbackTest {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("originalResume", RESUME);
         body.put("resumeName", "priya-raman.txt");
-        body.put("missingSkills", List.of("Kubernetes", "Terraform"));
+        // Terraform has no adjacent evidence; Kubernetes is a related term from
+        // the report's PARTIAL bucket. The endpoint must treat them differently.
+        body.put("missingSkills", List.of("Terraform"));
+        body.put("partialSkills", List.of("Kubernetes"));
         body.put("jobDescription", job.get("description"));
         if (withJob) {
             body.put("job", job);
         }
         return body;
+    }
+
+    private static KeywordEffectivenessService.Confidence verified() {
+        return new KeywordEffectivenessService.Confidence(
+            EditorTier.VERIFIED, 25, 8.0, 12, 13, 20, 5, 3.0,
+            "The evidence gate passed: 25 samples, 12 matched, 13 missing, lift +8.0."
+        );
+    }
+
+    private static KeywordEffectivenessService.Confidence suggested() {
+        return new KeywordEffectivenessService.Confidence(
+            EditorTier.SUGGESTED, 0, null, 0, 0, 20, 5, 3.0,
+            "No consented samples yet. Offered as an unvalidated suggestion; it does not change the match score."
+        );
+    }
+
+    private static KeywordEffectivenessService.Confidence omitted() {
+        return new KeywordEffectivenessService.Confidence(
+            EditorTier.OMITTED, 0, null, 0, 0, 20, 5, 3.0,
+            "The resume has no adjacent evidence for this term, so the editor will not suggest it."
+        );
     }
 
     @Test
@@ -121,26 +150,47 @@ class ResumeEditFallbackTest {
     }
 
     @Test
-    void theModelIsNotCalledWhenNoMissingKeywordHasEnoughEvidence() throws Exception {
-        when(keywordEffectivenessService.isEffective(anyString())).thenReturn(false);
+    void theModelIsNotCalledWhenNoTermReachesSuggestedOrVerified() throws Exception {
+        when(keywordEffectivenessService.confidence(anyString(), anyBoolean())).thenReturn(omitted());
 
         mockMvc.perform(post("/api/edit-resume")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(body(true))))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.fallback").value(true))
-            .andExpect(jsonPath("$.note", containsString("enough measured evidence")))
+            .andExpect(jsonPath("$.note", containsString("suggested or verified")))
             .andExpect(jsonPath("$.effectiveSkills").isEmpty())
-            .andExpect(jsonPath("$.skippedSkills", hasSize(2)))
+            .andExpect(jsonPath("$.verifiedSkills").isEmpty())
+            .andExpect(jsonPath("$.suggestedSkills").isEmpty())
+            .andExpect(jsonPath("$.omittedSkills", hasSize(2)))
+            .andExpect(jsonPath("$.recommendations", hasSize(2)))
             .andExpect(jsonPath("$.editedResume", containsString("PRIYA RAMAN")));
 
         verify(aiResumeEditor, never()).editResumeWithMissingSkills(anyString(), any(), anyString());
     }
 
     @Test
-    void onlyEffectiveMissingSkillsAreSentToTheModel() throws Exception {
-        when(keywordEffectivenessService.isEffective("Kubernetes")).thenReturn(true);
-        when(keywordEffectivenessService.isEffective("Terraform")).thenReturn(false);
+    void termsWithoutAdjacentEvidenceAreOmittedWithAnHonestNote() throws Exception {
+        Map<String, Object> request = body(true);
+        request.put("missingSkills", List.of("Kubernetes", "Terraform"));
+        request.remove("partialSkills");
+        when(keywordEffectivenessService.confidence(anyString(), anyBoolean())).thenReturn(omitted());
+
+        mockMvc.perform(post("/api/edit-resume")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(request)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.fallback").value(true))
+            .andExpect(jsonPath("$.note", containsString("adjacent evidence")))
+            .andExpect(jsonPath("$.omittedSkills", hasSize(2)));
+
+        verify(aiResumeEditor, never()).editResumeWithMissingSkills(anyString(), any(), anyString());
+    }
+
+    @Test
+    void onlyEditableTierTermsAreSentToTheModel() throws Exception {
+        when(keywordEffectivenessService.confidence("Kubernetes", true)).thenReturn(verified());
+        when(keywordEffectivenessService.confidence("Terraform", false)).thenReturn(omitted());
         when(aiResumeEditor.editResumeWithMissingSkills(anyString(), any(), anyString())).thenReturn(
             RESUME.replace("Docker image the platform team deployed.",
                 "Docker image [and deployed it to Kubernetes] the platform team deployed."));
@@ -151,9 +201,46 @@ class ResumeEditFallbackTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.effectiveSkills", hasSize(1)))
             .andExpect(jsonPath("$.effectiveSkills[0]").value("Kubernetes"))
+            .andExpect(jsonPath("$.verifiedSkills[0]").value("Kubernetes"))
+            .andExpect(jsonPath("$.suggestedSkills").isEmpty())
+            .andExpect(jsonPath("$.recommendations[1].keyword").value("Kubernetes"))
+            .andExpect(jsonPath("$.recommendations[1].tier").value("VERIFIED"))
+            .andExpect(jsonPath("$.recommendations[1].scoreImpact").value(8.0))
+            .andExpect(jsonPath("$.recommendations[1].label", containsString("High-Impact Addition")))
             .andExpect(jsonPath("$.skippedSkills", hasSize(1)))
             .andExpect(jsonPath("$.skippedSkills[0]").value("Terraform"))
-            .andExpect(jsonPath("$.note", containsString("Terraform")));
+            .andExpect(jsonPath("$.omittedSkills[0]").value("Terraform"))
+            .andExpect(jsonPath("$.note", containsString("verified keywords")))
+            .andExpect(jsonPath("$.note", not(containsString("Terraform"))));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<String>> skills = ArgumentCaptor.forClass(List.class);
+        verify(aiResumeEditor).editResumeWithMissingSkills(anyString(), skills.capture(), anyString());
+        assertThat(skills.getValue()).containsExactly("Kubernetes");
+    }
+
+    @Test
+    void coldStartSuggestionsAreSentToTheModelWithoutScoreImpact() throws Exception {
+        when(keywordEffectivenessService.confidence("Kubernetes", true)).thenReturn(suggested());
+        when(aiResumeEditor.editResumeWithMissingSkills(anyString(), any(), anyString())).thenReturn(
+            RESUME.replace("Docker image the platform team deployed.",
+                "Docker image [and deployed it to Kubernetes] the platform team deployed."));
+
+        mockMvc.perform(post("/api/edit-resume")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(body(true))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.fallback").doesNotExist())
+            .andExpect(jsonPath("$.coldStart").value(true))
+            .andExpect(jsonPath("$.verifiedSkills").isEmpty())
+            .andExpect(jsonPath("$.suggestedSkills[0]").value("Kubernetes"))
+            .andExpect(jsonPath("$.recommendations[1].keyword").value("Kubernetes"))
+            .andExpect(jsonPath("$.recommendations[1].tier").value("SUGGESTED"))
+            .andExpect(jsonPath("$.recommendations[1].scoreImpact").value(0.0))
+            .andExpect(jsonPath("$.recommendations[1].label", containsString("Unvalidated")))
+            .andExpect(jsonPath("$.recommendations[1].bracketedAddition")
+                .value("[and deployed it to Kubernetes]"))
+            .andExpect(jsonPath("$.note", containsString("do not change the match score")));
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<String>> skills = ArgumentCaptor.forClass(List.class);

@@ -1,5 +1,6 @@
 package com.jobagentic.service;
 
+import com.jobagentic.model.EditorTier;
 import com.jobagentic.model.KeywordObservation;
 import org.junit.jupiter.api.Test;
 
@@ -61,6 +62,69 @@ class KeywordEffectivenessServiceTest {
         assertThat(service.isEffective("Kubernetes")).isFalse();
         assertThat(service.snapshot().totalSamples()).isZero();
         assertThat(service.snapshot().keywords()).isEmpty();
+    }
+
+    @Test
+    void coldStartWithAdjacentEvidenceIsSuggestedNotLockedOut() {
+        ResumeCorpusStore store = mock(ResumeCorpusStore.class);
+        when(store.readKeywordObservations()).thenReturn(List.of());
+
+        KeywordEffectivenessService service = new KeywordEffectivenessService(store, 20, 5, 3.0);
+        KeywordEffectivenessService.Confidence confidence = service.confidence("Kubernetes", true);
+
+        assertThat(confidence.tier()).isEqualTo(EditorTier.SUGGESTED);
+        assertThat(confidence.sampleSize()).isZero();
+        assertThat(confidence.observedLift()).isNull();
+        assertThat(confidence.reason()).contains("unvalidated suggestion");
+        assertThat(service.isEffective("Kubernetes")).isFalse();
+    }
+
+    @Test
+    void noAdjacentEvidenceIsOmittedEvenAtColdStart() {
+        ResumeCorpusStore store = mock(ResumeCorpusStore.class);
+        when(store.readKeywordObservations()).thenReturn(List.of());
+
+        KeywordEffectivenessService service = new KeywordEffectivenessService(store, 20, 5, 3.0);
+        KeywordEffectivenessService.Confidence confidence = service.confidence("Kubernetes", false);
+
+        assertThat(confidence.tier()).isEqualTo(EditorTier.OMITTED);
+        assertThat(confidence.reason()).contains("no adjacent evidence");
+    }
+
+    @Test
+    void enoughEvidenceWithPositiveLiftIsVerified() {
+        ResumeCorpusStore store = mock(ResumeCorpusStore.class);
+        when(store.readKeywordObservations()).thenReturn(List.of(
+            observation("s1", "Kubernetes", "matched", 80),
+            observation("s2", "Kubernetes", "matched", 80),
+            observation("s3", "Kubernetes", "missing", 60),
+            observation("s4", "Kubernetes", "missing", 60)
+        ));
+
+        KeywordEffectivenessService service = new KeywordEffectivenessService(store, 4, 2, 3.0);
+        KeywordEffectivenessService.Confidence confidence = service.confidence("Kubernetes", true);
+
+        assertThat(confidence.tier()).isEqualTo(EditorTier.VERIFIED);
+        assertThat(confidence.sampleSize()).isEqualTo(4);
+        assertThat(confidence.observedLift()).isEqualTo(20.0);
+        assertThat(confidence.reason()).contains("evidence gate passed");
+    }
+
+    @Test
+    void enoughSamplesWithInertLiftAreOmitted() {
+        ResumeCorpusStore store = mock(ResumeCorpusStore.class);
+        when(store.readKeywordObservations()).thenReturn(List.of(
+            observation("s1", "Kubernetes", "matched", 80),
+            observation("s2", "Kubernetes", "matched", 80),
+            observation("s3", "Kubernetes", "missing", 80),
+            observation("s4", "Kubernetes", "missing", 80)
+        ));
+
+        KeywordEffectivenessService service = new KeywordEffectivenessService(store, 4, 2, 3.0);
+        KeywordEffectivenessService.Confidence confidence = service.confidence("Kubernetes", true);
+
+        assertThat(confidence.tier()).isEqualTo(EditorTier.OMITTED);
+        assertThat(confidence.reason()).contains("score lift");
     }
 
     @Test

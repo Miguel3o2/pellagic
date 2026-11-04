@@ -19,7 +19,7 @@ import {
   loadPendingJob,
   clearPendingJob,
 } from '../lib/evaluate'
-import type { AppConfig } from '../lib/api'
+import type { AppConfig, EditorRecommendation } from '../lib/api'
 import type { KeywordHit, ResumeEditResult } from '../types'
 import { track } from '../lib/analytics'
 
@@ -60,6 +60,7 @@ export default function Evaluate() {
   const [resumeText, setResumeText] = useState(() => loadResumeDraft()?.text ?? SAMPLE_RESUME)
   const [editedResume, setEditedResume] = useState('')
   const [aiFallback, setAiFallback] = useState<string | null>(null)
+  const [aiRecommendations, setAiRecommendations] = useState<EditorRecommendation[]>([])
   const [resumeFile, setResumeFile] = useState<File | null>(null)
   const [customJd, setCustomJd] = useState(pendingJob !== null)
   const [jobDraft, setJobDraft] = useState(pendingJob ?? initialJob)
@@ -218,6 +219,7 @@ export default function Evaluate() {
     track('resume_edit_started', { mode: 'ai' })
     setAiEditing(true)
     setAiFallback(null)
+    setAiRecommendations([])
     try {
       const job = resolveJob()
       // This is a re-evaluation for the editor, not another submission: do not
@@ -232,9 +234,14 @@ export default function Evaluate() {
       const missingSkills = report.keywords
         .filter((k: KeywordHit) => k.status === 'missing')
         .map((k: KeywordHit) => k.term)
+      // PARTIAL means a family cousin is present. That adjacent evidence is
+      // what lets the editor suggest a cold-start term without inventing one.
+      const partialSkills = report.keywords
+        .filter((k: KeywordHit) => k.status === 'partial')
+        .map((k: KeywordHit) => k.term)
 
-      if (missingSkills.length === 0) {
-        setStatus({ kind: 'ok', text: 'No missing skills found — the resume already covers the posting well.' })
+      if (missingSkills.length + partialSkills.length === 0) {
+        setStatus({ kind: 'ok', text: 'No gaps or related terms found — the resume already covers the posting well.' })
         setAiEditing(false)
         return
       }
@@ -243,12 +250,15 @@ export default function Evaluate() {
         originalResume: resumeText,
         resumeName,
         missingSkills,
+        partialSkills,
         jobDescription: jobDraft.description,
         // The posting, not just its description: if the draft is discarded the
         // server falls back to the automatic editor, which must score against
         // the same job on this page.
         job,
       })
+
+      setAiRecommendations(edited.recommendations ?? [])
 
       // The backend refuses a draft that rewrites the resume without marking
       // what it changed, and answers with the local editor's work instead. Say
@@ -263,8 +273,15 @@ export default function Evaluate() {
 
       setEditedResume(edited.editedResume)
       track('resume_edit_completed', {
-        mode: edited.fallback ? 'ai_fallback' : 'ai',
+        mode: edited.fallback
+          ? 'ai_fallback'
+          : edited.suggestedSkills?.length && !edited.verifiedSkills?.length
+            ? 'ai_suggested'
+            : 'ai',
         missing_skills: missingSkills.length,
+        related_skills: partialSkills.length,
+        verified_skills: edited.verifiedSkills?.length ?? 0,
+        suggested_skills: edited.suggestedSkills?.length ?? 0,
       })
       setAiEditing(false)
     } catch (error) {
@@ -364,6 +381,7 @@ export default function Evaluate() {
     setResumeText(editedResume)
     setEditedResume('')
     setAiFallback(null)
+    setAiRecommendations([])
     setResumeFile(null)
   }
 
@@ -381,10 +399,23 @@ export default function Evaluate() {
     setResumeName('priya-raman.txt')
     setResumeFile(null)
     setEditedResume('')
+    setAiFallback(null)
+    setAiRecommendations([])
     setAutoResult(null)
     setShowSuggestions(false)
     setStatus(null)
   }
+
+  const visibleAiRecommendations = aiRecommendations.filter(
+    (recommendation) => recommendation.tier === 'VERIFIED' || recommendation.tier === 'SUGGESTED'
+  )
+  const aiVerifiedCount = visibleAiRecommendations.filter(
+    (recommendation) => recommendation.tier === 'VERIFIED'
+  ).length
+  const aiSuggestedCount = visibleAiRecommendations.filter(
+    (recommendation) => recommendation.tier === 'SUGGESTED'
+  ).length
+  const aiOnlySuggested = aiSuggestedCount > 0 && aiVerifiedCount === 0
 
   return (
     <div className="page">
@@ -506,10 +537,12 @@ export default function Evaluate() {
             <strong>Store this resume to improve keyword evidence.</strong> Optional. If you tick
             this, the resume text is encrypted at rest and kept for up to {trainingCorpus.retentionDays}{' '}
             days. De-identified keyword observations are used to measure which terms are associated
-            with better scores. The AI editor only acts on a missing keyword after at least{' '}
-            {trainingCorpus.minSamples} samples, at least {trainingCorpus.minGroup} matched and{' '}
-            {trainingCorpus.minGroup} missing examples, and a measured lift of {trainingCorpus.minLift}{' '}
-            points. You can evaluate without ticking this.
+            with better scores. A term is verified only after at least {trainingCorpus.minSamples}{' '}
+            samples, at least {trainingCorpus.minGroup} matched and {trainingCorpus.minGroup} missing
+            examples, and a measured lift of {trainingCorpus.minLift} points. Before that, the AI
+            editor may offer an experimental suggestion only when your resume already has related
+            evidence; suggestions do not change the match score. You can evaluate without ticking
+            this.
             <span className="meta"> Consent {trainingCorpus.consentVersion}.</span>
           </span>
         </label>
@@ -547,8 +580,9 @@ export default function Evaluate() {
       <div className="ai-experimental">
         <span className="tag">Experimental / Learning</span>
         <span>
-          <strong>AI edit</strong> and <strong>Suggestions</strong> are advisory only. They never change the
-          deterministic score, and they stay disabled until a model provider is configured.
+          <strong>AI edit</strong> and <strong>Suggestions</strong> are advisory only. Verified additions
+          have measured lift; experimental suggestions are unvalidated and do not change the deterministic
+          score. Both stay disabled until a model provider is configured.
         </span>
       </div>
 
@@ -576,13 +610,14 @@ export default function Evaluate() {
       <p className="hero-note" style={{ marginTop: '1rem', maxWidth: '48rem' }}>
         <strong>Auto-edit</strong> aligns your wording to the posting and repairs ATS structure without adding
         experience it cannot find. <strong>AI edit</strong> is opt-in, marks every proposed insertion in
-        brackets before you accept it, and only acts on missing keywords with enough measured
-        evidence. Both leave unsupported skills as gaps.
+        brackets before you accept it, and separates measured-evidence additions from experimental
+        cold-start suggestions. Neither changes the score until you apply the edit and re-evaluate;
+        unsupported skills stay gaps.
         {!aiReady && (
           <> <strong>AI edit</strong> and <strong>Suggestions</strong> are switched off in this build — no model provider is configured on the backend.</>
         )}
         {!trainingCorpus.enabled && (
-          <> The keyword-evidence corpus is switched off in this build, so no new evidence is being collected. <strong>AI edit</strong> only acts on keywords that already clear the measured-evidence gate; otherwise it falls back to the automatic editor.</>
+          <> The keyword-evidence corpus is switched off in this build, so no new evidence is being collected. <strong>AI edit</strong> can still offer experimental suggestions for terms with adjacent evidence in your resume; they do not change the score. Terms without adjacent evidence stay gaps.</>
         )}
       </p>
 
@@ -696,6 +731,8 @@ export default function Evaluate() {
               onClick={() => {
                 setResumeText(autoResult.cleanResume)
                 setEditedResume('')
+                setAiFallback(null)
+                setAiRecommendations([])
                 setAutoResult(null)
                 setResumeFile(null)
               }}
@@ -721,19 +758,65 @@ export default function Evaluate() {
       {editedResume && (
         <div className="panel ai">
           <div className="panel-head">
-            <h3>{aiFallback ? 'Automatic edit (AI draft discarded)' : 'AI-edited resume'}</h3>
+            <h3>
+              {aiFallback
+                ? 'Automatic edit (AI draft discarded)'
+                : aiOnlySuggested
+                  ? 'Experimental AI suggestions'
+                  : 'AI-edited resume'}
+            </h3>
             <span className="meta">
-              {aiFallback ? 'Nothing inserted — gaps reported' : 'Insertions marked in [brackets]'}
+              {aiFallback
+                ? 'Nothing inserted — gaps reported'
+                : aiOnlySuggested
+                  ? 'Unvalidated — review every bracketed line'
+                  : 'Verified additions in [brackets]'}
             </span>
           </div>
           {aiFallback ? (
             <p>{aiFallback}</p>
+          ) : aiOnlySuggested ? (
+            <p>
+              No corpus evidence yet. These suggestions are advisory and do not change the match score.
+              Accept only what is true; unsupported terms stay gaps.
+            </p>
           ) : (
             <p>
-              The model proposed wording for the missing skills. Read every line before you use it — the score
-              does not care whether it is true.
+              Verified additions have measured lift. The deterministic score is unchanged until you apply
+              the edit and re-evaluate. Read every bracketed line before you use it.
             </p>
           )}
+
+          {visibleAiRecommendations.length > 0 && (
+            <ul className="ai-tiers">
+              {visibleAiRecommendations.map((recommendation) => (
+                <li
+                  key={recommendation.keyword}
+                  className={`ai-tier ${recommendation.tier.toLowerCase()}`}
+                >
+                  <span className="tag">{recommendation.label}</span>
+                  <div>
+                    <strong>{recommendation.keyword}</strong>
+                    <p className="meta">
+                      {recommendation.stats.sampleSize} sample
+                      {recommendation.stats.sampleSize === 1 ? '' : 's'}
+                      {recommendation.stats.observedLift === null
+                        ? ' · no measured lift'
+                        : ` · lift +${recommendation.stats.observedLift}`}
+                      {recommendation.tier === 'VERIFIED'
+                        ? ` · historical boost +${recommendation.scoreImpact}`
+                        : ' · score impact 0'}
+                    </p>
+                    <p>{recommendation.reason}</p>
+                    {recommendation.bracketedAddition && (
+                      <code className="ai-bracket">{recommendation.bracketedAddition}</code>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+
           <div className="panel-actions mb-1">
             <button className="btn" onClick={useEditedResume}>
               Use edited version
@@ -743,6 +826,7 @@ export default function Evaluate() {
               onClick={() => {
                 setEditedResume('')
                 setAiFallback(null)
+                setAiRecommendations([])
               }}
             >
               Discard

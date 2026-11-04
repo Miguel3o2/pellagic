@@ -1,5 +1,6 @@
 package com.jobagentic.service;
 
+import com.jobagentic.model.EditorTier;
 import com.jobagentic.model.KeywordObservation;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -100,6 +101,69 @@ public class KeywordEffectivenessService {
         return snapshot().keywords().stream()
             .anyMatch(keyword -> keyword.effective()
                 && keyword.term().equalsIgnoreCase(wanted));
+    }
+
+    /**
+     * The three-tier answer for one term. {@code implicitSupport} is the report's
+     * {@code PARTIAL} status: a family cousin is present, so an edit can be
+     * grounded in existing work. A term with no adjacent evidence is omitted
+     * even when the corpus knows about it, because the editor has nothing in the
+     * resume to attach it to.
+     *
+     * <p>The cold-start branch is the important one: fewer than {@code minSamples}
+     * observations is not proof that a term is ineffective. It is simply not
+     * enough evidence, so the term becomes an unvalidated suggestion instead of
+     * being locked out.
+     */
+    public Confidence confidence(String term, boolean implicitSupport) {
+        String wanted = term == null ? "" : term.trim();
+        KeywordEvidence evidence = wanted.isEmpty() ? null : snapshot().keywords().stream()
+            .filter(keyword -> keyword.term().equalsIgnoreCase(wanted))
+            .findFirst()
+            .orElse(null);
+
+        int samples = evidence == null ? 0 : evidence.samples();
+        int matched = evidence == null ? 0 : evidence.matched();
+        int missing = evidence == null ? 0 : evidence.missing();
+        double lift = evidence == null ? 0.0 : evidence.lift();
+        Double observedLift = samples == 0 ? null : lift;
+
+        if (!implicitSupport) {
+            return new Confidence(
+                EditorTier.OMITTED, samples, observedLift, matched, missing,
+                minSamples, minGroup, minLift,
+                "The resume has no adjacent evidence for this term, so the editor will not suggest it."
+            );
+        }
+
+        if (evidence != null && evidence.effective()) {
+            return new Confidence(
+                EditorTier.VERIFIED, samples, observedLift, matched, missing,
+                minSamples, minGroup, minLift,
+                "The evidence gate passed: " + samples + " samples, " + matched + " matched, "
+                    + missing + " missing, lift +" + lift + "."
+            );
+        }
+
+        if (samples < minSamples) {
+            String reason = samples == 0
+                ? "No consented samples yet. Offered as an unvalidated suggestion; it does not change the match score."
+                : "Only " + samples + " of " + minSamples
+                    + " samples. Offered as an unvalidated suggestion; it does not change the match score.";
+            return new Confidence(
+                EditorTier.SUGGESTED, samples, observedLift, matched, missing,
+                minSamples, minGroup, minLift, reason
+            );
+        }
+
+        String reason = evidence == null
+            ? "No measured evidence for this term."
+            : evidence.reason();
+        return new Confidence(
+            EditorTier.OMITTED, samples, observedLift, matched, missing,
+            minSamples, minGroup, minLift,
+            reason + " The editor will not suggest it."
+        );
     }
 
     private Snapshot compute() {
@@ -247,6 +311,24 @@ public class KeywordEffectivenessService {
 
     private static double round(double value) {
         return Math.round(value * 100.0) / 100.0;
+    }
+
+    /**
+     * A tier plus the numbers behind it. The controller turns this into the
+     * public {@code EditorRecommendation} DTO; keeping the evidence calculation
+     * here means the HTTP layer never has to re-derive thresholds.
+     */
+    public record Confidence(
+        EditorTier tier,
+        int sampleSize,
+        Double observedLift,
+        int matchedSamples,
+        int missingSamples,
+        int minSamples,
+        int minGroup,
+        double minLift,
+        String reason
+    ) {
     }
 
     public record KeywordEvidence(

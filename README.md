@@ -289,9 +289,9 @@ The backend ships with safe local defaults; production must set the secrets.
 | `TRAINING_CORPUS_KEY` | *(unset)* | Base64-encoded 32-byte AES key. Required for storage; a missing key disables it |
 | `TRAINING_CORPUS_DIR` | `./data/training/resumes` | Protected corpus directory, outside the web root |
 | `TRAINING_CORPUS_RETENTION_DAYS` | `365` | Samples older than this are ignored and monthly files are purged |
-| `KEYWORD_MIN_SAMPLES` | `20` | Minimum observations before a keyword can be called effective |
-| `KEYWORD_MIN_GROUP` | `5` | Minimum matched and missing observations in each comparison group |
-| `KEYWORD_MIN_LIFT` | `3.0` | Minimum mean-score lift (matched minus missing) for an effective keyword |
+| `KEYWORD_MIN_SAMPLES` | `20` | Minimum observations before a keyword can be verified; below this it is only an experimental suggestion |
+| `KEYWORD_MIN_GROUP` | `5` | Minimum matched and missing observations in each comparison group for verified status |
+| `KEYWORD_MIN_LIFT` | `3.0` | Minimum mean-score lift (matched minus missing) for verified status |
 | `MAIL_PROVIDER` | *(auto)* | `sendgrid` or `postmark`. When empty, a provider credential is detected automatically |
 | `SENDGRID_API_KEY` | *(unset)* | SendGrid API key. Setting it selects SendGrid when `MAIL_PROVIDER` is empty |
 | `POSTMARK_SERVER_TOKEN` | *(unset)* | Postmark server token. Setting it selects Postmark when `MAIL_PROVIDER` is empty |
@@ -543,16 +543,39 @@ deletes every corpus file whose name carries that account's one-way hash; the
 email itself is never stored in the corpus.
 
 **The AI action gate.** `KeywordEffectivenessService` compares the mean report
-score when a term is matched with the mean when it is missing. A term is
-`effective` only when it has at least `KEYWORD_MIN_SAMPLES` observations, at
-least `KEYWORD_MIN_GROUP` matched and missing examples, and a lift of at least
-`KEYWORD_MIN_LIFT` points. `/api/edit-resume` filters the missing-skill list
-through that gate before calling the model. If no term qualifies, the model is
-not called: the endpoint returns the deterministic editor's work with
-`fallback: true` and a note explaining why. If some terms qualify, only those
-are sent, and the response names the terms that were skipped. Correlation is not
-causation; the gate is a conservative "enough evidence to use" threshold, not a
-guarantee that adding a term improves a score.
+score when a term is matched with the mean when it is missing. The gate has four
+outcomes. `MATCHED` is resolved by the report before the editor is called; the
+other three are returned by `/api/edit-resume`:
+
+| Tier | Condition | What the editor does |
+| --- | --- | --- |
+| `MATCHED` | The exact term is already in the resume | Nothing; the deterministic scorer already gives it full credit |
+| `VERIFIED` | `KEYWORD_MIN_SAMPLES` observations, at least `KEYWORD_MIN_GROUP` matched and missing examples, and lift ≥ `KEYWORD_MIN_LIFT` | Sends the term to the model; the panel labels it a high-impact addition with its historical lift |
+| `SUGGESTED` | Fewer than `KEYWORD_MIN_SAMPLES` observations, but the report found adjacent evidence (`PARTIAL`) | Sends the term to the model as an experimental, unvalidated suggestion; score impact is zero |
+| `OMITTED` | No adjacent evidence, or enough samples but the group/lift thresholds fail | Not sent to the model and not listed as a suggestion |
+
+The request carries `missingSkills` and `partialSkills` from the evaluation
+report. A `partialSkills` term is the report's `PARTIAL` state: a family cousin
+is present, so an edit can be attached to work the resume already shows. A
+`missingSkills` term has no such support and is omitted rather than guessed at.
+Only `VERIFIED` and `SUGGESTED` terms are sent to the model. `OMITTED` terms are
+returned in the response metadata for transparency, but the web client does not
+list them.
+
+The deterministic score does not move when a draft is produced. `VERIFIED`
+terms carry a historical lift in the response metadata, but the report changes
+only after the user applies the edited resume and evaluates it again. A
+`SUGGESTED` term always reports `scoreImpact: 0`. If no term reaches the
+suggested or verified tier, the model is not called: the endpoint returns the
+deterministic editor's work with `fallback: true` and a note explaining why.
+Correlation is not causation; `VERIFIED` means "enough evidence to use", not a
+guarantee that adding the term improves a particular score.
+
+The cold-start tier is what avoids the bootstrap paradox. Treating zero samples
+as negative proof would lock every AI edit on day one; `SUGGESTED` keeps the
+feature useful without pretending the suggestion is statistically proven. No
+O*NET/ESCO or curated baseline weights are seeded: the cold-start path is
+explicitly unvalidated, and no `is_baseline` records are created.
 
 The de-identified observations can be analysed offline without decrypting any
 resume:

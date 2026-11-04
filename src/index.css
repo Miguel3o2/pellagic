@@ -6630,6 +6630,50 @@ button.pill.on {
   line-height: 1.5;
 }
 
+.ai-tiers {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0.9rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ai-tier {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+
+.ai-tier.verified {
+  border-left-color: var(--good);
+}
+
+.ai-tier.suggested {
+  border-left-color: var(--amber);
+}
+
+.ai-tier .tag {
+  justify-self: start;
+}
+
+.ai-tier p {
+  margin: 0.2rem 0 0;
+}
+
+.ai-bracket {
+  display: inline-block;
+  margin-top: 0.4rem;
+  padding: 0.2rem 0.45rem;
+  border-radius: 6px;
+  background: var(--line);
+  font-family: var(--mono);
+  font-size: 0.78rem;
+}
+
 .dashboard-page {
   padding-top: 2.5rem;
 }

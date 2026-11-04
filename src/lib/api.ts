@@ -288,6 +288,31 @@ export async function evaluateResumeWithFile(input: {
   return response.json()
 }
 
+export type EditorTier = 'MATCHED' | 'VERIFIED' | 'SUGGESTED' | 'OMITTED'
+
+export interface EditorRecommendationStats {
+  sampleSize: number
+  observedLift: number | null
+  matchedSamples: number
+  missingSamples: number
+  minSamples: number
+  minGroup: number
+  minLift: number
+}
+
+/** One term's outcome from the AI editor's evidence gate. */
+export interface EditorRecommendation {
+  keyword: string
+  tier: EditorTier
+  label: string
+  reason: string
+  stats: EditorRecommendationStats
+  /** Historical lift for a verified term; zero for suggestions and omissions. */
+  scoreImpact: number
+  bracketedAddition?: string
+  implicitSupport: boolean
+}
+
 /**
  * What the optional AI editor returns. `fallback` means the model's draft was
  * thrown away for writing claims the resume could not support, and the text is
@@ -298,16 +323,27 @@ export type AIResumeEdit = {
   originalResume?: string
   fallback?: boolean
   note?: string
-  /** Missing terms that cleared the evidence gate and were sent to the model. */
+  /** Verified terms that cleared the evidence gate and were sent to the model. */
   effectiveSkills?: string[]
-  /** Missing terms left alone because there is not enough measured evidence. */
+  /** Terms hidden by the honesty guard: no adjacent evidence or no measured lift. */
   skippedSkills?: string[]
+  /** Terms with measured lift; these are the only ones with a historical boost. */
+  verifiedSkills?: string[]
+  /** Cold-start terms with adjacent evidence; advisory and score-neutral. */
+  suggestedSkills?: string[]
+  /** Terms hidden by the honesty guard. The web client does not list them. */
+  omittedSkills?: string[]
+  /** True when every editable term is an unvalidated suggestion. */
+  coldStart?: boolean
+  recommendations?: EditorRecommendation[]
 }
 
 export async function editResumeWithAI(input: {
   originalResume: string
   resumeName: string
   missingSkills: string[]
+  /** Report PARTIAL terms: related-but-not-exact evidence the model may build on. */
+  partialSkills?: string[]
   jobDescription: string
   job?: unknown
 }): Promise<AIResumeEdit> {

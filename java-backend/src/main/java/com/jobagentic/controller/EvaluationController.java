@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jobagentic.dto.CoverLetterRequest;
 import com.jobagentic.dto.CoverLetterResponse;
 import com.jobagentic.dto.DocumentRequest;
+import com.jobagentic.dto.EditorRecommendation;
 import com.jobagentic.dto.EvaluationRequest;
 import com.jobagentic.dto.ErrorResponse;
 import com.jobagentic.dto.ImprovementSuggestionsRequest;
@@ -12,6 +13,7 @@ import com.jobagentic.dto.InterviewPrepRequest;
 import com.jobagentic.dto.InterviewPrepResponse;
 import com.jobagentic.dto.ResumeEditRequest;
 import com.jobagentic.dto.ResumeEditResult;
+import com.jobagentic.model.EditorTier;
 import com.jobagentic.model.EvaluationReport;
 import com.jobagentic.model.JobPosting;
 import com.jobagentic.service.AIResumeEditor;
@@ -42,11 +44,16 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @RestController
 @RequestMapping("/api")
@@ -257,41 +264,77 @@ public class EvaluationController {
     @PostMapping("/edit-resume")
     public ResponseEntity<?> editResumeWithAI(@Valid @RequestBody ResumeEditRequest request) {
         try {
-            // The model may only act on keywords that have measured evidence.
-            // Everything else is left as a gap; the local editor can still
-            // surface wording the resume already supports, but that is not an
-            // AI action and is labelled as such.
-            List<String> requested = request.getMissingSkills() == null
-                ? List.of() : request.getMissingSkills();
-            Set<String> effective = new LinkedHashSet<>();
-            Set<String> skipped = new LinkedHashSet<>();
-            for (String term : requested) {
-                if (term == null || term.isBlank()) {
-                    continue;
-                }
-                String trimmed = term.trim();
-                if (keywordEffectivenessService.isEffective(trimmed)) {
-                    effective.add(trimmed);
-                } else {
-                    skipped.add(trimmed);
+            // The gate has three editable outcomes, not two. A term with adjacent
+            // evidence but too few samples is an unvalidated suggestion, not a
+            // refusal; a term with no adjacent evidence is omitted so the model
+            // has nothing to invent around. Verified terms have measured lift.
+            Map<String, Candidate> candidates = new LinkedHashMap<>();
+            addCandidates(candidates, request.getMissingSkills(), false);
+            addCandidates(candidates, request.getPartialSkills(), true);
+
+            List<EditorRecommendation> recommendations = new ArrayList<>();
+            Set<String> verified = new LinkedHashSet<>();
+            Set<String> suggested = new LinkedHashSet<>();
+            Set<String> omitted = new LinkedHashSet<>();
+
+            for (Candidate candidate : candidates.values()) {
+                KeywordEffectivenessService.Confidence confidence =
+                    keywordEffectivenessService.confidence(candidate.term(), candidate.implicitSupport());
+                EditorTier tier = confidence.tier();
+                recommendations.add(EditorRecommendation.builder()
+                    .keyword(candidate.term())
+                    .tier(tier)
+                    .label(labelFor(tier, confidence.observedLift()))
+                    .reason(confidence.reason())
+                    .stats(EditorRecommendation.Stats.builder()
+                        .sampleSize(confidence.sampleSize())
+                        .observedLift(confidence.observedLift())
+                        .matchedSamples(confidence.matchedSamples())
+                        .missingSamples(confidence.missingSamples())
+                        .minSamples(confidence.minSamples())
+                        .minGroup(confidence.minGroup())
+                        .minLift(confidence.minLift())
+                        .build())
+                    .scoreImpact(tier == EditorTier.VERIFIED && confidence.observedLift() != null
+                        ? confidence.observedLift() : 0.0)
+                    .implicitSupport(candidate.implicitSupport())
+                    .build());
+                switch (tier) {
+                    case VERIFIED -> verified.add(candidate.term());
+                    case SUGGESTED -> suggested.add(candidate.term());
+                    case OMITTED -> omitted.add(candidate.term());
+                    case MATCHED -> {
+                        // Matched terms never reach this endpoint: the report
+                        // already gives them full credit and the editor has
+                        // nothing to add. Kept for an explicit four-state
+                        // contract rather than silently treating it as omitted.
+                    }
                 }
             }
 
+            List<String> editable = new ArrayList<>(verified);
+            editable.addAll(suggested);
+
             Map<String, Object> response = new HashMap<>();
             response.put("originalResume", request.getOriginalResume());
-            response.put("effectiveSkills", List.copyOf(effective));
-            response.put("skippedSkills", List.copyOf(skipped));
+            response.put("recommendations", recommendations);
+            response.put("verifiedSkills", List.copyOf(verified));
+            response.put("suggestedSkills", List.copyOf(suggested));
+            response.put("omittedSkills", List.copyOf(omitted));
+            // Backwards-compatible fields: "effective" now means verified, and
+            // "skipped" now means omitted. New clients read the tier payload.
+            response.put("effectiveSkills", List.copyOf(verified));
+            response.put("skippedSkills", List.copyOf(omitted));
+            response.put("coldStart", verified.isEmpty() && !suggested.isEmpty());
 
-            if (effective.isEmpty()) {
-                String note = "The AI editor did not run: none of the missing keywords has enough "
-                    + "measured evidence yet. The automatic editor below only surfaces wording your "
-                    + "resume already supports.";
+            if (editable.isEmpty()) {
+                String note = omittedNote(candidates, recommendations);
                 return ResponseEntity.ok(fallbackToLocalEditor(request, note, response));
             }
 
             String raw = aiResumeEditor.editResumeWithMissingSkills(
                 request.getOriginalResume(),
-                List.copyOf(effective),
+                List.copyOf(editable),
                 request.getJobDescription()
             );
 
@@ -303,14 +346,9 @@ public class EvaluationController {
             List<String> violations = ResumeEditGuard.violations(request.getOriginalResume(), draft);
 
             if (violations.isEmpty()) {
+                attachBracketedAdditions(recommendations, draft);
                 response.put("editedResume", draft);
-                if (!skipped.isEmpty()) {
-                    response.put("note",
-                        "The AI editor acted only on keywords with measured evidence: "
-                            + String.join(", ", effective)
-                            + ". It left these alone because there is not enough evidence yet: "
-                            + String.join(", ", skipped) + ".");
-                }
+                response.put("note", successNote(verified, suggested));
                 return ResponseEntity.ok(response);
             }
 
@@ -341,10 +379,113 @@ public class EvaluationController {
         }
     }
 
+    /** One requested term and whether the report found adjacent evidence for it. */
+    private record Candidate(String term, boolean implicitSupport) {
+    }
+
+    private static void addCandidates(Map<String, Candidate> target,
+                                      List<String> terms,
+                                      boolean implicitSupport) {
+        if (terms == null) {
+            return;
+        }
+        for (String term : terms) {
+            if (term == null || term.isBlank()) {
+                continue;
+            }
+            String trimmed = term.trim();
+            String key = trimmed.toLowerCase(Locale.ROOT);
+            Candidate existing = target.get(key);
+            // A term reported as PARTIAL is allowed to override the same term
+            // arriving in the missing list. Adjacent evidence is the more
+            // informative classification and must not be lost to ordering.
+            if (existing == null || (!existing.implicitSupport() && implicitSupport)) {
+                target.put(key, new Candidate(trimmed, implicitSupport));
+            }
+        }
+    }
+
+    private static String labelFor(EditorTier tier, Double observedLift) {
+        return switch (tier) {
+            case MATCHED -> "Verified Skill";
+            case VERIFIED -> "High-Impact Addition"
+                + (observedLift == null ? "" : " (+" + number(observedLift) + " pts historical)");
+            case SUGGESTED -> "Experimental Suggestion (Unvalidated — Candidate review required)";
+            case OMITTED -> "Hidden";
+        };
+    }
+
+    private static String number(double value) {
+        if (value == Math.rint(value)) {
+            return String.format(Locale.ROOT, "%.0f", value);
+        }
+        return String.format(Locale.ROOT, "%.2f", value);
+    }
+
+    private static String omittedNote(Map<String, Candidate> candidates,
+                                      List<EditorRecommendation> recommendations) {
+        if (candidates.isEmpty()) {
+            return "The AI editor did not run: no missing or related skills were supplied. "
+                + "The automatic editor below only surfaces wording your resume already supports.";
+        }
+        boolean anyAdjacent = recommendations.stream().anyMatch(EditorRecommendation::isImplicitSupport);
+        if (!anyAdjacent) {
+            return "The AI editor did not run: none of the requested terms has adjacent evidence "
+                + "in the resume, so suggesting them would invent experience. The automatic editor "
+                + "below only surfaces wording your resume already supports.";
+        }
+        return "The AI editor did not run: no requested term is in the suggested or verified tier. "
+            + "The automatic editor below only surfaces wording your resume already supports.";
+    }
+
+    private static String successNote(Set<String> verified, Set<String> suggested) {
+        List<String> parts = new ArrayList<>();
+        if (!verified.isEmpty()) {
+            parts.add("The AI editor ran with verified keywords: " + String.join(", ", verified) + ".");
+        }
+        if (!suggested.isEmpty()) {
+            parts.add("It also considered experimental suggestions for: " + String.join(", ", suggested)
+                + ". Those do not change the match score; review every bracketed line.");
+        }
+        return String.join(" ", parts);
+    }
+
+    private static final Pattern BRACKETED_ADDITION = Pattern.compile("\\[[^\\[\\]]*\\]");
+
     /**
-     * What the user gets when the model breaks the rule or has no keyword with
-     * enough evidence. The local editor rewrites only what the resume already
-     * evidences and reports the rest as gaps, so it is always a truthful
+     * Best-effort mapping from a tier to the model's actual bracketed phrase.
+     * A model may decline to add a term even when the gate allows it; leaving
+     * the field empty is more honest than inventing a phrase for it.
+     */
+    private static void attachBracketedAdditions(List<EditorRecommendation> recommendations,
+                                                 String draft) {
+        if (draft == null || draft.isEmpty()) {
+            return;
+        }
+        List<String> spans = new ArrayList<>();
+        Matcher matcher = BRACKETED_ADDITION.matcher(draft);
+        while (matcher.find()) {
+            spans.add(matcher.group());
+        }
+        for (EditorRecommendation recommendation : recommendations) {
+            if (recommendation.getTier() != EditorTier.VERIFIED
+                    && recommendation.getTier() != EditorTier.SUGGESTED) {
+                continue;
+            }
+            String keyword = recommendation.getKeyword().toLowerCase(Locale.ROOT);
+            for (String span : spans) {
+                if (span.toLowerCase(Locale.ROOT).contains(keyword)) {
+                    recommendation.setBracketedAddition(span);
+                    break;
+                }
+            }
+        }
+    }
+
+    /**
+     * What the user gets when the model breaks the rule or no term reaches the
+     * suggested/verified tier. The local editor rewrites only what the resume
+     * already evidences and reports the rest as gaps, so it is always a truthful
      * answer — just not a model-written one. Saying so is part of the answer: a
      * panel headed "AI-edited resume" holding the local editor's work would be
      * a lie about its own provenance.

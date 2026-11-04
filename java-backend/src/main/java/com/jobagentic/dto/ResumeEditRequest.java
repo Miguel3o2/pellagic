@@ -32,10 +32,25 @@ public class ResumeEditRequest {
     @Size(max = 255, message = "Resume name is too long")
     private String resumeName;
 
+    /**
+     * Terms the posting asks for that the resume does not contain. A term here
+     * is treated as having no implicit support unless the same term also appears
+     * in {@link #partialSkills}; the editor can only omit it otherwise.
+     */
     @NotNull(message = "Missing skills are required")
     @Size(max = 50, message = "Too many missing skills")
     private List<@NotBlank(message = "Skill name is required")
                  @Size(max = 100, message = "Skill name is too long") String> missingSkills;
+
+    /**
+     * Terms the report marks {@code PARTIAL}: a family cousin is present, so
+     * there is adjacent work an edit could legitimately attach to. Optional for
+     * older clients; when absent, those terms stay in the missing bucket and are
+     * omitted rather than guessed at.
+     */
+    @Size(max = 50, message = "Too many related skills")
+    private List<@NotBlank(message = "Skill name is required")
+                 @Size(max = 100, message = "Skill name is too long") String> partialSkills;
 
     @NotBlank(message = "Job description is required")
     @Size(max = 100_000, message = "Job description is too long (limit 100,000 characters)")
