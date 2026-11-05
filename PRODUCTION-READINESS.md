@@ -1,7 +1,7 @@
 # Production Readiness Audit
 
 **Date:** 2026-11-05  
-**Commit:** `97dee2c` plus the launch-hardening changes in this working tree  
+**Commit:** `a7ba752` (launch-hardening pass; follows `97dee2c`)  
 **Verdict:** The application is structurally ready to deploy. The remaining
 launch blockers are external accounts, credentials, and legal review — not
 application code.

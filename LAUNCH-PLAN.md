@@ -25,6 +25,7 @@ feature-complete demo.
 - [x] Backend test suite re-run: 355 pass.
 - [x] Docker image build verified locally; the image boots on PostgreSQL 16,
       passes the production guard, serves the SPA, and reports healthy.
+- [x] Committed and pushed as `a7ba752`.
 
 ---
 
