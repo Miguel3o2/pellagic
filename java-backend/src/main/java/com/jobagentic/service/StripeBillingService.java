@@ -297,8 +297,10 @@ public class StripeBillingService {
 
     private void record(Event event, String subscriptionId, Long userId, String outcome) {
         webhookEvents.save(StripeWebhookEvent.builder()
-            .eventId(event.getId())
-            .eventType(event.getType())
+            // The lookup above trims the id; store the same value so a retry
+            // cannot miss the row because of incidental whitespace.
+            .eventId(trim(event.getId()))
+            .eventType(trim(event.getType()))
             .eventCreated(event.getCreated() == null ? 0L : event.getCreated())
             .subscriptionId(trimToNull(subscriptionId))
             .userId(userId)
