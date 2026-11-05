@@ -39,7 +39,10 @@ const MAX_FILE_BYTES = 2 * 1024 * 1024
  * and it is still scanned like any other file.
  */
 function isLocalSecretFile(name) {
-  return name !== '.env.example' && (name === '.env' || name.startsWith('.env.'))
+  // Any `*.example` file is a template meant to be committed, even when it
+  // follows the `.env.*` naming convention. A filled copy is still treated as
+  // a secret file.
+  return !name.endsWith('.example') && (name === '.env' || name.startsWith('.env.'))
 }
 
 /**

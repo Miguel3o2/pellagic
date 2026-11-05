@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Startup checks for a real deployment.
@@ -45,6 +46,7 @@ public class ProductionGuard {
     private final String datasourceUrl;
     private final String frontendUrl;
     private final List<String> allowedOrigins;
+    private final String mailFrom;
     private final boolean allowUnsafe;
 
     public ProductionGuard(Environment environment,
@@ -53,6 +55,7 @@ public class ProductionGuard {
                            @Value("${spring.datasource.url}") String datasourceUrl,
                            @Value("${app.frontend-url}") String frontendUrl,
                            @Value("${app.allowed-origins}") String allowedOrigins,
+                           @Value("${app.mail.from}") String mailFrom,
                            @Value("${app.allow-unsafe-production:false}") boolean allowUnsafe) {
         this.environment = environment;
         this.activeProfiles = String.join(",", Arrays.asList(environment.getActiveProfiles()));
@@ -64,6 +67,7 @@ public class ProductionGuard {
             .map(String::trim)
             .filter(origin -> !origin.isEmpty())
             .toList();
+        this.mailFrom = mailFrom == null ? "" : mailFrom.trim();
         this.allowUnsafe = allowUnsafe;
     }
 
@@ -147,6 +151,11 @@ public class ProductionGuard {
         if (localhost) {
             warnings.add("APP_ALLOWED_ORIGINS/APP_FRONTEND_URL still point at localhost, so the real "
                 + "site will be blocked by CORS and OAuth will redirect to the wrong place.");
+        }
+
+        if (mailFrom.isBlank() || mailFrom.toLowerCase(Locale.ROOT).endsWith("@pelagic.local")) {
+            warnings.add("MAIL_FROM is unset or still the local default, so a hosted provider will "
+                + "reject the sender. Set it to a verified address on the sending domain.");
         }
 
         boolean trainingCorpusEnabled = Boolean.parseBoolean(

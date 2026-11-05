@@ -1,0 +1,154 @@
+// Tests for tools/check-production-env.mjs.
+//
+//     node --test tools/check-production-env.test.mjs
+//
+// The cases that matter are the ones the backend guard cannot see: a
+// half-configured Stripe set, a localhost origin, a build-time analytics key,
+// and the frontend/API split.
+
+import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+
+import { checkEnv, findLegalPlaceholders, parseEnv } from './check-production-env.mjs'
+
+// Generated, not a literal: the secret scanner correctly treats a hard-coded
+// JWT key in the tree as a finding.
+const JWT_SECRET = randomBytes(32).toString('hex')
+
+function valid(overrides = {}) {
+  return parseEnv(`
+    SPRING_PROFILES_ACTIVE=prod
+    JWT_SECRET=${JWT_SECRET}
+    SPRING_DATASOURCE_URL=jdbc:postgresql://db.internal:5432/pelagic
+    SPRING_DATASOURCE_USERNAME=pelagic
+    SPRING_DATASOURCE_PASSWORD=not-a-real-password
+    APP_FRONTEND_URL=https://pelagic.app
+    APP_ALLOWED_ORIGINS=https://pelagic.app
+    MAIL_PROVIDER=sendgrid
+    SENDGRID_API_KEY=SG.realistic-key-value
+    MAIL_FROM=no-reply@pelagic.app
+    SIGNUP_ALLOWED_DOMAINS=pelagic.app
+    TERMS_VERSION=2026-11-05
+    STRIPE_SECRET_KEY=sk_live_realistic
+    STRIPE_WEBHOOK_SECRET=whsec_realistic
+    STRIPE_STARTER_MONTHLY_PRICE_ID=price_starter_monthly
+    STRIPE_STARTER_ANNUAL_PRICE_ID=price_starter_annual
+    STRIPE_PRO_MONTHLY_PRICE_ID=price_pro_monthly
+    STRIPE_PRO_ANNUAL_PRICE_ID=price_pro_annual
+    OPENAI_API_KEY=sk-realistic-model-key
+    VITE_POSTHOG_KEY=phc_realistic
+    ${Object.entries(overrides).map(([key, value]) => `${key}=${value}`).join('\n')}
+  `)
+}
+
+test('a complete production environment has no blockers', () => {
+  const { failures } = checkEnv(valid())
+  assert.deepEqual(failures, [])
+})
+
+test('parseEnv ignores comments and blanks and strips quotes', () => {
+  const values = parseEnv(`
+    # comment
+    export A="quoted value"
+    B='single'
+    C=plain
+    not a pair
+  `)
+  assert.equal(values.get('A'), 'quoted value')
+  assert.equal(values.get('B'), 'single')
+  assert.equal(values.get('C'), 'plain')
+})
+
+test('legal placeholders in the shipped pages are reported', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pelagic-legal-'))
+  try {
+    writeFileSync(join(dir, 'Terms.tsx'), '<strong>[Company legal name]</strong>')
+    writeFileSync(join(dir, 'Privacy.tsx'), 'write to [privacy contact email]')
+    assert.deepEqual(
+      findLegalPlaceholders(dir).sort(),
+      ['[Company legal name]', '[privacy contact email]'].sort(),
+    )
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('a filled-in legal page has no placeholders', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pelagic-legal-'))
+  try {
+    writeFileSync(join(dir, 'Terms.tsx'), '<strong>Pelagic Ltd</strong>')
+    writeFileSync(join(dir, 'Privacy.tsx'), 'write to privacy@pelagic.test')
+    assert.deepEqual(findLegalPlaceholders(dir), [])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('the embedded H2 database is refused', () => {
+  const { failures } = checkEnv(valid({ SPRING_DATASOURCE_URL: 'jdbc:h2:file:./data/pelagic' }))
+  assert.ok(failures.some((failure) => failure.includes('PostgreSQL')))
+})
+
+test('the repository JWT placeholder is refused', () => {
+  const { failures } = checkEnv(valid({ JWT_SECRET: 'dev-only-insecure-secret-change-me-1234567890' }))
+  assert.ok(failures.some((failure) => failure.includes('placeholder')))
+})
+
+test('a short JWT secret is refused', () => {
+  const { failures } = checkEnv(valid({ JWT_SECRET: 'too-short' }))
+  assert.ok(failures.some((failure) => failure.includes('32 bytes')))
+})
+
+test('console-only mail is refused', () => {
+  const values = valid()
+  values.set('MAIL_PROVIDER', 'console')
+  values.delete('SENDGRID_API_KEY')
+  const { failures } = checkEnv(values)
+  assert.ok(failures.some((failure) => failure.includes('MAIL_PROVIDER')))
+})
+
+test('an explicitly selected SMTP path is accepted', () => {
+  const values = valid()
+  values.set('MAIL_PROVIDER', 'smtp')
+  values.delete('SENDGRID_API_KEY')
+  values.set('SPRING_MAIL_HOST', 'smtp.mailprovider.test')
+  values.set('SPRING_MAIL_PORT', '587')
+  values.set('SPRING_MAIL_USERNAME', 'mailer')
+  values.set('SPRING_MAIL_PASSWORD', 'not-a-real-password')
+  const { failures } = checkEnv(values)
+  assert.deepEqual(failures, [])
+})
+
+test('a half-configured Stripe set is refused', () => {
+  const values = valid()
+  values.delete('STRIPE_PRO_ANNUAL_PRICE_ID')
+  const { failures } = checkEnv(values)
+  assert.ok(failures.some((failure) => failure.includes('STRIPE_PRO_ANNUAL_PRICE_ID')))
+})
+
+test('localhost origins are refused', () => {
+  const { failures } = checkEnv(valid({ APP_FRONTEND_URL: 'http://localhost:8080' }))
+  assert.ok(failures.some((failure) => failure.includes('localhost')))
+})
+
+test('the unsafe production escape hatch is refused', () => {
+  const { failures } = checkEnv(valid({ APP_ALLOW_UNSAFE_PRODUCTION: 'true' }))
+  assert.ok(failures.some((failure) => failure.includes('APP_ALLOW_UNSAFE_PRODUCTION')))
+})
+
+test('the corpus cannot be enabled without a key', () => {
+  const { failures } = checkEnv(valid({ TRAINING_CORPUS_ENABLED: 'true' }))
+  assert.ok(failures.some((failure) => failure.includes('TRAINING_CORPUS_KEY')))
+})
+
+test('missing analytics is a warning, not a blocker', () => {
+  const values = valid()
+  values.delete('VITE_POSTHOG_KEY')
+  const { failures, warnings } = checkEnv(values)
+  assert.deepEqual(failures, [])
+  assert.ok(warnings.some((warning) => warning.includes('VITE_POSTHOG_KEY')))
+})

@@ -338,7 +338,14 @@ The backend ships with safe local defaults; production must set the secrets.
 
 Set `VITE_POSTHOG_KEY` to enable a small PostHog Cloud funnel: page views,
 sign-up completion, evaluation completion, resume edits, AI suggestion feedback,
-tracker saves, sourcing runs and checkout starts. The wrapper in
+tracker saves, sourcing runs and checkout starts. Vite inlines `VITE_*` values at
+build time, so the single-image Docker build needs them as build args:
+
+```powershell
+docker build --build-arg VITE_POSTHOG_KEY="phc_..." -t pelagic .
+```
+
+Setting the key only on the running container does nothing. The wrapper in
 `src/lib/analytics.ts` sends only
 product facts and an anonymous browser id; it never sends resume text, job
 descriptions, names or email addresses. With the key empty, no events are sent
@@ -675,20 +682,19 @@ There is a `Dockerfile` that builds the site and the API into a single image and
 serves both from one origin, so there is no CORS to configure and no pair of
 builds to keep in step.
 
+Copy `.env.production.example` to `.env.production`, fill in the values, and run
+the preflight. `PRODUCTION-READINESS.md` has the full runbook, including
+PostgreSQL, mail DNS, Stripe prices, and the smoke test.
+
 ```powershell
-docker build -t pelagic .
-docker run --rm -p 8080:8080 `
-  -e JWT_SECRET="<48 random characters>" `
-  -e SPRING_DATASOURCE_URL="jdbc:postgresql://<host>:5432/pelagic" `
-  -e SPRING_DATASOURCE_USERNAME="pelagic" `
-  -e SPRING_DATASOURCE_PASSWORD="<password>" `
-  -e SPRING_MAIL_HOST="smtp.example.com" `
-  -e SPRING_MAIL_USERNAME="..." `
-  -e SPRING_MAIL_PASSWORD="..." `
-  -e APP_FRONTEND_URL="https://your-domain" `
-  -e APP_ALLOWED_ORIGINS="https://your-domain" `
-  pelagic
+npm run check:production-env -- .env.production
+
+docker build --build-arg VITE_POSTHOG_KEY="phc_..." -t pelagic .
+docker run --rm -p 8080:8080 --env-file .env.production pelagic
 ```
+
+`VITE_*` values are compiled into the site, so they belong on `docker build`,
+not on `docker run`. Omit `VITE_POSTHOG_KEY` to leave analytics off.
 
 The image starts with `SPRING_PROFILES_ACTIVE=prod`, so the checks below run
 before it will accept traffic. It also declares a `HEALTHCHECK` against
@@ -761,11 +767,12 @@ above from something you have to remember into something enforced at startup. Th
 checks are in [Before you ship](#before-you-ship) and the commands are in
 [Deploy](#deploy).
 
-**7. Put the code somewhere private, and give users the documentation.** There is
-no git repository here yet. When you make one, decide deliberately who can see
-`README.md` — this file — and hand out [`docs/`](docs/README.md) instead. The docs
-are plain Markdown, so wherever you host them, make sure that is the link people
-get.
+**7. Keep the code private, and give users the documentation.** This repository
+already exists; decide deliberately who can see `README.md` — this file — and
+hand out [`docs/`](docs/README.md) instead. The docs are plain Markdown, so
+wherever you host them, make sure that is the link people get. The launch plan
+and production audit (`LAUNCH-PLAN.md`, `PRODUCTION-READINESS.md`) are internal
+and must stay out of any public copy.
 
 **8. Back up the database.** The accounts are the only thing in this product that
 is not reproducible. Whatever else you skip, do not skip this.
@@ -801,6 +808,8 @@ localhost. `APP_ALLOW_UNSAFE_PRODUCTION=true` downgrades the checks to warnings
 for the rare case where you know better — the Compose demo stack sets it because
 that stack deliberately has no mail server.
 
+- [ ] `npm run check:production-env -- .env.production` prints `PASS` (see
+      `PRODUCTION-READINESS.md` for the full runbook)
 - [ ] `JWT_SECRET` set to a private random value of at least 32 bytes
 - [ ] `SPRING_DATASOURCE_*` pointed at PostgreSQL, not the H2 file
 - [ ] `MAIL_PROVIDER` with SendGrid/Postmark credentials, or `SPRING_MAIL_*` configured - see [Email delivery](#email-delivery-required-in-production) - or accept that nobody can verify

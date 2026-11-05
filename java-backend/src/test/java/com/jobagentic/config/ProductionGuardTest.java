@@ -97,7 +97,8 @@ class ProductionGuardTest {
                                   String deliveryMode,
                                   boolean allowUnsafe) {
         return new ProductionGuard(environment, delivery(deliveryMode), jwtSecret, datasourceUrl,
-            "https://pelagic.example", "https://pelagic.example", allowUnsafe);
+            "https://pelagic.example", "https://pelagic.example", "no-reply@pelagic.example",
+            allowUnsafe);
     }
 
     /** A service stub, so a mail server can be "configured" without one. */

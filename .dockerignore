@@ -11,10 +11,9 @@ java-backend/data
 *.mv.db
 *.trace.db
 
-# Secrets and local overrides
-.env
-.env.local
-.env.*.local
+# Secrets and local overrides. The image never needs an env file; the host
+# supplies real environment variables.
+.env*
 
 # Repository and editor noise
 .git
@@ -29,3 +28,11 @@ tools
 ml
 .venv-ml
 README.md
+ENGINEERING-REVIEW.md
+LAUNCH-PLAN.md
+docs
+e2e
+test-results
+playwright-report
+docker-compose*.yml
+.github

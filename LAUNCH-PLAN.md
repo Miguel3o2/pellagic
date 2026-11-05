@@ -1,0 +1,368 @@
+# Pelagic — 45-Day Launch & Fundraising Plan
+
+> Internal document. Do not publish. If this repository is ever made public,
+> move this file out first.
+
+**Owner:** Umar  
+**Start:** Day 0 = the day you confirm the assumptions below  
+**Horizon:** 45 days to a launch + a fundable evidence pack  
+**Goal:** A live product with paying users and a warm investor pipeline — not a
+feature-complete demo.
+
+---
+
+## Progress log
+
+### 2026-11-05 — production readiness started
+
+- [x] Audited the deploy path; findings are in `PRODUCTION-READINESS.md`.
+- [x] Added `.env.production.example` with every runtime and build-time value.
+- [x] Added `npm run check:production-env` and 14 tests for it.
+- [x] Fixed the Dockerfile so `VITE_*` values can be passed as build args.
+- [x] Hardened `.dockerignore` to exclude every `.env*` file and internal docs.
+- [x] Added a Docker image build job to CI.
+- [x] Frontend build, tool tests, secret scan, and dependency scan pass.
+- [x] Backend test suite re-run: 355 pass.
+- [x] Docker image build verified locally; the image boots on PostgreSQL 16,
+      passes the production guard, serves the SPA, and reports healthy.
+
+---
+
+## 0. Assumptions (correct these before Day 1)
+
+The plan below assumes:
+
+- You are a solo founder working on this roughly full-time.
+- The product is feature-complete enough to launch; production hardening is the
+  remaining work.
+- You do **not** yet have meaningful traction (users, revenue, or a waitlist).
+- You are targeting a **pre-seed** raise, not a priced Series A.
+- You have a small budget for contractors and infrastructure, not for a team.
+
+If any of these are wrong, the timeline changes. The biggest variable is hours
+per week: below ~25 hours/week, double the calendar and keep the same order.
+
+---
+
+## 1. Definition of done (Day 45)
+
+You are done with this phase when all of these are true:
+
+- [ ] A public URL on a real domain, over HTTPS, with working signup and email
+      verification.
+- [ ] A stranger can sign up, verify, evaluate a resume, edit it, pay, and cancel
+      without you touching anything.
+- [ ] Stripe is live (or manual invoicing is in place) and at least one real
+      customer has paid.
+- [ ] 20–50 activated users; **5 paying customers** or signed pilots.
+- [ ] Week-1 return rate of at least 25% among activated users.
+- [ ] Two testimonials or case studies you can quote.
+- [ ] Unit economics written down: cost per evaluation, cost per AI edit, gross
+      margin at $19 and $79.
+- [ ] A one-page investor memo, a 10-slide deck, and a target list of 30–40
+      investors with warm paths.
+- [ ] Basic diligence hygiene: entity, IP assignment, cap table, refund policy,
+      privacy/DPA contact, counsel review of the legal drafts.
+- [ ] A decision on the first hire: one GTM person, or no hire yet.
+
+If you hit 5 paying users and 25% week-1 retention, start the raise. If you do
+not, extend the launch phase by 30 days and do not start a formal raise.
+
+---
+
+## 2. The one metric per week
+
+Do not track everything. Track one number per week and one guardrail.
+
+| Week | Primary metric | Target | Guardrail |
+| --- | --- | --- | --- |
+| 0 | Production blockers closed | 100% | No new features |
+| 1 | Public launch works end-to-end | 1 stranger completes the flow | No broken signup |
+| 2 | Activated users | 20 | Activation rate ≥ 40% |
+| 3 | Paying customers | 3 | Refund rate = 0 |
+| 4 | Week-1 return rate | ≥ 25% | 5 paying customers |
+| 5 | Investor assets ready | Memo + deck + list | No outreach before this |
+| 6 | Warm investor conversations | 20 | 5 serious, 1 lead |
+
+**Activated user** = signed up, verified, and completed at least one evaluation
+against their own resume and a real posting.
+
+---
+
+## 3. Workstreams
+
+### A. Production readiness
+
+The README already lists the blockers. This is the sequence:
+
+1. **Database:** managed PostgreSQL; run Flyway migrations; verify a clean boot.
+2. **Secrets:** private `JWT_SECRET` (≥ 32 bytes), production-only values.
+3. **Mail:** SendGrid or Postmark; verify SPF, DKIM, and DMARC; test signup,
+   verification, password reset, and account deletion.
+4. **Domain + HTTPS:** `APP_FRONTEND_URL`, `APP_ALLOWED_ORIGINS`, SPA rewrite,
+   `/api/health` reachable.
+5. **`prod` profile:** `SPRING_PROFILES_ACTIVE=prod`; confirm the startup checks
+   pass rather than being bypassed.
+6. **Stripe:** create products/prices, set the secret key and webhook secret,
+   register the deployed webhook, test checkout, renewal, cancellation, and the
+   customer portal with test cards. Then switch to live keys.
+7. **Backups:** daily database snapshots; do one restore drill and time it.
+8. **Monitoring:** uptime check on `/api/health`, error alerts, log retention.
+9. **Legal:** entity details, jurisdiction, contact address, refund position,
+   controller/processor roles; counsel review.
+10. **Analytics:** either set `VITE_POSTHOG_KEY` or accept server-side aggregate
+    counts. Do not weaken the consent default to get numbers.
+
+**Acceptance:** a person you have never met can complete the full flow from a
+cold link.
+
+### B. Go-to-market
+
+Pick one beachhead. Do not launch to “everyone who wants a job.”
+
+Recommended starting point: **mid-level software engineers applying to 20+ roles
+per month**. They have high volume, understand the value of fit scoring, and are
+reachable in communities you can name.
+
+Launch offer:
+
+- Free: one honest evaluation, samples, tracker.
+- Starter: $19/month (or a founding-member annual discount).
+- Pro: $79/month for high-volume applicants.
+- Do not discount below the point where support and AI costs erase the margin.
+
+Channels, in order of expected return:
+
+1. **Warm network** — 1:1 messages, not a mass email.
+2. **5–10 design partners** — white-glove onboarding in exchange for feedback
+   and a testimonial.
+3. **2–3 communities** where you are already a participant — share a real
+   result, not a link dump.
+4. **One data-driven content piece** — e.g. “we scored N real resumes against
+   the same posting; here is what separated the ones that advanced.”
+5. **Career coaches / bootcamps / alumni groups** — a partner who already has
+   the audience.
+
+Avoid: paid ads before retention is proven; cold DMs at volume; posting the same
+link across subreddits.
+
+### C. Fundraising
+
+Do not start with a deck. Start with a one-page memo:
+
+1. Problem (specific, personal, expensive).
+2. Wedge (why this entry point, why now).
+3. What you built (demo link).
+4. Early signal (users, retention, revenue, quotes).
+5. Business model and unit economics.
+6. Competition and why you win.
+7. Team.
+8. Ask and use of funds.
+
+Then a 10-slide deck: title, problem, insight, product, demo, traction, market,
+business model, competition, team, ask.
+
+Target list (30–40 names):
+
+- 15–20 angels/operators in HR tech, recruiting, future of work, or developer
+  tools.
+- 10–15 pre-seed funds with a future-of-work or prosumer thesis.
+- 3–5 accelerators only if the terms and timing fit.
+
+Outreach rules:
+
+- Warm intro first; cold only when there is no path.
+- Personalize every message with one specific reason you are writing to them.
+- Link to a 60–90 second demo; do not attach a deck to the first email.
+- Ask for a conversation, not money, in the first message.
+- Track every touch in a sheet; follow up three times, then stop.
+- Do not announce “we are raising” until you have a lead or a clear process.
+
+### D. Team, legal, and operations
+
+- **No engineering hires before Day 30.** The bottleneck is distribution.
+- **One contractor maximum** before launch, and only for a specific blocker you
+  cannot clear in a week (security review, infra, a single integration).
+- **GTM hire decision at Day 45.** If there are paying users and a repeatable
+  funnel, hire one GTM/growth person on a 90-day contract with a number to hit.
+  If not, do not hire; fix the funnel first.
+- **Technical cofounder** only if they bring commitment plus a capability you
+  genuinely lack (ML/infra or distribution), with vesting and a written split.
+- **Open-source contributors:** none on the core. If you want community, split
+  out a narrow, non-core repo.
+- **Hygiene:** IP assignment, contractor agreements, vesting, least-privilege
+  repo access, 2FA, secrets in a manager rather than `.env` files.
+
+---
+
+## 4. Week-by-week
+
+### Week 0 (Days 1–3): Baseline and decisions
+
+- [ ] Write the ICP and wedge in one sentence each.
+- [ ] Walk the README “Before you ship” checklist and list every blocker with an
+      owner and a date.
+- [ ] Create accounts: domain, mail provider, hosting, managed Postgres, Stripe,
+      uptime monitor, error tracking.
+- [ ] Set up the metrics sheet (the table in section 2).
+- [ ] Decide the launch offer and the founding-member price.
+- [ ] Book 5 user calls for Week 2.
+- [ ] Start the entity/counsel conversation; do not wait for launch.
+
+**Acceptance:** a one-page launch brief and a dated blocker list.
+
+### Week 1 (Days 4–10): Production readiness
+
+- [ ] Provision Postgres and run migrations.
+- [ ] Set production secrets and `SPRING_PROFILES_ACTIVE=prod`.
+- [ ] Configure mail; verify SPF/DKIM/DMARC; test every email path.
+- [ ] Deploy the Docker image; HTTPS, SPA rewrite, `/api/health`.
+- [ ] Stripe products, prices, webhook, checkout, portal, cancellation.
+- [ ] Backups + one restore drill.
+- [ ] Uptime and error alerts.
+- [ ] Legal pages with real details.
+- [ ] Full smoke test from a clean browser.
+
+**Acceptance:** a stranger completes signup → verify → evaluate → edit → pay →
+cancel.
+
+### Week 2 (Days 11–17): Soft launch
+
+- [ ] Onboard 5 design partners personally.
+- [ ] Launch to warm network and 2–3 communities.
+- [ ] Run 10 user calls; record where they hesitate.
+- [ ] Instrument the funnel: visit → signup → verify → first evaluation →
+      second evaluation → paid.
+- [ ] Fix the top three activation blockers.
+- [ ] Publish the first “how it works” post or demo video.
+
+**Acceptance:** 20 activated users, 10 calls, a funnel you can read.
+
+### Week 3 (Days 18–24): Activation and first revenue
+
+- [ ] Add a 3-email onboarding sequence.
+- [ ] Reduce time-to-first-value to under 10 minutes.
+- [ ] Ask 10 activated users to pay; make the ask explicit.
+- [ ] Offer founding-member pricing if needed, with a clear end date.
+- [ ] Collect 2 testimonials or case studies.
+- [ ] Write the unit-economics sheet.
+
+**Acceptance:** 3 paying customers, 2 testimonials, unit economics written down.
+
+### Week 4 (Days 25–31): Retention and packaging
+
+- [ ] Measure week-1 return rate.
+- [ ] Interview 3 churned or inactive users.
+- [ ] Fix the biggest drop-off.
+- [ ] Test one packaging change (annual discount, Pro positioning, or a
+      high-volume tier) — one change, not three.
+- [ ] Publish the data-driven content piece.
+- [ ] Add a simple referral or shareable report loop.
+
+**Acceptance:** 25% week-1 retention, 5 paying customers, 2 case studies.
+
+### Week 5 (Days 32–38): Investor assets
+
+- [ ] Write the one-page memo.
+- [ ] Build the 10-slide deck.
+- [ ] Build the target list with warm paths.
+- [ ] Prepare the data room: entity, cap table, IP assignment, financial model,
+      metrics, legal docs, security review.
+- [ ] Draft three outreach templates: warm intro request, direct angel, fund.
+- [ ] Rehearse the 60-second and 5-minute pitch.
+
+**Acceptance:** memo, deck, list, data room, and a rehearsed pitch.
+
+### Week 6 (Days 39–45): Outreach and decisions
+
+- [ ] Send 5 personalized warm requests per day.
+- [ ] Take 20–30 conversations.
+- [ ] Track every touch; follow up three times.
+- [ ] Ask for the next step explicitly: intro, second meeting, or term sheet.
+- [ ] Decide on the GTM hire.
+- [ ] Decide whether to run a formal raise or extend the launch phase.
+
+**Acceptance:** 20 conversations, 5 serious, 1 lead or a clear “not yet” signal.
+
+---
+
+## 5. Decision gates
+
+| Day | Gate | If pass | If fail |
+| --- | --- | --- | --- |
+| 3 | ICP, wedge, and blocker list written | Start Week 1 | Do not start production work until the ICP is chosen |
+| 10 | A stranger can complete the full flow | Start soft launch | Delay outreach; fix the flow |
+| 24 | 20 activated, 3 paying | Continue to retention | Diagnose the funnel; do not hire |
+| 45 | 5 paying, 25% week-1 retention, 2 testimonials | Start the raise | Extend 30 days; do not run a formal raise |
+| 60 | 20 investor conversations, 5 serious | Run the process | Bootstrap, consulting, or revisit the wedge |
+
+The gates are deliberately conservative. A premature raise costs more than a
+delayed one.
+
+---
+
+## 6. Contributor plan
+
+| When | Who | Count | Why |
+| --- | --- | --- | --- |
+| Days 1–30 | Nobody full-time | 0 | Distribution is the bottleneck; more engineers slow you down |
+| Days 1–30 | Specialist contractor, only if needed | 0–1 | Security review, infra, or one integration that costs you more than a week |
+| Days 31–45 | GTM/growth candidates | Identify 2–3 | Highest-leverage hire if revenue exists |
+| Day 45+ | GTM/growth | 1 | Only if paying users and a repeatable funnel |
+| After revenue | Designer or full-stack generalist | 1 | Keep shipping while you sell |
+| Only if needed | Technical cofounder | 1 | Complementary capability + commitment + vesting |
+
+**Do not** add open-source contributors to the core repository. It contains
+pricing, billing, guardrails, and user-data paths. If you want a community,
+split a narrow, non-core piece into its own repo.
+
+---
+
+## 7. Risks
+
+| Risk | Likelihood | Mitigation |
+| --- | --- | --- |
+| Email lands in spam | Medium | SPF/DKIM/DMARC, warm-up, test with real inboxes |
+| Stripe live verification delays | Medium | Start the business verification now; keep manual invoicing as a fallback |
+| Legal/counsel delays | Medium | Start Week 0; launch with clear drafts and a stated review date |
+| Auto-apply violates platform terms | High | Counsel review; keep the human in the loop; limit automation; document the guardrails |
+| AI/infra costs erase margin | Medium | Cap usage per plan; measure cost per evaluation; price above cost |
+| Solo-founder bandwidth | High | Protect deep-work blocks; say no to features; use the gates |
+| Consent default limits measurement | Medium | Use aggregate server-side counts; do not weaken consent for analytics |
+| Internal README or plan leaks | Low | Keep the repo private; move this file out before publishing |
+
+---
+
+## 8. Immediate next 72 hours
+
+1. [ ] Confirm the four assumptions in section 0.
+2. [ ] Write the ICP and wedge sentences.
+3. [ ] Run the README “Before you ship” checklist and create the blocker list.
+4. [ ] Create the domain, mail, hosting, Postgres, and Stripe accounts.
+5. [ ] Book 5 user calls for Week 2.
+6. [ ] Start the entity/counsel conversation.
+7. [ ] Create the metrics sheet.
+8. [ ] Draft the one-page memo skeleton (even with placeholders).
+
+---
+
+## 9. Inputs needed to finalize dates
+
+- Current runway and monthly burn.
+- Hours per week you can commit.
+- Whether anything is deployed today, and where.
+- Any users, waitlist, revenue, or design partners that already exist.
+- Target raise amount and use of funds.
+- Whether you are solo and whether you want a cofounder.
+
+---
+
+## 10. Weekly operating cadence
+
+- **Monday:** review the one metric and the guardrail; pick the three
+  priorities for the week.
+- **Wednesday:** user calls; no internal meetings.
+- **Friday:** ship, write a short update (what moved, what did not, next week),
+  and update the investor list if you are in outreach.
+- **Daily during outreach:** 30 minutes of personalized messages before email
+  triage.

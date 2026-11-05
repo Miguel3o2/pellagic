@@ -47,6 +47,18 @@ jobs:
         working-directory: java-backend
       - run: npm run check:dependencies
 
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t pelagic:ci .
+      # The image's default profile is prod, so a bad Dockerfile or a missing
+      # runtime file fails at build time rather than on the deploy host. A full
+      # boot smoke test needs a database and mail credential; that belongs in
+      # the deployment checklist, not in every CI run.
+
   browser:
     name: Browser smoke tests
     runs-on: ubuntu-latest
