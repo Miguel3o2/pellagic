@@ -1,9 +1,12 @@
 package com.jobagentic.service;
 
+import com.jobagentic.model.StripeWebhookEvent;
 import com.jobagentic.model.SubscriptionPlan;
 import com.jobagentic.model.SubscriptionStatus;
 import com.jobagentic.model.User;
+import com.jobagentic.repository.StripeWebhookEventRepository;
 import com.jobagentic.repository.UserRepository;
+import com.jobagentic.util.Timestamps;
 import com.stripe.exception.SignatureVerificationException;
 import com.stripe.exception.StripeException;
 import com.stripe.model.Event;
@@ -16,6 +19,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Map;
 
@@ -39,6 +43,7 @@ public class StripeBillingService {
 
     private final SubscriptionService subscriptionService;
     private final UserRepository userRepository;
+    private final StripeWebhookEventRepository webhookEvents;
     private final String secretKey;
     private final String webhookSecret;
     private final String starterMonthlyPriceId;
@@ -49,6 +54,7 @@ public class StripeBillingService {
 
     public StripeBillingService(SubscriptionService subscriptionService,
                                 UserRepository userRepository,
+                                StripeWebhookEventRepository webhookEvents,
                                 @Value("${app.stripe.secret-key:}") String secretKey,
                                 @Value("${app.stripe.webhook-secret:}") String webhookSecret,
                                 @Value("${app.stripe.starter-monthly-price-id:}") String starterMonthlyPriceId,
@@ -58,6 +64,7 @@ public class StripeBillingService {
                                 @Value("${app.frontend-url}") String frontendUrl) {
         this.subscriptionService = subscriptionService;
         this.userRepository = userRepository;
+        this.webhookEvents = webhookEvents;
         this.secretKey = trim(secretKey);
         this.webhookSecret = trim(webhookSecret);
         this.starterMonthlyPriceId = trim(starterMonthlyPriceId);
@@ -134,6 +141,7 @@ public class StripeBillingService {
      * is the authentication for this route: it is deliberately public at the HTTP
      * layer because Stripe cannot carry a Pelagic JWT.
      */
+    @Transactional
     public void handleWebhook(String payload, String signature)
         throws SignatureVerificationException {
         if (!isConfigured()) {
@@ -144,34 +152,71 @@ public class StripeBillingService {
         }
 
         Event event = Webhook.constructEvent(payload, signature, webhookSecret);
-        StripeObject object = event.getDataObjectDeserializer().getObject().orElse(null);
-        if (object == null) {
-            log.warn("Stripe event {} had no deserializable object", event.getId());
+        String eventId = trim(event.getId());
+        if (!notBlank(eventId)) {
+            throw new IllegalArgumentException("Stripe event has no id.");
+        }
+
+        // Stripe retries until it receives a 2xx. The unique id makes the retry
+        // a no-op instead of a second entitlement change.
+        if (webhookEvents.existsByEventId(eventId)) {
+            log.info("Stripe event {} was already processed; acknowledging the duplicate.", eventId);
             return;
         }
 
-        switch (event.getType()) {
+        StripeObject object = event.getDataObjectDeserializer().getObject().orElse(null);
+        if (object == null) {
+            log.warn("Stripe event {} had no deserializable object", eventId);
+            record(event, null, null, "UNREADABLE");
+            return;
+        }
+
+        String subscriptionId = subscriptionIdOf(object);
+        Long userId = userIdOf(object);
+
+        // A late older event must not undo a newer one. Stripe does not promise
+        // delivery order, and a stale cancellation arriving after a renewal
+        // would otherwise end a live entitlement.
+        if (isStale(event, subscriptionId)) {
+            log.warn("Ignoring stale Stripe event {} ({}) for subscription {}: "
+                    + "a newer event was already applied.",
+                eventId, event.getType(), subscriptionId);
+            record(event, subscriptionId, userId, "STALE");
+            return;
+        }
+
+        String outcome = switch (event.getType()) {
             case "checkout.session.completed" -> {
                 if (object instanceof Session session) {
                     handleCheckoutCompleted(session);
+                    yield "APPLIED";
                 }
+                yield "IGNORED";
             }
             case "customer.subscription.created",
                  "customer.subscription.updated" -> {
                 if (object instanceof com.stripe.model.Subscription subscription) {
                     handleSubscription(subscription, false);
+                    yield "APPLIED";
                 }
+                yield "IGNORED";
             }
             case "customer.subscription.deleted" -> {
                 if (object instanceof com.stripe.model.Subscription subscription) {
                     handleSubscription(subscription, true);
+                    yield "APPLIED";
                 }
+                yield "IGNORED";
             }
             default -> {
-                // Other events are not entitlement changes. Acknowledge them so
-                // Stripe does not retry an event this service does not use.
+                // Other events are not entitlement changes. Acknowledge and
+                // record them so Stripe does not retry an event this service
+                // does not use.
+                yield "UNHANDLED";
             }
-        }
+        };
+
+        record(event, subscriptionId, userId, outcome);
     }
 
     private void handleCheckoutCompleted(Session session) {
@@ -216,6 +261,54 @@ public class StripeBillingService {
         // been deleted. The customer id is the next-best key, and a status-only
         // update is still safer than creating a second entitlement row.
         subscriptionService.setStatusByStripeCustomer(subscription.getCustomer(), status);
+    }
+
+    private static String subscriptionIdOf(StripeObject object) {
+        if (object instanceof Session session) {
+            return trimToNull(session.getSubscription());
+        }
+        if (object instanceof com.stripe.model.Subscription subscription) {
+            return trimToNull(subscription.getId());
+        }
+        return null;
+    }
+
+    private static Long userIdOf(StripeObject object) {
+        if (object instanceof Session session) {
+            return parseLong(firstNonBlank(
+                metadataValue(session.getMetadata(), "user_id"),
+                session.getClientReferenceId()));
+        }
+        if (object instanceof com.stripe.model.Subscription subscription) {
+            return parseLong(metadataValue(subscription.getMetadata(), "user_id"));
+        }
+        return null;
+    }
+
+    private boolean isStale(Event event, String subscriptionId) {
+        if (!notBlank(subscriptionId) || event.getCreated() == null) {
+            return false;
+        }
+        return webhookEvents
+            .findTopBySubscriptionIdAndOutcomeOrderByEventCreatedDescIdDesc(subscriptionId, "APPLIED")
+            .map(last -> event.getCreated() < last.getEventCreated())
+            .orElse(false);
+    }
+
+    private void record(Event event, String subscriptionId, Long userId, String outcome) {
+        webhookEvents.save(StripeWebhookEvent.builder()
+            .eventId(event.getId())
+            .eventType(event.getType())
+            .eventCreated(event.getCreated() == null ? 0L : event.getCreated())
+            .subscriptionId(trimToNull(subscriptionId))
+            .userId(userId)
+            .outcome(outcome)
+            .processedAt(Timestamps.now())
+            .build());
+    }
+
+    private static String metadataValue(Map<String, String> metadata, String key) {
+        return metadata == null ? null : metadata.get(key);
     }
 
     private RequestOptions requestOptions() {
@@ -279,6 +372,11 @@ public class StripeBillingService {
 
     private static String trim(String value) {
         return value == null ? "" : value.trim();
+    }
+
+    private static String trimToNull(String value) {
+        String trimmed = trim(value);
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private static boolean notBlank(String value) {

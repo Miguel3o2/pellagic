@@ -1415,6 +1415,15 @@ webhook route is public at the HTTP layer because Stripe cannot carry a Pelagic
 JWT, and it verifies the raw body against `STRIPE_WEBHOOK_SECRET` before changing
 anything.
 
+`V16__stripe_webhook_events.sql` adds the idempotency and ordering log. A
+verified event is stored once by its Stripe id, so a retry is acknowledged
+without applying the change again. The event's `created` timestamp and
+subscription id are compared with the newest applied event for that
+subscription, so a cancellation that arrives after a later renewal is recorded
+as `STALE` and ignored. `StripeWebhookTest` signs payloads with the same HMAC
+scheme Stripe uses and covers a valid checkout, a bad signature, a duplicate
+delivery, and an out-of-order cancellation.
+
 Configure all six values, in test mode first:
 
 ```text
