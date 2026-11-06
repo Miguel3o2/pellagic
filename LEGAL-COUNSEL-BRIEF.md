@@ -34,6 +34,14 @@ The product also includes:
 hiring decisions, it does not guarantee interviews, and it does not bypass
 CAPTCHAs or multi-step forms.
 
+**Next product route:** an AI application composer that tailors the resume and
+drafts answers to the form’s free-text questions during an application session.
+The design is in `AUTONOMOUS-APPLICATIONS.md`. It is evidence-bound by default:
+the model may not invent employers, titles, dates, degrees, metrics or skills,
+and it may not answer sensitive or legal-attestation questions. Unattended
+submission is an opt-in mode, not the launch default. Counsel should review this
+route before it is enabled for users.
+
 ---
 
 ## 2. Entity and operator facts to confirm
@@ -79,6 +87,7 @@ the lawful basis for each row.
 | Analytics | Anonymous browser id, page views, sign-up/evaluation/edit events, page path/URL/referrer, technical info | User opt-in | Activation funnel and product improvement | PostHog Cloud | Provider retention setting |
 | Email | Address, verification and reset codes, message content and delivery metadata | User and server | Verify, reset, notify and delete | Mail provider | Provider retention; codes are short-lived |
 | AI editor | Resume text, job description, candidate skills | User action | Suggest bracketed additions | OpenAI or the configured OpenAI-compatible provider | Per provider terms; confirm no-training and retention |
+| AI application composer | Tailored resume text, draft answers, evidence map, flags, model and prompt metadata | User action | Prepare a specific application | PostgreSQL packet JSON and the AI provider | Packet until deletion; provider per its terms |
 | Browser extension | Session token, API base, site URL, task status, blocked reason | User and extension | Claim and run one task | Browser local/session storage | Cleared on sign-out or uninstall |
 | Support | Messages, logs, screenshots the user chooses to send | User | Answer requests and debug | Email and host logs | As long as needed for support |
 
@@ -142,7 +151,17 @@ Analytics is off until the visitor allows it. The browser id is random, not the
 account id. Events carry product facts, page path/URL and referrer. Resume text,
 job descriptions and email addresses are not sent.
 
-### 4.8 Export and deletion
+### 4.8 AI application composition
+
+When the user requests an application, the composer may send the resume, the job
+description, the application profile fields needed for the form, and the form’s
+free-text questions to the AI provider. It returns a tailored resume, draft
+answers, an evidence map and flags. The packet is frozen and hashed; the user
+reviews it unless the auto-submit policy passes. Sensitive and legal-attestation
+questions are never sent for an answer; they are left for the user. The audit
+record stores the model, prompt version, evidence and user edits.
+
+### 4.9 Export and deletion
 
 The account page can download a JSON export of the account, resumes, tracker,
 sourcing decisions, application profile, automation tasks, runs and subscription.
@@ -259,6 +278,22 @@ private and move the gate; do not publish placeholder legal text.
     multi-step forms; is that enough?
 17. What do the AI provider’s terms say about training, retention and
     subprocessors, and do we need a separate DPA?
+18. If the AI drafts resume edits and free-text answers, who is responsible for
+    their accuracy, and what disclaimer or review requirement is needed?
+19. May the AI answer EEO, disability, veteran, criminal-history or salary-history
+    questions? We propose never auto-answering them; confirm the default and the
+    “prefer not to say” behavior.
+20. May the AI check legal attestations or consent boxes? We propose never; confirm
+    the required user action and record-keeping.
+21. Is unattended submission to an employer/ATS permitted by the site’s terms,
+    and what allowlist, rate limit, disclosure and kill switch should we use?
+22. Do we need to label AI-generated content in the UI or in the submitted
+    application?
+23. What audit records should we keep for a disputed application, and for how
+    long?
+24. Does the AI composer change the controller/processor analysis or the DPIA?
+25. Are there jurisdictions where automated application submission or AI-drafted
+    answers are restricted or require disclosure?
 
 ### Marketing, accessibility and tax
 
@@ -271,6 +306,7 @@ private and move the gate; do not publish placeholder legal text.
 ## 9. What to send counsel
 
 - This brief.
+- `AUTONOMOUS-APPLICATIONS.md` if the AI application route is in scope.
 - `src/pages/Terms.tsx`, `src/pages/Privacy.tsx`, `src/pages/DPA.tsx`.
 - The data inventory and subprocessor table above.
 - The Stripe, mail, hosting, AI and analytics provider terms or DPAs.
@@ -294,5 +330,8 @@ gate rather than publishing placeholders.
 - [ ] DPA and subprocessor list are ready for B2B customers.
 - [ ] Retention schedule matches the code and the backups.
 - [ ] AI, automation and analytics disclosures are approved.
+- [ ] If the AI application composer is enabled: evidence-bound editing, sensitive
+      question blocking, legal-attestation handling, auto-submit policy, AI
+      disclosure and audit retention are approved.
 - [ ] Refund/cancellation and tax positions are written down.
 - [ ] `npm run check:production-env -- .env.production` prints `PASS`.

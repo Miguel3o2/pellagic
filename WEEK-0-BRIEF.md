@@ -40,8 +40,9 @@ to change before applying — deterministically, without inventing skills.
 - A better interview rate is worth $19–$79/month; a generic resume writer is not.
 
 **Not the ICP:** senior executives, career changers with no target role, and
-anyone looking for a mass auto-applier with no review step. Those users need a
-different product and a different sales motion.
+anyone looking for a fully unattended mass auto-applier. The AI application
+route is review-first at launch; unattended submission is a later, allowlisted
+mode. Those users need a different product and a different sales motion.
 
 **Positioning line:** “See what your resume proves — and what it does not —
 before you apply.”
@@ -64,6 +65,27 @@ where support and AI costs erase the margin.
 **Guardrails stay the same at every tier:** missing skills are reported as gaps,
 never inserted; the automation ceiling is 22 sends/day by default; the extension
 executes, the server does not submit forms.
+
+### 2.1 Product direction: AI application sessions
+
+The next route is an **AI application composer** that tailors the resume and
+drafts answers to the job’s free-text questions during a session. The safe launch
+version is **prepare + review**: the AI drafts, the user approves. Unattended
+submission is an opt-in mode only after at least 50 reviewed packets, a flag rate
+below 5%, legal sign-off, an allowlist, and a tested kill switch.
+
+The hard rules do not change:
+
+- no invented skills, employers, dates, degrees, metrics or achievements;
+- sensitive questions (EEO, disability, veteran, criminal history, salary
+  history) are never auto-answered;
+- legal attestations and consent boxes are never auto-checked;
+- CAPTCHAs and multi-step forms stop the session;
+- every change and answer carries evidence and an audit record.
+
+The full spec is in `AUTONOMOUS-APPLICATIONS.md`. **This is not a Week 0 launch
+blocker.** Ship the base flow first; the composer is the Week 3–4 differentiator
+once the site is live and the review UI exists.
 
 ---
 

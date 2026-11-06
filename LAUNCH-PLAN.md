@@ -41,6 +41,13 @@ feature-complete demo.
 - [x] Added `LEGAL-COUNSEL-BRIEF.md` and `DEPLOY-RENDER.md`; the Week 0 brief
       links to both and lists the items skipped until pay or other people are
       available.
+- [x] Product direction recorded: an AI application composer will tailor the
+      resume and draft answers to the job’s free-text questions during a session.
+      Default is prepare + review; unattended submission is a later allowlisted
+      mode. Spec in `AUTONOMOUS-APPLICATIONS.md`; counsel brief updated.
+- [ ] Decisions needed before implementation: prepare + review vs unattended;
+      evidence-bound edits vs free rewrite; factual/free-text only vs all
+      questions. The recommended defaults are in the spec.
 
 ---
 
