@@ -23,7 +23,7 @@ function valid(overrides = {}) {
   return parseEnv(`
     SPRING_PROFILES_ACTIVE=prod
     JWT_SECRET=${JWT_SECRET}
-    SPRING_DATASOURCE_URL=jdbc:postgresql://db.internal:5432/pelagic
+    SPRING_DATASOURCE_URL=jdbc:postgresql://db.internal:5432/pelagic?sslmode=require
     SPRING_DATASOURCE_USERNAME=pelagic
     SPRING_DATASOURCE_PASSWORD=not-a-real-password
     APP_FRONTEND_URL=https://pelagic.app
@@ -151,4 +151,58 @@ test('missing analytics is a warning, not a blocker', () => {
   const { failures, warnings } = checkEnv(values)
   assert.deepEqual(failures, [])
   assert.ok(warnings.some((warning) => warning.includes('VITE_POSTHOG_KEY')))
+})
+
+test('the frontend origin must be in the allow-list', () => {
+  const { failures } = checkEnv(valid({ APP_ALLOWED_ORIGINS: 'https://other.example' }))
+  assert.ok(failures.some((failure) => failure.includes('must include APP_FRONTEND_URL')))
+})
+
+test('origin comparison ignores a trailing slash', () => {
+  const { failures } = checkEnv(valid({
+    APP_FRONTEND_URL: 'https://pelagic.app/',
+    APP_ALLOWED_ORIGINS: 'https://pelagic.app/',
+  }))
+  assert.deepEqual(failures, [])
+})
+
+test('the local mail default is refused', () => {
+  const { failures } = checkEnv(valid({ MAIL_FROM: 'no-reply@pelagic.local' }))
+  assert.ok(failures.some((failure) => failure.includes('local default')))
+})
+
+test('a malformed sender address is refused', () => {
+  const { failures } = checkEnv(valid({ MAIL_FROM: 'not-an-address' }))
+  assert.ok(failures.some((failure) => failure.includes('valid email address')))
+})
+
+test('an invalid corpus key is refused when the corpus is on', () => {
+  const { failures } = checkEnv(valid({
+    TRAINING_CORPUS_ENABLED: 'true',
+    TRAINING_CORPUS_KEY: 'not-a-32-byte-key',
+  }))
+  assert.ok(failures.some((failure) => failure.includes('base64-encoded 32-byte key')))
+})
+
+test('a 32-byte corpus key is accepted', () => {
+  const key = randomBytes(32).toString('base64')
+  const { failures } = checkEnv(valid({
+    TRAINING_CORPUS_ENABLED: 'true',
+    TRAINING_CORPUS_KEY: key,
+  }))
+  assert.deepEqual(failures, [])
+})
+
+test('a Stripe test key is a warning, not a blocker', () => {
+  const { failures, warnings } = checkEnv(valid({ STRIPE_SECRET_KEY: 'sk_test_realistic' }))
+  assert.deepEqual(failures, [])
+  assert.ok(warnings.some((warning) => warning.includes('test key')))
+})
+
+test('a remote database without sslmode is a warning', () => {
+  const { failures, warnings } = checkEnv(valid({
+    SPRING_DATASOURCE_URL: 'jdbc:postgresql://db.example.com:5432/pelagic',
+  }))
+  assert.deepEqual(failures, [])
+  assert.ok(warnings.some((warning) => warning.includes('sslmode')))
 })

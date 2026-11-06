@@ -26,6 +26,15 @@ const STRIPE_KEYS = [
   'STRIPE_PRO_ANNUAL_PRICE_ID',
 ]
 
+/** Compare URLs as origins, so a trailing slash does not look like a mismatch. */
+function originOf(value) {
+  try {
+    return new URL(String(value)).origin
+  } catch {
+    return String(value).replace(/\/+$/, '')
+  }
+}
+
 /** Parse a dotenv-shaped file. Comments, blanks, `export`, and quotes are handled. */
 export function parseEnv(text) {
   const values = new Map()
@@ -120,6 +129,12 @@ export function checkEnv(values) {
     fail('SPRING_DATASOURCE_URL is required.')
   } else if (!datasource.startsWith('jdbc:postgresql://')) {
     fail('SPRING_DATASOURCE_URL must be PostgreSQL; the embedded H2 file is refused in production.')
+  } else {
+    const host = datasource.slice('jdbc:postgresql://'.length).split(/[/:?]/)[0]
+    const localHost = /^(localhost|127\.0\.0\.1|db|postgres)$/i.test(host)
+    if (!localHost && !/[?&]sslmode=/.test(datasource)) {
+      warn('SPRING_DATASOURCE_URL has no sslmode; most managed PostgreSQL providers require TLS. Add ?sslmode=require if your provider does not enforce it.')
+    }
   }
   require('SPRING_DATASOURCE_USERNAME', 'database user')
   require('SPRING_DATASOURCE_PASSWORD', 'database password')
@@ -138,6 +153,13 @@ export function checkEnv(values) {
     }
     if (/localhost|127\.0\.0\.1|0\.0\.0\.0/i.test(origin)) {
       fail(`APP_ALLOWED_ORIGINS entry "${origin}" points at localhost.`)
+    }
+  }
+  const frontendOrigin = originOf(get('APP_FRONTEND_URL'))
+  if (frontendOrigin.startsWith('https://') && origins.length > 0) {
+    const allowed = origins.map(originOf)
+    if (!allowed.includes(frontendOrigin)) {
+      fail(`APP_ALLOWED_ORIGINS must include APP_FRONTEND_URL (${frontendOrigin}).`)
     }
   }
 
@@ -163,7 +185,16 @@ export function checkEnv(values) {
     require('SPRING_MAIL_USERNAME', 'SMTP user')
     require('SPRING_MAIL_PASSWORD', 'SMTP password')
   }
-  require('MAIL_FROM', 'sender address')
+  const mailFrom = get('MAIL_FROM')
+  if (!mailFrom) {
+    fail('MAIL_FROM is required (sender address).')
+  } else if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mailFrom)) {
+    fail('MAIL_FROM must be a valid email address.')
+  } else if (mailFrom.toLowerCase().endsWith('@pelagic.local')) {
+    fail('MAIL_FROM is still the local default; use a verified address on the sending domain.')
+  } else if (PLACEHOLDER.test(mailFrom)) {
+    warn('MAIL_FROM looks like a placeholder; make sure the domain is verified with your mail provider.')
+  }
 
   const allowedDomains = get('SIGNUP_ALLOWED_DOMAINS')
   if (!allowedDomains) {
@@ -182,13 +213,24 @@ export function checkEnv(values) {
   } else if (configuredStripe.length === 0) {
     warn('Stripe is not configured; the pricing page will report billing as disconnected.')
   }
+  const stripeSecret = get('STRIPE_SECRET_KEY')
+  if (stripeSecret.startsWith('sk_test_')) {
+    warn('STRIPE_SECRET_KEY is a test key; live checkout will not work until the live key is set.')
+  } else if (stripeSecret && !/^(sk|rk)_(live|test)_/.test(stripeSecret)) {
+    warn('STRIPE_SECRET_KEY does not look like a Stripe secret or restricted key.')
+  }
 
   if (!get('OPENAI_API_KEY')) {
     warn('OPENAI_API_KEY is empty; the AI editor and suggestions stay disabled.')
   }
 
   if (/^true$/i.test(get('TRAINING_CORPUS_ENABLED'))) {
-    require('TRAINING_CORPUS_KEY', 'consented corpus encryption key')
+    const corpusKey = get('TRAINING_CORPUS_KEY')
+    if (!corpusKey) {
+      fail('TRAINING_CORPUS_KEY is required when TRAINING_CORPUS_ENABLED is true.')
+    } else if (Buffer.from(corpusKey, 'base64').length !== 32) {
+      fail('TRAINING_CORPUS_KEY must be a base64-encoded 32-byte key.')
+    }
     const dir = get('TRAINING_CORPUS_DIR')
     if (!dir || dir.startsWith('./') || dir.startsWith('data/')) {
       warn('TRAINING_CORPUS_DIR looks local; a container host needs a persistent volume.')
