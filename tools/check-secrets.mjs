@@ -26,7 +26,12 @@ import { dirname, join, relative, sep } from 'node:path'
 const here = dirname(fileURLToPath(import.meta.url))
 const root = join(here, '..')
 
-const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'target', 'data', 'coverage', '.vite'])
+const SKIP_DIRS = new Set([
+  'node_modules', '.git', 'dist', 'target', 'data', 'coverage', '.vite',
+  // Python virtualenvs are dependencies, not source. Walking them makes the
+  // scan take minutes and finds only third-party code.
+  '.venv', '.venv-ml', 'venv', '__pycache__',
+])
 const SKIP_EXTENSIONS = new Set([
   '.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico', '.woff', '.woff2', '.ttf', '.otf',
   '.pdf', '.docx', '.doc', '.zip', '.jar', '.class', '.map', '.lock',
