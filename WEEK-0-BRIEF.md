@@ -111,6 +111,9 @@ JWT secret → `.env.production` → preflight → deploy → smoke test.
 Do not buy an annual host plan before the first deploy works. Use monthly
 billing until the smoke test passes.
 
+**Detailed guides:** `DEPLOY-RENDER.md` for the provider-specific deploy, and
+`LEGAL-COUNSEL-BRIEF.md` for the packet to send counsel.
+
 ---
 
 ## 4. Metrics sheet
@@ -272,3 +275,26 @@ the current text.
 **Week 0 is done when:** the blocker table has an owner and a date for every
 row, the five calls are booked, and the deploy path has been walked once on the
 real host.
+
+---
+
+## 11. Skipped for now (pay or other people)
+
+These are deliberately not done yet. They are not forgotten; each has a trigger
+and a document to use when the trigger is available.
+
+| Item | Why it is skipped | Do it when | Where it is written down |
+| --- | --- | --- | --- |
+| Domain, host, database, mail, Stripe accounts | Requires payment and identity verification | You are ready to pay for the launch stack | `DEPLOY-RENDER.md` |
+| Real mail to other people | Requires other people and a verified sending domain | The domain has SPF, DKIM and DMARC, and the smoke test passes | `DEPLOY-RENDER.md` §5 |
+| Legal counsel and the ten placeholders | Requires a lawyer and a fee | The entity details are ready | `LEGAL-COUNSEL-BRIEF.md` |
+| Five user calls and design-partner outreach | Requires other people | The site is live and legal text is real | `WEEK-0-TRACKER.md` |
+| A real payment and cancellation | Costs money and needs live Stripe keys | Stripe verification is complete and the smoke test passes | `DEPLOY-RENDER.md` §8 |
+| Backups and a restore drill | Needs a paid database plan | The database exists | `DEPLOY-RENDER.md` §9 |
+| Uptime and error alerts | Needs an external account | The first deploy is healthy | `DEPLOY-RENDER.md` §10 |
+| Product analytics | Optional and needs a build arg | After launch, if the funnel needs it | `DEPLOY-RENDER.md` §2 |
+| Investor outreach | The plan forbids cold outreach before Day 45 | Day 45 gate is met | `LAUNCH-PLAN.md`, `INVESTOR-MEMO.md` |
+
+**When you are ready, the order is:** domain → database → web service → mail →
+Stripe → counsel → preflight → deploy → smoke test → five calls. Do not reorder
+the legal step before a public launch; the preflight will stop you anyway.

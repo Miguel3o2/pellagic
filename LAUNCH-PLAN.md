@@ -35,6 +35,12 @@ feature-complete demo.
 - [x] Calendar fixed: Day 0 = 2026-11-06; Day 45 = 2026-12-21; Day 60 =
       2027-01-05.
 - [x] Week 0 brief created in `WEEK-0-BRIEF.md`.
+- [x] Preflight now catches a frontend origin missing from the allow-list, a
+      local or malformed `MAIL_FROM`, an invalid corpus key, a Stripe test key,
+      and a remote database URL without `sslmode`. 33 tool tests pass.
+- [x] Added `LEGAL-COUNSEL-BRIEF.md` and `DEPLOY-RENDER.md`; the Week 0 brief
+      links to both and lists the items skipped until pay or other people are
+      available.
 
 ---
 
