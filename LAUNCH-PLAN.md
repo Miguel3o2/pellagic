@@ -45,9 +45,12 @@ feature-complete demo.
       resume and draft answers to the job’s free-text questions during a session.
       Default is prepare + review; unattended submission is a later allowlisted
       mode. Spec in `AUTONOMOUS-APPLICATIONS.md`; counsel brief updated.
-- [ ] Decisions needed before implementation: prepare + review vs unattended;
-      evidence-bound edits vs free rewrite; factual/free-text only vs all
-      questions. The recommended defaults are in the spec.
+- [x] Decisions recorded: prepare + review; evidence-bound resume edits; the AI
+      may draft all questions, including sensitive/legal, with explicit per-item
+      confirmation. No silent legal attestations. See
+      `AUTONOMOUS-APPLICATIONS.md`.
+- [ ] Still open: rollout scope (design partners/allowlist first) and the AI
+      provider/cost cap.
 
 ---
 

@@ -35,12 +35,14 @@ hiring decisions, it does not guarantee interviews, and it does not bypass
 CAPTCHAs or multi-step forms.
 
 **Next product route:** an AI application composer that tailors the resume and
-drafts answers to the form’s free-text questions during an application session.
-The design is in `AUTONOMOUS-APPLICATIONS.md`. It is evidence-bound by default:
-the model may not invent employers, titles, dates, degrees, metrics or skills,
-and it may not answer sensitive or legal-attestation questions. Unattended
-submission is an opt-in mode, not the launch default. Counsel should review this
-route before it is enabled for users.
+drafts answers to the form’s questions during an application session. The design
+is in `AUTONOMOUS-APPLICATIONS.md`. It is evidence-bound by default: the model may
+not invent employers, titles, dates, degrees, metrics or skills. It may draft
+sensitive or legal answers only from explicit user input or saved preferences,
+and every sensitive/legal item requires explicit per-item confirmation; it never
+silently checks a legal attestation. The launch mode is prepare + review, not
+unattended submission. Counsel should review this route before it is enabled for
+users.
 
 ---
 
@@ -157,9 +159,11 @@ When the user requests an application, the composer may send the resume, the job
 description, the application profile fields needed for the form, and the form’s
 free-text questions to the AI provider. It returns a tailored resume, draft
 answers, an evidence map and flags. The packet is frozen and hashed; the user
-reviews it unless the auto-submit policy passes. Sensitive and legal-attestation
-questions are never sent for an answer; they are left for the user. The audit
-record stores the model, prompt version, evidence and user edits.
+reviews it unless the auto-submit policy passes. Sensitive and legal questions
+may be sent for a draft only when the user has supplied the fact or preference;
+the response is flagged and must be confirmed item by item. Legal attestation
+boxes are never auto-checked. The audit record stores the model, prompt version,
+evidence, confirmations and user edits.
 
 ### 4.9 Export and deletion
 
@@ -280,11 +284,13 @@ private and move the gate; do not publish placeholder legal text.
     subprocessors, and do we need a separate DPA?
 18. If the AI drafts resume edits and free-text answers, who is responsible for
     their accuracy, and what disclaimer or review requirement is needed?
-19. May the AI answer EEO, disability, veteran, criminal-history or salary-history
-    questions? We propose never auto-answering them; confirm the default and the
-    “prefer not to say” behavior.
-20. May the AI check legal attestations or consent boxes? We propose never; confirm
-    the required user action and record-keeping.
+19. We plan to let the AI draft EEO, disability, veteran, criminal-history and
+    salary-history answers only from explicit user input or saved preferences,
+    with per-item confirmation. Is that sufficient, and what should the default
+    be when the user has no preference?
+20. We plan to let the AI explain a legal attestation but never check the box; the
+    user must confirm each one. Is that sufficient, and what record should we
+    keep of the confirmation?
 21. Is unattended submission to an employer/ATS permitted by the site’s terms,
     and what allowlist, rate limit, disclosure and kill switch should we use?
 22. Do we need to label AI-generated content in the UI or in the submitted
@@ -331,7 +337,7 @@ gate rather than publishing placeholders.
 - [ ] Retention schedule matches the code and the backups.
 - [ ] AI, automation and analytics disclosures are approved.
 - [ ] If the AI application composer is enabled: evidence-bound editing, sensitive
-      question blocking, legal-attestation handling, auto-submit policy, AI
+      question confirmation, legal-attestation handling, auto-submit policy, AI
       disclosure and audit retention are approved.
 - [ ] Refund/cancellation and tax positions are written down.
 - [ ] `npm run check:production-env -- .env.production` prints `PASS`.

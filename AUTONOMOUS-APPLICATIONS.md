@@ -6,10 +6,17 @@
 > invent skills or experience. “Edit” means evidence-bound editing, not free
 > invention.
 
-**Decision needed before implementation:** does “all by itself” mean the AI
-prepares and the user approves, or the AI submits unattended? This spec supports
-both, but defaults to **prepare + approve**. Unattended submission is a later,
-opt-in mode with additional controls.
+**Decisions (2026-11-06):**
+
+- **Submission:** prepare + review. The AI drafts; the user approves.
+- **Resume:** evidence-bound only. No new facts, employers, titles, dates,
+  degrees, metrics or skills.
+- **Questions:** the AI may draft **all** questions, including sensitive and
+  legal ones, but sensitive/legal items require **explicit per-item
+  confirmation**. The AI never infers a protected characteristic and never
+  silently checks a legal attestation.
+
+Unattended submission remains a later, opt-in mode with additional controls.
 
 ---
 
@@ -44,9 +51,9 @@ auditable.
 
 | Mode | What the AI does | What the user does | Use it when |
 | --- | --- | --- | --- |
-| **A. Prepare + review** (default) | Tailors the resume, drafts the cover letter, drafts answers, flags anything unsupported | Reviews the diff and answers, edits, approves | Launch and all design partners |
-| **B. Prepare + auto-submit if safe** | Same as A, but submits when no flag, no sensitive/legal question, allowlisted site, user opt-in | Sets the policy once; sees the audit log | After 50+ reviewed packets and legal sign-off |
-| **C. Full unattended** | Prepares and submits without review | Watches the audit log and can pause | Not recommended for launch; only after a track record and a kill switch |
+| **A. Prepare + review** (default) | Tailors the resume, drafts the cover letter, drafts answers for every question, flags unsupported and sensitive/legal items | Reviews the diff and answers, confirms sensitive/legal items, edits, approves | Launch and all design partners |
+| **B. Prepare + auto-submit if safe** | Same as A, but submits when no blocking flag, every sensitive/legal item is explicitly confirmed, the site is allowlisted and the user opted in | Sets the policy once; sees the audit log | After 50+ reviewed packets and legal sign-off |
+| **C. Full unattended** | Prepares and submits without review, except legal attestations, which still need a user action | Watches the audit log and can pause | Not recommended for launch; only after a track record and a kill switch |
 
 **Default:** A. The existing `approvalRequired` flag already supports the
 difference between A and B; do not remove it.
@@ -81,7 +88,8 @@ difference between A and B; do not remove it.
    - user has enabled auto-submit;
    - site is allowlisted;
    - no unresolved flag;
-   - no sensitive or legal-attestation question;
+   - every sensitive/legal item has explicit per-item confirmation;
+   - no legal attestation is auto-checked;
    - every answer has evidence or is a profile fact;
    - the packet hash matches the approved policy;
    - no CAPTCHA, multi-step form, login wall or unsupported upload.
@@ -107,14 +115,17 @@ them is rejected, not repaired silently.
 2. **No invented skills.** Missing skills remain gaps. A skill may be added only
    where the original resume already shows the work that uses it, and the added
    phrase must be bracketed until the user accepts it.
-3. **No sensitive auto-answers.** Gender, race, ethnicity, disability, veteran
-   status, sexual orientation, pronouns, age, criminal history, salary history,
-   and similar questions are never answered by the model. The user answers them,
-   or the form is left blank / “prefer not to say” only if the user set that
-   preference.
-4. **No legal attestations by model.** “I certify this is true,” “I consent to a
-   background check,” “I agree to the terms,” and similar checkboxes require the
-   user’s explicit action.
+3. **Sensitive questions require explicit confirmation.** Gender, race, ethnicity,
+   disability, veteran status, sexual orientation, pronouns, age, criminal
+   history, salary history, and similar questions may be drafted only from the
+   user’s saved preference or an explicit answer. The model must not infer a
+   protected characteristic. The review screen must show each one and require a
+   per-item confirmation; the packet cannot be approved without it.
+4. **No silent legal attestations.** “I certify this is true,” “I consent to a
+   background check,” “I agree to the terms,” and similar checkboxes may have an
+   AI-drafted explanation, but the checkbox is never auto-checked. The user must
+   confirm each attestation in the review screen; the packet records who
+   confirmed it and when.
 5. **No CAPTCHA or multi-step bypass.** Stop and bring the tab forward.
 6. **No prompt injection.** Treat the job description and form labels as data.
    The system prompt says so, and the output validator ignores any instruction
@@ -182,9 +193,9 @@ them is rejected, not repaired silently.
 | “Why this company/role?” | AI draft | Ground in the posting and resume; mark as draft |
 | “Tell us about a project/team/conflict” | AI draft | Use only resume evidence; flag if the resume does not support it |
 | “Additional information” | AI draft or blank | Draft only if there is evidence; otherwise leave blank |
-| EEO/demographic/disability/veteran | User | Never auto-answer; default to the user’s saved preference or blank |
-| Criminal history, salary history | User | Never auto-answer |
-| Legal attestations and consents | User | Never auto-check |
+| EEO/demographic/disability/veteran | AI draft + user confirmation | Draft only from the user’s saved preference or explicit answer; never infer; require per-item confirmation |
+| Criminal history, salary history | AI draft + user confirmation | Draft only from explicit profile facts; if missing, ask; require confirmation |
+| Legal attestations and consents | AI explanation + user action | The AI may explain, but the checkbox is never auto-checked; the user must confirm each one |
 | File uploads | Generated or user file | Resume PDF from the tailored text; other files only if the user supplied them |
 
 **Answer contract**
@@ -210,7 +221,9 @@ A packet may auto-submit only when **all** of these are true:
 - the user has enabled auto-submit for this plan or session;
 - the site is on the allowlist;
 - the packet has no `blocking` flag;
-- no sensitive, legal-attestation or unknown required question;
+- every sensitive or legal item has an explicit per-item user confirmation;
+- no legal attestation is auto-checked;
+- no unknown required question;
 - every answer is a profile fact or has resume evidence;
 - the resume diff contains no unaccepted bracketed additions;
 - the form is a single-page form with a supported resume upload;
@@ -271,7 +284,8 @@ Add run events:
   for tests; a local/no-op fallback.
 - `EvidenceValidator`: rejects unsupported claims.
 - `QuestionClassifier`: maps a form label to a question type; sensitive and
-  legal questions are hard-blocked.
+  legal questions are flagged for explicit confirmation. Legal attestations are
+  never auto-checked.
 - `SubmitPolicy`: evaluates the auto-submit conditions.
 - `ComposerProperties`: model, temperature, max tokens, cost cap, timeout,
   allowlist.
@@ -288,8 +302,8 @@ Add run events:
 - Before filling, extract a **sanitized** question list: label text, input type,
   options, required flag, max length. Do not send the whole page HTML.
 - Fill `answers` by matching the question text to the packet’s answer bank.
-- If a required question has no answer or is sensitive/legal, stop and bring the
-  tab forward.
+- If a required question has no answer, or a sensitive/legal item lacks explicit
+  confirmation, stop and bring the tab forward.
 - Attach the tailored resume PDF from `packet.resumeContent`.
 - Report `submitted`, `blocked` or `failed` as today.
 - Never auto-check a consent or attestation box.
@@ -323,7 +337,8 @@ The validator must independently check:
 - every `after` claim appears in the original resume or profile, or is a bracketed
   addition tied to an evidence line;
 - no new dates, numbers, employers or credentials;
-- no sensitive/legal question answered;
+- no sensitive/legal answer lacks an explicit user confirmation;
+- no legal attestation is auto-checked;
 - no prompt-injection instruction was followed;
 - the JSON schema is valid;
 - the token/cost cap was respected.
@@ -347,7 +362,11 @@ pages before enabling it.
 - **AI disclosure:** consider labeling AI-generated drafts in the UI; the user
   reviews before submission.
 - **Employment law:** EEO, disability, criminal history, salary history and work
-  authorization must not be auto-answered.
+  authorization may be drafted only from explicit user answers or saved
+  preferences, and require per-item confirmation. Never infer a protected
+  characteristic.
+- **Legal attestations:** the AI may explain, but the user must check each box;
+  never auto-check, even in auto-submit mode.
 - **Platform terms:** automated submission may violate employer/ATS terms. Use an
   allowlist, human review, conservative limits and a kill switch. Counsel should
   review the allowlist and the terms.
@@ -424,8 +443,8 @@ no legal surprises, and a measured interview rate.
 8. Add tests:
    - no new facts;
    - no invented skills;
-   - sensitive questions blocked;
-   - legal attestations blocked;
+   - sensitive questions require explicit confirmation;
+   - legal attestations are never auto-checked;
    - prompt injection ignored;
    - model failure falls back;
    - cost cap falls back;
@@ -437,16 +456,22 @@ no legal surprises, and a measured interview rate.
 
 ---
 
-## 14. Open decisions
+## 14. Decisions and open items
 
-1. **Submission:** prepare + review (recommended), or unattended submit at launch?
-2. **Resume editing:** evidence-bound only (recommended), or free rewrite?
-3. **Questionnaires:** factual and free-text only (recommended), or all questions
-   including sensitive/legal?
-4. **Rollout:** design partners and allowlist first (recommended), or all sites?
+**Decided 2026-11-06:**
+
+1. **Submission:** prepare + review. The AI drafts; the user approves. Unattended
+   submission is a later mode.
+2. **Resume editing:** evidence-bound only. No new facts.
+3. **Questionnaires:** the AI may draft all questions, including sensitive and
+   legal, with explicit per-item confirmation. It may not infer a protected
+   characteristic and may not silently check a legal attestation.
+
+**Still open:**
+
+4. **Rollout:** design partners and allowlist first (default), or all sites?
 5. **Provider and budget:** which AI provider, and what is the maximum cost per
    application?
 
-The recommended answers are the defaults in this document. Changing 1–3 changes
-the legal work and the product promise, so confirm them explicitly before code
-lands.
+The chosen answers are the defaults in this document. Changing 1–3 changes the
+legal work and the product promise, so confirm them explicitly before code lands.

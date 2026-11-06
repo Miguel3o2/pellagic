@@ -74,12 +74,18 @@ version is **prepare + review**: the AI drafts, the user approves. Unattended
 submission is an opt-in mode only after at least 50 reviewed packets, a flag rate
 below 5%, legal sign-off, an allowlist, and a tested kill switch.
 
-The hard rules do not change:
+**Decision (2026-11-06):** prepare + review; evidence-bound resume edits; the AI
+may draft all questions, including sensitive and legal ones, but every
+sensitive/legal item requires explicit per-item confirmation.
+
+The hard rules:
 
 - no invented skills, employers, dates, degrees, metrics or achievements;
 - sensitive questions (EEO, disability, veteran, criminal history, salary
-  history) are never auto-answered;
-- legal attestations and consent boxes are never auto-checked;
+  history) may be drafted only from explicit user input or saved preferences,
+  and require per-item confirmation; never infer a protected characteristic;
+- legal attestations and consent boxes may be explained, but are never
+  auto-checked; the user confirms each one;
 - CAPTCHAs and multi-step forms stop the session;
 - every change and answer carries evidence and an audit record.
 
