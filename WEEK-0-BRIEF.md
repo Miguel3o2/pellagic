@@ -1,10 +1,21 @@
 # Pelagic — Week 0 Launch Brief
 
 **Status:** Engineering hardening is committed and pushed (`a7ba752`, docs
-`7963e8b`). Week 0 starts when the founder confirms the inputs in section 8.  
+`7963e8b`). Week 0 started on 2026-11-06.  
 **Owner:** Umar  
 **Goal:** A dated, owned Week 0 that closes the external launch blockers and
 books the first five user calls — without adding features.
+
+**Confirmed inputs (2026-11-06):**
+
+- **Hours:** full-time, 40+ hours/week. The 45-day calendar applies as written.
+- **Runway:** 3–6 months. The Day 45 gate is a hard decision point.
+- **Deployment:** nothing deployed. Week 0 includes the first real deploy.
+- **Traction:** not answered; planning assumes none until confirmed.
+- **Raise:** pre-seed under $500k.
+
+**Calendar:** Day 0 = 2026-11-06 · Day 3 = 2026-11-09 · Day 10 = 2026-11-16 ·
+Day 24 = 2026-11-30 · Day 45 = 2026-12-21 · Day 60 = 2027-01-05.
 
 > Internal document. Do not publish.
 
@@ -63,20 +74,42 @@ need accounts, credentials, money, or counsel.
 
 | # | Blocker | Owner | Target date | Evidence of done |
 | --- | --- | --- | --- | --- |
-| 1 | Domain + DNS | You | TBD | `APP_FRONTEND_URL` resolves over HTTPS |
-| 2 | Host (single container) | You | TBD | Image runs and `/api/health` is reachable |
-| 3 | Managed PostgreSQL | You | TBD | App boots with `SPRING_DATASOURCE_URL` pointing at it |
-| 4 | Mail provider + SPF/DKIM/DMARC | You | TBD | Verification, reset, and deletion emails arrive in Gmail and Outlook |
-| 5 | Private `JWT_SECRET` | You | TBD | Preflight passes; the image refuses the placeholder |
-| 6 | Stripe live keys, four price IDs, webhook secret | You | TBD | One real low-value purchase and one cancellation |
-| 7 | Entity/counsel + ten legal placeholders | You + counsel | TBD | Preflight prints `PASS` with real legal text |
-| 8 | Backups + one restore drill | You | TBD | Restore timed; last known-good snapshot identified |
-| 9 | Uptime + error alerts | You | TBD | A test alert reaches you |
-| 10 | Analytics (optional) | You | TBD | `VITE_POSTHOG_KEY` passed as a build arg |
-| 11 | Full smoke test | You | TBD | `PRODUCTION-READINESS.md` section 5 is complete |
+| 1 | Domain + DNS | You | Sat 2026-11-07 | `APP_FRONTEND_URL` resolves over HTTPS |
+| 2 | Host (single container) | You | Sat 2026-11-07 | Image runs and `/api/health` is reachable |
+| 3 | Managed PostgreSQL | You | Sun 2026-11-08 | App boots with `SPRING_DATASOURCE_URL` pointing at it |
+| 4 | Mail provider + SPF/DKIM/DMARC | You | Sun 2026-11-08; verify by Tue 2026-11-10 | Verification, reset, and deletion emails arrive in Gmail and Outlook |
+| 5 | Private `JWT_SECRET` | You | Sun 2026-11-08 | Preflight passes; the image refuses the placeholder |
+| 6 | Stripe live keys, four price IDs, webhook secret | You | Fri 2026-11-13 | One real low-value purchase and one cancellation |
+| 7 | Entity/counsel + ten legal placeholders | You + counsel | Start Fri 2026-11-06; drafts by Mon 2026-11-16 | Preflight prints `PASS` with real legal text |
+| 8 | Backups + one restore drill | You | Sat 2026-11-14 | Restore timed; last known-good snapshot identified |
+| 9 | Uptime + error alerts | You | Sat 2026-11-14 | A test alert reaches you |
+| 10 | Analytics (optional) | You | Sat 2026-11-14 | `VITE_POSTHOG_KEY` passed as a build arg |
+| 11 | Full smoke test | You | Mon 2026-11-16 | `PRODUCTION-READINESS.md` section 5 is complete |
+
+These are targets. The only hard dates are the Day 3 and Day 10 gates; if a
+provider's verification is slow, move the target, not the gate.
 
 **Rule:** no new product features during Week 0. The only code changes allowed
 are fixes for a blocker found by the smoke test.
+
+### 3.1 Recommended default stack (override if you prefer)
+
+| Layer | Default | Why | Notes |
+| --- | --- | --- | --- |
+| Domain + DNS | Cloudflare Registrar + Cloudflare DNS | At-cost domain, free DNS, simple TXT records for SPF/DKIM/DMARC | Transfer later if needed |
+| Host | Render (Docker web service) | Single-image Docker, automatic HTTPS, health checks, managed Postgres, simple env vars | Fly.io is the cheaper/more-control alternative; Railway is the fastest demo alternative |
+| Database | Render managed PostgreSQL | Automated backups, TLS, one-click restore | Confirm the plan includes daily backups before launch |
+| Mail | SendGrid | Free tier covers launch volume; API key + SMTP; domain authentication | Postmark is the deliverability upgrade if signup mail lands in spam |
+| Payments | Stripe | Already integrated | Start business verification on Day 0; it can take days |
+| Uptime | Better Stack (free) | External check on `/api/health` | Add an email or SMS alert |
+| Errors | Host-native alerts first | No new SDK is needed to launch | Add Sentry or GlitchTip only if you wire the SDK; do not block launch on it |
+| Analytics | PostHog (optional, after launch) | Funnel events; public project key | Pass as a Docker build arg; leave it off for the first deploy |
+
+**Setup order:** domain → host account → managed Postgres → mail → Stripe →
+JWT secret → `.env.production` → preflight → deploy → smoke test.
+
+Do not buy an annual host plan before the first deploy works. Use monthly
+billing until the smoke test passes.
 
 ---
 
@@ -176,15 +209,14 @@ Keep every message short and specific. No deck on the first touch.
 
 ## 8. Decisions needed from the founder
 
-These change the dates and the order. Defaults are in parentheses.
+**Confirmed 2026-11-06:** full-time (40+), 3–6 months runway, nothing deployed,
+pre-seed under $500k. Traction was not answered; planning assumes none.
+
+The remaining decisions:
 
 | Decision | Why it matters | Options / default |
 | --- | --- | --- |
-| Hours per week | The plan assumes full-time; below ~25 hours/week, double the calendar | Full-time / 25–40 / 10–25 |
-| Runway and monthly burn | Sets the raise deadline and the maximum time before revenue | Months of runway |
-| Current deployment status | Changes Week 0 from “deploy” to “verify” | Nothing / local / staging / live |
-| Existing users, waitlist, revenue, design partners | Changes Week 2 from “launch” to “convert” | Counts and names |
-| Target raise | Sizes the investor list and the memo | Pre-seed amount and use of funds |
+| Traction (confirm) | Changes Week 2 from a cold start to conversion | None / waitlist / users / revenue |
 | Entity status | Blocks the legal pages and Stripe verification | Not formed / in progress / formed |
 | Domain, host, mail provider, Stripe status | Picks the Week 0 account sequence | Any preference |
 | Legal details | The ten placeholders in `Terms.tsx` and `Privacy.tsx` | Entity name, registered address, privacy/legal contacts, postal address, EU/UK representative, currency, liability floor, jurisdiction, venue — or a counsel timeline |
@@ -214,11 +246,22 @@ the current text.
 
 ## 10. 72-hour checklist
 
-- [ ] Confirm the decisions in section 8.
+### Daily plan
+
+| Date | Focus | Done means |
+| --- | --- | --- |
+| Fri 2026-11-06 | Decisions, ICP/wedge, entity/counsel, metrics sheet | Section 8 confirmed; counsel contacted; metrics sheet created |
+| Sat 2026-11-07 | Domain, host, Stripe account, five calls, memo skeleton | Accounts created; calls requested; memo skeleton drafted |
+| Sun 2026-11-08 | Postgres, mail provider, JWT secret, env file | Database and mail credentials in hand; preflight run |
+| Mon 2026-11-09 | Day 3 gate | Blocker table dated; five calls booked; deploy path walked |
+
+### Checklist
+
+- [ ] Confirm the remaining decisions in section 8.
 - [ ] Write the final ICP and wedge sentences.
 - [ ] Create the domain, mail, hosting, managed Postgres, and Stripe accounts.
 - [ ] Start the entity/counsel conversation.
-- [ ] Book five user calls for Week 2.
+- [ ] Book five user calls for Week 2 (2026-11-17 to 2026-11-23).
 - [ ] Create the metrics sheet.
 - [ ] Draft the one-page investor memo skeleton (placeholders are fine).
 - [ ] Fill `.env.production` from the template and run the preflight. Expect

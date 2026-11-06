@@ -4,7 +4,7 @@
 > move this file out first.
 
 **Owner:** Umar  
-**Start:** Day 0 = the day you confirm the assumptions below  
+**Start:** Day 0 = 2026-11-06 (confirmed)  
 **Horizon:** 45 days to a launch + a fundable evidence pack  
 **Goal:** A live product with paying users and a warm investor pipeline — not a
 feature-complete demo.
@@ -27,21 +27,50 @@ feature-complete demo.
       passes the production guard, serves the SPA, and reports healthy.
 - [x] Committed and pushed as `a7ba752`.
 
+### 2026-11-06 — Week 0 started
+
+- [x] Inputs confirmed: full-time (40+ hours/week), 3–6 months runway, nothing
+      deployed, pre-seed raise under $500k.
+- [ ] Traction was not answered; planning assumes none until confirmed.
+- [x] Calendar fixed: Day 0 = 2026-11-06; Day 45 = 2026-12-21; Day 60 =
+      2027-01-05.
+- [x] Week 0 brief created in `WEEK-0-BRIEF.md`.
+
 ---
 
-## 0. Assumptions (correct these before Day 1)
+## 0. Assumptions (confirmed 2026-11-06)
 
-The plan below assumes:
+- **Hours:** full-time, 40+ hours/week. The 45-day calendar applies as written.
+- **Runway:** 3–6 months. The Day 45 gate is a hard decision point, not a soft
+  checkpoint. If runway is closer to 3 months, do not extend the launch phase by
+  30 days without cutting burn first.
+- **Deployment:** nothing is deployed. Week 0 includes the first real deploy.
+- **Traction:** not answered. Planning assumes none; if users, a waitlist, or
+  design partners already exist, Week 2 becomes conversion rather than a
+  cold-start launch.
+- **Raise:** pre-seed under $500k. The target list is angels/operators plus a
+  small number of pre-seed funds, not a broad fund process.
+- **Product:** feature-complete enough to launch; production hardening is the
+  remaining engineering work.
+- **Budget:** small budget for contractors and infrastructure, not for a team.
 
-- You are a solo founder working on this roughly full-time.
-- The product is feature-complete enough to launch; production hardening is the
-  remaining work.
-- You do **not** yet have meaningful traction (users, revenue, or a waitlist).
-- You are targeting a **pre-seed** raise, not a priced Series A.
-- You have a small budget for contractors and infrastructure, not for a team.
+If any of these change, the timeline changes. The biggest variable is hours per
+week: below ~25 hours/week, double the calendar and keep the same order.
 
-If any of these are wrong, the timeline changes. The biggest variable is hours
-per week: below ~25 hours/week, double the calendar and keep the same order.
+### Calendar
+
+| Gate | Date | Week |
+| --- | --- | --- |
+| Day 0 — inputs confirmed | Fri 2026-11-06 | Week 0 |
+| Day 3 — ICP, wedge, blocker list, accounts, 5 calls booked | Mon 2026-11-09 | Week 0 |
+| Day 10 — a stranger completes the full flow | Mon 2026-11-16 | Week 1 |
+| Day 24 — 20 activated, 3 paying | Mon 2026-11-30 | Week 3 |
+| Day 45 — 5 paying, 25% week-1 retention, 2 testimonials | Mon 2026-12-21 | Week 6 |
+| Day 60 — 20 conversations, 5 serious, 1 lead | Tue 2027-01-05 | Post-plan |
+
+Week 2 is 2026-11-17 to 2026-11-23. Week 3 is 2026-11-24 to 2026-11-30. Week 4
+is 2026-12-01 to 2026-12-07. Week 5 is 2026-12-08 to 2026-12-14. Week 6 is
+2026-12-15 to 2026-12-21.
 
 ---
 
