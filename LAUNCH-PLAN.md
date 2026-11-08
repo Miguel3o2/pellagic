@@ -49,6 +49,10 @@ feature-complete demo.
       may draft all questions, including sensitive/legal, with explicit per-item
       confirmation. No silent legal attestations. See
       `AUTONOMOUS-APPLICATIONS.md`.
+- [x] Guardrail policy layer implemented: deterministic question classifier,
+      evidence-bound resume/answer validator, conservative submit policy, and a
+      fake AI provider for tests. Sensitive/legal questions require explicit
+      per-item confirmation; legal attestations are never auto-checked.
 - [ ] Still open: rollout scope (design partners/allowlist first) and the AI
       provider/cost cap.
 

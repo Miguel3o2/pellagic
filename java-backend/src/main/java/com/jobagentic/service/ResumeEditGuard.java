@@ -143,6 +143,15 @@ public final class ResumeEditGuard {
     }
 
     /**
+     * The content words in a piece of text: lowercase, two characters or more,
+     * with function words removed. The application guard uses the same notion
+     * of a claim word, so the two checks cannot drift apart.
+     */
+    public static Set<String> contentWords(String text) {
+        return words(text == null ? "" : text);
+    }
+
+    /**
      * The reasons this draft may not be shown as a resume, in words a user can
      * read. Empty means the draft only adds, and marks what it adds.
      */
