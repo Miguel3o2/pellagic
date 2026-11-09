@@ -172,6 +172,10 @@ Track one primary number per week and one guardrail. Everything else is context.
 
 Ask five people in the ICP, not friends who will be polite. Book 20 minutes.
 
+> The full one-sentence, 30-second, 2-minute, demo, audience, and objection
+> script is in `PRODUCT-EXPLAINER.md`. Use it for the call and for any warm
+> introduction; do not read it aloud.
+
 **Script (do not pitch in the first 10 minutes):**
 
 1. “Walk me through your last three applications. What did you do before you

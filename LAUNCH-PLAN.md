@@ -301,7 +301,8 @@ cancel.
 ### Week 2 (Days 11–17): Soft launch
 
 - [ ] Onboard 5 design partners personally.
-- [ ] Launch to warm network and 2–3 communities.
+- [ ] Launch to warm network and 2–3 communities. Use the wording in
+      `PRODUCT-EXPLAINER.md`; record which sentence gets a reply.
 - [ ] Run 10 user calls; record where they hesitate.
 - [ ] Instrument the funnel: visit → signup → verify → first evaluation →
       second evaluation → paid.
