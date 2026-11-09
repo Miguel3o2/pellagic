@@ -17,6 +17,12 @@ import java.util.Set;
  * <p>Sensitive EEO questions are not in the bank until the profile stores those
  * preferences. A model must never infer a protected characteristic from a name
  * or a resume.
+ *
+ * <p>Legal attestations are also not in the bank. The actual wording belongs to
+ * the employer's form, and the extension stops on a real required legal
+ * checkbox. Pre-loading a generic attestation would make every review ask the
+ * user to confirm a statement that may not be on the page. The composer still
+ * handles a legal question when a session supplies the real label.
  */
 public final class QuestionBank {
 
@@ -41,9 +47,6 @@ public final class QuestionBank {
         add(questions, "Are you authorized to work in this country?", "text", List.of(), false, "workAuthorized");
         add(questions, "Will you now or in the future require sponsorship?", "text", List.of(), false, "requiresSponsorship");
         add(questions, "How did you hear about us?", "text", List.of(), false, "heardAboutUs");
-        add(questions, "I certify that the information provided in this application is true and complete.",
-            "checkbox", List.of("I certify"), true, null);
-        add(questions, "I consent to a background check.", "checkbox", List.of("I consent"), true, null);
         return dedupe(questions);
     }
 

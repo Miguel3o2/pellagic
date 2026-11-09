@@ -309,6 +309,11 @@ Add run events:
   frozen answer bank, fills confirmed answers, and stops on an unconfirmed
   sensitive question. It never clicks a legal checkbox; a required legal
   checkbox is a block that brings the tab forward.
+- The default question bank excludes sensitive EEO questions and generic legal
+  attestations. A generic attestation would make every review ask the user to
+  confirm a statement that may not be on the page. The extension stops on the
+  actual legal checkbox; the composer handles a legal question only when a
+  session supplies the real label.
 - A rejected model draft is all-or-nothing: the packet keeps the original resume
   and no answers. The tests in `ApplicationComposerTest` and `AutomationTest`
   pin these rules.
@@ -447,16 +452,22 @@ no legal surprises, and a measured interview rate.
 
 ## 13. Engineering tasks
 
-1. Add `ApplicationComposer`, `AIProvider`, `EvidenceValidator`,
+1. [x] Add `ApplicationComposer`, `AIProvider`, `EvidenceValidator`,
    `QuestionClassifier`, `SubmitPolicy`, `ComposerProperties`.
-2. Extend `ApplicationPacket` and `ApplicationAnswer`; keep the hash covering the
-   new fields.
-3. Add the compose endpoint and the session-time question endpoint.
-4. Add the review UI with diff, evidence, flags and edit/approve.
-5. Add extension question extraction and answer filling.
-6. Add auto-submit settings, allowlist, pause and audit page.
-7. Add cost ledger and token caps.
-8. Add tests:
+2. [x] Extend `ApplicationPacket` and `ApplicationAnswer`; keep the hash covering
+   the new fields.
+3. [~] Add the compose endpoint and the session-time question endpoint. The
+   composer runs inside `ApplicationService.prepare`; the extension extracts the
+   real form questions at claim time and matches the frozen bank. A manual
+   recompose endpoint and a session-time draft endpoint remain future work; both
+   would need a second review before release.
+4. [x] Add the review UI with diff, evidence, flags and edit/approve.
+5. [x] Add extension question extraction and answer filling.
+6. [ ] Add auto-submit settings, allowlist, pause and audit page. Deferred: the
+   product is prepare + review only.
+7. [~] Add cost ledger and token caps. The per-composition cap is implemented;
+   the ledger is not.
+8. [x] Add tests:
    - no new facts;
    - no invented skills;
    - sensitive questions require explicit confirmation;
@@ -467,8 +478,10 @@ no legal surprises, and a measured interview rate.
    - packet hash changes when a change is accepted;
    - auto-submit refuses on every flag;
    - kill switch stops claims.
-9. Update the Terms, Privacy, DPA and counsel brief.
-10. Run a design-partner pilot with review required.
+9. [~] Update the Terms, Privacy, DPA and counsel brief. The counsel brief is
+   updated; the public pages still need real legal details and counsel review.
+10. [ ] Run a design-partner pilot with review required. Blocked on design
+    partners and a live deployment.
 
 ---
 

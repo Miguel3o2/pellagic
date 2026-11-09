@@ -161,6 +161,13 @@ class ApplicationComposerTest {
 
     @Test
     void aLegalAttestationIsKeptForTheUserButNeverConfirmed() {
+        ComposeQuestion attestation = new ComposeQuestion(
+            "I certify that the information provided in this application is true and complete.",
+            "checkbox",
+            List.of("I certify"),
+            true,
+            QuestionKind.LEGAL_ATTESTATION,
+            null);
         String response = """
             {
               "answers": [{
@@ -173,18 +180,26 @@ class ApplicationComposerTest {
             }
             """;
 
-        ComposeResult result = composer(enabled(), new FakeAIProvider(response)).compose(request(List.of()));
+        ComposeResult result = composer(enabled(), new FakeAIProvider(response))
+            .compose(request(List.of(attestation)));
 
         assertEquals("COMPOSED", result.compositionStatus());
-        ApplicationAnswer legal = result.answers().stream()
-            .filter(item -> "LEGAL_ATTESTATION".equals(item.questionKind()))
-            .findFirst()
-            .orElseThrow();
+        assertEquals(1, result.answers().size());
+        ApplicationAnswer legal = result.answers().get(0);
         assertEquals("", legal.answer(), "the model may not write a legal attestation");
         assertFalse(legal.explicitlyConfirmed());
         assertTrue(legal.flags().contains("requires_confirmation"));
         assertTrue(legal.flags().contains("legal_attestation_requires_user_action"));
         assertTrue(legal.requiresUserReview());
+    }
+
+    @Test
+    void theDefaultBankDoesNotPreloadLegalAttestations() {
+        List<ComposeQuestion> questions = new QuestionBank()
+            .forJob("Staff ML Engineer", "Northwind", POSTING);
+
+        assertTrue(questions.stream().noneMatch(question -> question.kind() == QuestionKind.LEGAL_ATTESTATION),
+            "a generic legal attestation would make every review ask for an unnecessary confirmation");
     }
 
     @Test

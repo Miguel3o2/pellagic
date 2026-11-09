@@ -122,3 +122,7 @@ in **[months]**.
 - [ ] A 10-slide deck and a 30–40 name target list with warm paths.
 
 **Contact:** [name] · [email] · [calendar link]
+
+> The collection plan, metric definitions, artifact checklist, and data-room
+> index are in `INVESTOR-EVIDENCE-PACK.md`. Use it to fill sections 4 and 5; do
+> not estimate a number that the pack does not measure.

@@ -339,7 +339,8 @@ cancel.
 - [ ] Build the 10-slide deck.
 - [ ] Build the target list with warm paths.
 - [ ] Prepare the data room: entity, cap table, IP assignment, financial model,
-      metrics, legal docs, security review.
+      metrics, legal docs, security review. The index and weekly collection
+      routine are already drafted in `INVESTOR-EVIDENCE-PACK.md`.
 - [ ] Draft three outreach templates: warm intro request, direct angel, fund.
 - [ ] Rehearse the 60-second and 5-minute pitch.
 
