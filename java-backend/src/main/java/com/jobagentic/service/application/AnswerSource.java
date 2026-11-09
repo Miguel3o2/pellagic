@@ -5,5 +5,6 @@ public enum AnswerSource {
     RESUME,
     PROFILE,
     JOB_POSTING,
-    MODEL
+    MODEL,
+    USER
 }

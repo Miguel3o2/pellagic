@@ -703,9 +703,36 @@ export interface AutomationTask {
   updatedAt: string | null
 }
 
+export type AnswerSource = 'RESUME' | 'PROFILE' | 'JOB_POSTING' | 'MODEL' | 'USER'
+
+export type QuestionKind =
+  | 'PROFILE_FACT'
+  | 'ELIGIBILITY'
+  | 'FREE_TEXT'
+  | 'SENSITIVE'
+  | 'LEGAL_ATTESTATION'
+  | 'FILE_UPLOAD'
+  | 'UNKNOWN'
+
 export interface ApplicationAnswer {
   question: string
   answer: string
+  source?: AnswerSource
+  evidence?: string[]
+  confidence?: number
+  questionKind?: QuestionKind
+  explicitlyConfirmed?: boolean
+  flags?: string[]
+  requiresUserReview?: boolean
+}
+
+export interface PacketChange {
+  kind: string
+  before: string
+  after: string
+  evidence: string | null
+  confidence: number
+  requiresUserAcceptance: boolean
 }
 
 export interface ApplicationPacket {
@@ -722,6 +749,15 @@ export interface ApplicationPacket {
   answers: ApplicationAnswer[]
   channel: string
   preparedAt: string | null
+  changes?: PacketChange[]
+  flags?: string[]
+  composerVersion?: string | null
+  model?: string | null
+  promptVersion?: string | null
+  tokenCost?: number | null
+  composedAt?: string | null
+  compositionStatus?: string
+  validationViolations?: string[]
 }
 
 export interface ApplicationRun {
@@ -764,10 +800,14 @@ export function getAutomationTask(id: number) {
   )
 }
 
-export function approveAutomationTask(id: number) {
+export function approveAutomationTask(id: number, confirmedAnswers: number[] = []) {
   return authedRequest<AutomationTask>(
     `/api/automation/tasks/${id}/approve`,
-    { method: 'POST' },
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confirmedAnswers }),
+    },
     'Could not approve that packet'
   )
 }

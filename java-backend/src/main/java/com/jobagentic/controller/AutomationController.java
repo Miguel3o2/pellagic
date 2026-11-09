@@ -1,6 +1,7 @@
 package com.jobagentic.controller;
 
 import com.jobagentic.dto.ApplicationTaskResponse;
+import com.jobagentic.dto.ApproveApplicationRequest;
 import com.jobagentic.dto.AutomationTaskDetailResponse;
 import com.jobagentic.dto.ErrorResponse;
 import com.jobagentic.dto.FailApplicationRequest;
@@ -70,12 +71,15 @@ public class AutomationController {
 
     /** Releases a packet that was frozen under the review gate. */
     @PostMapping("/tasks/{id}/approve")
-    public ResponseEntity<?> approve(Authentication authentication, @PathVariable Long id) {
+    public ResponseEntity<?> approve(Authentication authentication,
+                                     @PathVariable Long id,
+                                     @Valid @RequestBody(required = false) ApproveApplicationRequest request) {
         User user = currentUser(authentication);
         if (user == null) {
             return sessionGone();
         }
-        Optional<ApplicationTaskResponse> task = automationService.approve(user.getId(), id);
+        java.util.List<Integer> confirmed = request == null ? java.util.List.of() : request.getConfirmedAnswers();
+        Optional<ApplicationTaskResponse> task = automationService.approve(user.getId(), id, confirmed);
         if (task.isEmpty()) {
             return notFound(id);
         }

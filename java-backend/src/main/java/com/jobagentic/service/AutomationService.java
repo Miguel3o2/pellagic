@@ -5,7 +5,9 @@ import com.jobagentic.dto.ApplicationRunResponse;
 import com.jobagentic.dto.ApplicationTaskResponse;
 import com.jobagentic.dto.AutomationTaskDetailResponse;
 import com.jobagentic.exception.ConflictException;
+import com.jobagentic.model.ApplicationAnswer;
 import com.jobagentic.model.ApplicationChannel;
+import com.jobagentic.model.ApplicationPacket;
 import com.jobagentic.model.ApplicationState;
 import com.jobagentic.model.ApplicationTask;
 import com.jobagentic.model.ApplicationTaskState;
@@ -252,6 +254,24 @@ public class AutomationService {
      */
     @Transactional
     public Optional<ApplicationTaskResponse> approve(Long userId, Long taskId) {
+        return approve(userId, taskId, List.of());
+    }
+
+    /**
+     * Releases a reviewed packet to the browser.
+     *
+     * <p>{@code confirmedAnswers} names the sensitive or legal entries the
+     * customer confirmed in the drawer. The packet is re-frozen first, so the
+     * run's hash covers the confirmed version. A sensitive or legal answer that
+     * is still unconfirmed refuses the approval; the model cannot confirm one,
+     * and neither can an empty request body.
+     */
+    @Transactional
+    public Optional<ApplicationTaskResponse> approve(
+        Long userId,
+        Long taskId,
+        List<Integer> confirmedAnswers
+    ) {
         ApplicationTask task = tasks.findByIdAndUserId(taskId, userId).orElse(null);
         if (task == null) {
             return Optional.empty();
@@ -264,13 +284,41 @@ public class AutomationService {
         if (state != ApplicationTaskState.PENDING_APPROVAL) {
             throw new ConflictException("This task is " + state + ". It is not waiting for approval.");
         }
-        if (task.getRunId() == null || applications.find(userId, task.getRunId()).isEmpty()) {
+        if (task.getRunId() == null) {
             throw new ConflictException("The packet behind this task no longer exists.");
+        }
+
+        ApplicationRunDetailResponse application = applications.find(userId, task.getRunId())
+            .orElseThrow(() -> new ConflictException("The packet behind this task no longer exists."));
+        if (confirmedAnswers != null && !confirmedAnswers.isEmpty()) {
+            application = applications.confirmAnswers(userId, task.getRunId(), confirmedAnswers)
+                .orElseThrow(() -> new ConflictException("The packet behind this task no longer exists."));
+        }
+        if (hasUnconfirmedSensitiveOrLegal(application.getPacket())) {
+            throw new ConflictException(
+                "Confirm each sensitive or legal answer in the packet before approving it.");
         }
 
         task.setState(ApplicationTaskState.QUEUED.name());
         task.setLastError(null);
         return Optional.of(toResponse(tasks.save(task)));
+    }
+
+    private static boolean hasUnconfirmedSensitiveOrLegal(ApplicationPacket packet) {
+        if (packet == null || packet.answers() == null) {
+            return false;
+        }
+        for (ApplicationAnswer answer : packet.answers()) {
+            if (answer == null) {
+                continue;
+            }
+            boolean sensitiveOrLegal = "SENSITIVE".equals(answer.questionKind())
+                || "LEGAL_ATTESTATION".equals(answer.questionKind());
+            if (sensitiveOrLegal && !answer.explicitlyConfirmed()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

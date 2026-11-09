@@ -2,6 +2,9 @@ package com.jobagentic.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jobagentic.model.ApplicationAnswer;
+import com.jobagentic.model.ApplicationPacket;
+import com.jobagentic.model.ApplicationRun;
 import com.jobagentic.model.ApplicationTask;
 import com.jobagentic.model.Subscription;
 import com.jobagentic.model.SubscriptionPlan;
@@ -14,6 +17,7 @@ import com.jobagentic.repository.SubscriptionRepository;
 import com.jobagentic.repository.UserRepository;
 import com.jobagentic.service.AutomationService;
 import com.jobagentic.service.JWTService;
+import com.jobagentic.util.Hashes;
 import com.jobagentic.util.Timestamps;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,6 +36,8 @@ import java.util.Map;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -211,6 +217,65 @@ class AutomationTest {
         JsonNode claimed = claim(bearer);
         assertEquals("CLAIMED", claimed.get("task").get("state").asText());
         assertEquals(taskId, claimed.get("task").get("id").asLong());
+    }
+
+    @Test
+    void aSensitiveOrLegalAnswerMustBeConfirmedBeforeThePacketCanBeReleased() throws Exception {
+        User user = createLocalUser("auto-confirm@example.com");
+        String bearer = bearer(user);
+        saveResume(bearer);
+        saveRole(bearer, "Staff ML Engineer", "Northwind", 88, "auto-confirm");
+        subscribe(user, SubscriptionPlan.STARTER, true, true);
+        automationService.sweep();
+
+        String taskResponse = mockMvc.perform(get("/api/automation/tasks")
+                .header("Authorization", bearer))
+            .andExpect(jsonPath("$", hasSize(1)))
+            .andReturn().getResponse().getContentAsString();
+        JsonNode task = objectMapper.readTree(taskResponse).get(0);
+        long taskId = task.get("id").asLong();
+
+        // Put an unconfirmed legal attestation into the frozen packet, the way the
+        // composer does when it drafts every question but leaves legal text blank.
+        ApplicationRun run = applicationRunRepository.findById(task.get("runId").asLong()).orElseThrow();
+        ApplicationPacket packet = objectMapper.readValue(run.getPacketJson(), ApplicationPacket.class);
+        ApplicationAnswer legal = new ApplicationAnswer(
+            "I certify that the information provided in this application is true and complete.",
+            "",
+            "MODEL",
+            List.of(),
+            0.0,
+            "LEGAL_ATTESTATION",
+            false,
+            List.of("requires_confirmation", "legal_attestation_requires_user_action", "requires_user_input"),
+            true);
+        String json = objectMapper.writeValueAsString(packet.withAnswers(List.of(legal)));
+        String oldHash = run.getPacketHash();
+        run.setPacketJson(json);
+        run.setPacketHash(Hashes.sha256(json));
+        applicationRunRepository.save(run);
+
+        // An empty approval cannot release a packet with an unconfirmed legal item.
+        mockMvc.perform(post("/api/automation/tasks/" + taskId + "/approve")
+                .header("Authorization", bearer))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.message", containsString("Confirm each sensitive or legal answer")));
+        assertEquals("PENDING_APPROVAL", stateOf(taskId));
+
+        // Confirming the item re-freezes the packet and releases the task.
+        mockMvc.perform(post("/api/automation/tasks/" + taskId + "/approve")
+                .header("Authorization", bearer)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"confirmedAnswers\":[0]}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.state").value("QUEUED"));
+
+        JsonNode detail = objectMapper.readTree(mockMvc.perform(get("/api/automation/tasks/" + taskId)
+                .header("Authorization", bearer))
+            .andReturn().getResponse().getContentAsString());
+        assertTrue(detail.get("application").get("packet").get("answers").get(0)
+            .get("explicitlyConfirmed").asBoolean());
+        assertNotEquals(oldHash, detail.get("application").get("run").get("packetHash").asText());
     }
 
     @Test

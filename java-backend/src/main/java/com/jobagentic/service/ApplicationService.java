@@ -9,8 +9,10 @@ import com.jobagentic.dto.ApplicationRunResponse;
 import com.jobagentic.dto.CoverLetterRequest;
 import com.jobagentic.dto.CoverLetterResponse;
 import com.jobagentic.exception.ConflictException;
+import com.jobagentic.model.ApplicationAnswer;
 import com.jobagentic.model.ApplicationChannel;
 import com.jobagentic.model.ApplicationPacket;
+import com.jobagentic.model.ApplicationProfile;
 import com.jobagentic.model.ApplicationRun;
 import com.jobagentic.model.ApplicationRunEvent;
 import com.jobagentic.model.ApplicationRunEventKind;
@@ -19,19 +21,28 @@ import com.jobagentic.model.EvaluationReport;
 import com.jobagentic.model.Resume;
 import com.jobagentic.model.TrackedJob;
 import com.jobagentic.model.User;
+import com.jobagentic.repository.ApplicationProfileRepository;
 import com.jobagentic.repository.ApplicationRunEventRepository;
 import com.jobagentic.repository.ApplicationRunRepository;
 import com.jobagentic.repository.ResumeRepository;
 import com.jobagentic.repository.TrackedJobRepository;
 import com.jobagentic.repository.UserRepository;
+import com.jobagentic.service.application.ApplicationComposer;
+import com.jobagentic.service.application.ComposeRequest;
+import com.jobagentic.service.application.ComposeResult;
 import com.jobagentic.util.Hashes;
 import com.jobagentic.util.Timestamps;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Applications: prepared, authorised, then reported.
@@ -62,8 +73,10 @@ public class ApplicationService {
     private final TrackedJobRepository trackedJobs;
     private final ResumeRepository resumes;
     private final UserRepository users;
+    private final ApplicationProfileRepository profiles;
     private final CoverLetterService coverLetters;
     private final TrackedJobService trackedJobService;
+    private final ApplicationComposer composer;
     private final ObjectMapper objectMapper;
 
     public ApplicationService(ApplicationRunRepository runs,
@@ -71,16 +84,20 @@ public class ApplicationService {
                               TrackedJobRepository trackedJobs,
                               ResumeRepository resumes,
                               UserRepository users,
+                              ApplicationProfileRepository profiles,
                               CoverLetterService coverLetters,
                               TrackedJobService trackedJobService,
+                              ApplicationComposer composer,
                               ObjectMapper objectMapper) {
         this.runs = runs;
         this.events = events;
         this.trackedJobs = trackedJobs;
         this.resumes = resumes;
         this.users = users;
+        this.profiles = profiles;
         this.coverLetters = coverLetters;
         this.trackedJobService = trackedJobService;
+        this.composer = composer;
         this.objectMapper = objectMapper;
     }
 
@@ -166,11 +183,23 @@ public class ApplicationService {
             throw new ConflictException("The report saved for this role cannot be read. Score it again.");
         }
 
-        String candidateName = users.findById(userId).map(User::getName).orElse(null);
+        User user = users.findById(userId).orElse(null);
+        String candidateName = user == null ? null : user.getName();
         CoverLetterResponse letter = coverLetters.draft(CoverLetterRequest.builder()
             .report(report)
             .candidateName(candidateName)
             .build());
+
+        ComposeResult composed = composer.compose(new ComposeRequest(
+            resume.getContent(),
+            profileMap(userId, user),
+            job.getJobTitle(),
+            job.getCompany(),
+            job.getJobDescription(),
+            List.of()));
+        String resumeContent = composed.resumeText() == null || composed.resumeText().isBlank()
+            ? resume.getContent()
+            : composed.resumeText();
 
         LocalDateTime now = Timestamps.now();
         ApplicationPacket packet = new ApplicationPacket(
@@ -181,12 +210,21 @@ public class ApplicationService {
             job.getJobUrl(),
             resume.getId(),
             resume.getName(),
-            resume.getContent(),
-            resume.getContentHash(),
+            resumeContent,
+            Hashes.sha256(resumeContent),
             letter.getLetter(),
-            List.of(),
+            composed.answers(),
             channel,
-            now);
+            now,
+            composed.changes(),
+            composed.flags(),
+            composed.composerVersion(),
+            composed.model(),
+            composed.promptVersion(),
+            composed.tokenCost(),
+            now,
+            composed.compositionStatus(),
+            composed.validationViolations());
 
         String json = writePacket(packet);
         ApplicationRun run = ApplicationRun.builder()
@@ -203,6 +241,17 @@ public class ApplicationService {
             .build();
 
         ApplicationRun saved = runs.save(run);
+        if ("COMPOSED".equals(composed.compositionStatus())) {
+            record(userId, saved, ApplicationRunEventKind.COMPOSED, null, ApplicationState.PREPARED,
+                "AI composed " + composed.changes().size() + " resume change(s) and "
+                    + composed.answers().size() + " answer(s) for review.");
+        } else if ("FALLBACK".equals(composed.compositionStatus())) {
+            String detail = composed.validationViolations().isEmpty()
+                ? String.join("; ", composed.flags())
+                : String.join("; ", composed.validationViolations());
+            record(userId, saved, ApplicationRunEventKind.COMPOSITION_FAILED, null, ApplicationState.PREPARED,
+                "AI composition fell back to the deterministic packet: " + trimDetail(detail));
+        }
         record(userId, saved, ApplicationRunEventKind.PREPARED, null, ApplicationState.PREPARED,
             "Packet prepared for review.");
         return Optional.of(new Prepared(toDetail(saved), true));
@@ -232,6 +281,63 @@ public class ApplicationService {
         ApplicationRun stored = runs.save(run);
         record(userId, stored, ApplicationRunEventKind.CONFIRMED, ApplicationState.PREPARED,
             ApplicationState.CONFIRMED, "Authorised by the customer.");
+        return Optional.of(toDetail(stored));
+    }
+
+    /**
+     * Confirms individual sensitive or legal answers and re-freezes the packet.
+     *
+     * <p>Changing a confirmation changes the packet bytes, so the run's hash is
+     * replaced in the same transaction. The review screen must reload the packet
+     * after this call; approving the old hash would authorise a different
+     * document. Ordinary answers are ignored here: this is a per-item
+     * confirmation, not a bulk approval.
+     */
+    @Transactional
+    public Optional<ApplicationRunDetailResponse> confirmAnswers(
+        Long userId,
+        Long id,
+        List<Integer> confirmedIndexes
+    ) {
+        ApplicationRun run = runs.findByIdAndUserId(id, userId).orElse(null);
+        if (run == null) {
+            return Optional.empty();
+        }
+        if (!ApplicationState.PREPARED.name().equals(run.getState())
+            && !ApplicationState.CONFIRMED.name().equals(run.getState())) {
+            throw new ConflictException("This application is " + run.getState()
+                + ". Only a prepared or confirmed application can be revised.");
+        }
+        if (confirmedIndexes == null || confirmedIndexes.isEmpty()) {
+            return Optional.of(toDetail(run));
+        }
+
+        ApplicationPacket packet = readPacket(run.getPacketJson());
+        List<ApplicationAnswer> answers = new ArrayList<>(packet.answers());
+        Set<Integer> indexes = new LinkedHashSet<>(confirmedIndexes);
+        boolean changed = false;
+        for (Integer index : indexes) {
+            if (index == null || index < 0 || index >= answers.size()) {
+                throw new IllegalArgumentException("Answer " + index + " is not part of this packet.");
+            }
+            ApplicationAnswer answer = answers.get(index);
+            if (requiresConfirmation(answer) && !answer.explicitlyConfirmed()) {
+                answers.set(index, answer.withConfirmation(true));
+                changed = true;
+            }
+        }
+        if (!changed) {
+            return Optional.of(toDetail(run));
+        }
+
+        ApplicationPacket updated = packet.withAnswers(answers);
+        String json = writePacket(updated);
+        ApplicationState state = ApplicationState.valueOf(run.getState());
+        run.setPacketHash(Hashes.sha256(json));
+        run.setPacketJson(json);
+        ApplicationRun stored = runs.save(run);
+        record(userId, stored, ApplicationRunEventKind.USER_EDITED_PACKET, state, state,
+            "Sensitive or legal answers confirmed for review.");
         return Optional.of(toDetail(stored));
     }
 
@@ -312,6 +418,73 @@ public class ApplicationService {
         if (!expected.name().equals(run.getState())) {
             throw new ConflictException(message);
         }
+    }
+
+    /**
+     * The profile as the composer sees it: one flat map, with the account's
+     * name and email included. Only values the customer actually saved are put
+     * in the map. A missing key is the signal that the composer must leave the
+     * question for the user rather than guess.
+     */
+    private Map<String, String> profileMap(Long userId, User user) {
+        Map<String, String> map = new LinkedHashMap<>();
+        if (user != null) {
+            put(map, "email", user.getEmail());
+            put(map, "name", user.getName());
+        }
+        ApplicationProfile profile = profiles.findByUserId(userId).orElse(null);
+        if (profile != null) {
+            put(map, "firstName", profile.getFirstName());
+            put(map, "lastName", profile.getLastName());
+            put(map, "phone", profile.getPhone());
+            put(map, "location", profile.getLocation());
+            put(map, "linkedinUrl", profile.getLinkedinUrl());
+            put(map, "githubUrl", profile.getGithubUrl());
+            put(map, "websiteUrl", profile.getWebsiteUrl());
+            put(map, "workAuthorized", humanPreference(profile.getWorkAuthorized()));
+            put(map, "requiresSponsorship", humanPreference(profile.getRequiresSponsorship()));
+            put(map, "salaryExpectation", profile.getSalaryExpectation());
+            put(map, "noticePeriod", profile.getNoticePeriod());
+            put(map, "heardAboutUs", profile.getHeardAboutUs());
+        }
+        return map;
+    }
+
+    private static void put(Map<String, String> map, String key, String value) {
+        if (value != null && !value.isBlank()) {
+            map.put(key, value.strip());
+        }
+    }
+
+    /**
+     * Turns the stored three-state answer into the words a form shows. The
+     * composer and the evidence checker both compare text, so "PREFER_NOT_TO_SAY"
+     * has to become "Prefer not to say" before either sees it.
+     */
+    private static String humanPreference(String value) {
+        if (value == null) {
+            return null;
+        }
+        return switch (value) {
+            case "YES" -> "Yes";
+            case "NO" -> "No";
+            case "PREFER_NOT_TO_SAY" -> "Prefer not to say";
+            default -> value;
+        };
+    }
+
+    private static boolean requiresConfirmation(ApplicationAnswer answer) {
+        return answer != null
+            && ("SENSITIVE".equals(answer.questionKind())
+                || "LEGAL_ATTESTATION".equals(answer.questionKind()));
+    }
+
+    private static String trimDetail(String value) {
+        if (value == null) {
+            return "";
+        }
+        String text = value.strip();
+        return text.length() <= 500 ? text : text.substring(0, 497) + "...";
     }
 
     private String writePacket(ApplicationPacket packet) {

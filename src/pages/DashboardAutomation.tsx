@@ -8,6 +8,7 @@ import {
   listAutomationTasks,
   setAutomation,
   skipAutomationTask,
+  type ApplicationAnswer,
   type AutomationTask,
   type AutomationTaskDetail,
   type AutomationTaskState,
@@ -254,14 +255,21 @@ export default function DashboardAutomation() {
     setSkipReason('')
   }, [])
 
-  async function approvePacket() {
+  async function approvePacket(confirmedAnswers: number[]) {
     if (!detail) return
     setBusy('approve')
     setNote(null)
     try {
-      const updated = await approveAutomationTask(detail.task.id)
+      const updated = await approveAutomationTask(detail.task.id, confirmedAnswers)
       setTasks((rows) => rows?.map((row) => (row.id === updated.id ? updated : row)) ?? rows)
-      setDetail((current) => (current ? { ...current, task: updated } : current))
+      // Confirming a sensitive or legal answer re-freezes the packet and
+      // replaces the run hash. Reload so the drawer shows the packet that was
+      // actually released, not the pre-confirmation version.
+      try {
+        setDetail(await getAutomationTask(updated.id))
+      } catch {
+        setDetail((current) => (current ? { ...current, task: updated } : current))
+      }
       track('packet_approved', { task_id: updated.id, job_title: updated.jobTitle })
       setNote({
         tone: 'ok',
@@ -598,7 +606,7 @@ export default function DashboardAutomation() {
           skipReason={skipReason}
           onSkipReason={setSkipReason}
           onClose={closeDrawer}
-          onApprove={() => void approvePacket()}
+          onApprove={(confirmed) => void approvePacket(confirmed)}
           onSkip={() => void skipPacket()}
         />
       )}
@@ -614,7 +622,7 @@ interface PacketDrawerProps {
   skipReason: string
   onSkipReason: (value: string) => void
   onClose: () => void
-  onApprove: () => void
+  onApprove: (confirmedAnswers: number[]) => void
   onSkip: () => void
 }
 
@@ -630,6 +638,12 @@ function PacketDrawer({
   onSkip,
 }: PacketDrawerProps) {
   const panel = useRef<HTMLElement>(null)
+  const [confirmed, setConfirmed] = useState<Set<number>>(() => new Set())
+  const packetHash = detail?.application?.run?.packetHash
+
+  useEffect(() => {
+    setConfirmed(new Set())
+  }, [packetHash, detail?.task.id])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -651,6 +665,26 @@ function PacketDrawer({
   const canApprove = task?.state === 'PENDING_APPROVAL'
   const showSkip = Boolean(task && canSkip(task.state))
   const skipLabel = task && (task.state === 'FAILED' || task.state === 'BLOCKED') ? 'Dismiss packet' : 'Skip packet'
+  const answers = packet?.answers ?? []
+  const changes = packet?.changes ?? []
+  const flags = packet?.flags ?? []
+  const violations = packet?.validationViolations ?? []
+  const needsConfirmation = (answer: ApplicationAnswer) =>
+    answer.questionKind === 'SENSITIVE' || answer.questionKind === 'LEGAL_ATTESTATION'
+  const isConfirmed = (answer: ApplicationAnswer, index: number) =>
+    Boolean(answer.explicitlyConfirmed) || confirmed.has(index)
+  const pending = answers
+    .map((answer, index) => ({ answer, index }))
+    .filter(({ answer, index }) => needsConfirmation(answer) && !isConfirmed(answer, index))
+  const canRelease = canApprove && pending.length === 0
+  const toggleConfirmation = (index: number) => {
+    setConfirmed((current) => {
+      const next = new Set(current)
+      if (next.has(index)) next.delete(index)
+      else next.add(index)
+      return next
+    })
+  }
 
   return (
     <div
@@ -704,6 +738,65 @@ function PacketDrawer({
               <>
                 <section className="packet-block">
                   <div className="packet-block-head">
+                    <h3>How this packet was made</h3>
+                    <span className="meta">
+                      {packet.compositionStatus === 'COMPOSED'
+                        ? `${packet.model ?? 'model'} · prompt ${packet.promptVersion ?? '—'} · ${packet.tokenCost ?? 0} tokens`
+                        : packet.compositionStatus === 'FALLBACK'
+                          ? 'AI draft refused; the deterministic packet was kept'
+                          : 'Deterministic packet; the AI composer is off'}
+                    </span>
+                  </div>
+                  {flags.length > 0 && (
+                    <div className="packet-flags">
+                      {flags.map((flag) => (
+                        <span className="packet-flag" key={flag}>
+                          {flag.replaceAll('_', ' ')}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {violations.length > 0 && (
+                    <div className="packet-violations">
+                      <p className="meta">
+                        The AI draft was refused for these reasons. Nothing from it is in the packet.
+                      </p>
+                      <ul>
+                        {violations.map((violation) => (
+                          <li key={violation}>{violation}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </section>
+
+                {changes.length > 0 && (
+                  <section className="packet-block">
+                    <div className="packet-block-head">
+                      <h3>Resume changes</h3>
+                      <span className="meta">every change names the line it came from</span>
+                    </div>
+                    <div className="packet-changes">
+                      {changes.map((change, index) => (
+                        <article className="packet-change" key={`${change.kind}-${index}`}>
+                          <div className="packet-change-head">
+                            <span className="packet-flag">{change.kind.replaceAll('_', ' ').toLowerCase()}</span>
+                            <span className="meta">{Math.round(change.confidence * 100)}% confidence</span>
+                            {change.requiresUserAcceptance && (
+                              <span className="packet-flag warn">needs your acceptance</span>
+                            )}
+                          </div>
+                          <p className="packet-change-before">{change.before || '(new line)'}</p>
+                          <p className="packet-change-after">{change.after || '(removed)'}</p>
+                          {change.evidence && <p className="meta">Evidence: {change.evidence}</p>}
+                        </article>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                <section className="packet-block">
+                  <div className="packet-block-head">
                     <h3>Cover letter</h3>
                     <span className="meta">the exact text the form will carry</span>
                   </div>
@@ -722,20 +815,71 @@ function PacketDrawer({
                   <pre className="packet-text">{packet.resumeContent}</pre>
                 </section>
 
-                {packet.answers.length > 0 && (
+                {answers.length > 0 && (
                   <section className="packet-block">
                     <div className="packet-block-head">
                       <h3>Answers on the form</h3>
-                      <span className="meta">repeated from your application profile</span>
+                      <span className="meta">
+                        AI drafts show their evidence; sensitive and legal items need your confirmation
+                      </span>
                     </div>
-                    <dl className="kv">
-                      {packet.answers.map((answer, index) => (
-                        <div key={`${answer.question}-${index}`}>
-                          <dt>{answer.question}</dt>
-                          <dd>{answer.answer}</dd>
-                        </div>
-                      ))}
-                    </dl>
+                    <div className="packet-answers">
+                      {answers.map((answer, index) => {
+                        const confirmationNeeded = needsConfirmation(answer)
+                        const confirmedNow = isConfirmed(answer, index)
+                        return (
+                          <article
+                            className={`packet-answer${confirmationNeeded ? ' sensitive' : ''}`}
+                            key={`${answer.question}-${index}`}
+                          >
+                            <div className="packet-answer-head">
+                              <h4>{answer.question}</h4>
+                              <span className="meta">
+                                {answer.questionKind?.replaceAll('_', ' ').toLowerCase() ?? 'unknown'}
+                              </span>
+                            </div>
+                            <p className="packet-answer-text">
+                              {answer.answer?.trim() ||
+                                'No answer drafted. This one is yours to fill in on the form.'}
+                            </p>
+                            <div className="packet-answer-meta">
+                              {answer.source && <span>source: {answer.source.toLowerCase()}</span>}
+                              {typeof answer.confidence === 'number' && (
+                                <span>{Math.round(answer.confidence * 100)}% confidence</span>
+                              )}
+                              {(answer.flags ?? []).map((flag) => (
+                                <span className="packet-flag" key={flag}>
+                                  {flag.replaceAll('_', ' ')}
+                                </span>
+                              ))}
+                            </div>
+                            {(answer.evidence ?? []).length > 0 && (
+                              <ul className="packet-evidence">
+                                {(answer.evidence ?? []).map((line) => (
+                                  <li key={line}>{line}</li>
+                                ))}
+                              </ul>
+                            )}
+                            {confirmationNeeded && (
+                              <label className="packet-confirm">
+                                <input
+                                  type="checkbox"
+                                  checked={confirmedNow}
+                                  disabled={Boolean(answer.explicitlyConfirmed)}
+                                  onChange={() => toggleConfirmation(index)}
+                                />
+                                <span>
+                                  {answer.questionKind === 'LEGAL_ATTESTATION'
+                                    ? 'I have read this attestation. I will check it myself on the form; the extension never checks legal boxes.'
+                                    : 'I confirm this sensitive answer is accurate and I want it used.'}
+                                  {answer.explicitlyConfirmed ? ' (already confirmed)' : ''}
+                                </span>
+                              </label>
+                            )}
+                          </article>
+                        )
+                      })}
+                    </div>
                   </section>
                 )}
               </>
@@ -759,8 +903,19 @@ function PacketDrawer({
             )}
 
             <footer className="packet-actions">
+              {canApprove && pending.length > 0 && (
+                <p className="meta packet-confirm-note">
+                  Confirm {pending.length} sensitive or legal answer{pending.length === 1 ? '' : 's'} above
+                  before releasing this packet.
+                </p>
+              )}
               {canApprove && (
-                <button className="btn" type="button" disabled={busy} onClick={onApprove}>
+                <button
+                  className="btn"
+                  type="button"
+                  disabled={busy || !canRelease}
+                  onClick={() => onApprove([...confirmed])}
+                >
                   {busy ? 'Releasing…' : 'Approve and queue'}
                 </button>
               )}

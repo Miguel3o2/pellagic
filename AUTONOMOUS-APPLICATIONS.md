@@ -297,6 +297,22 @@ Add run events:
 - Keep `POST /api/applications/{id}/confirm` as the approval gate.
 - Keep `POST /api/automation/tasks/{id}/approve` for the review drawer.
 
+### Implemented in this slice (2026-11-09)
+
+- The composer runs inside `ApplicationService.prepare`, so the packet is frozen
+  with the tailored resume and drafted answers before the review drawer opens.
+- `POST /api/automation/tasks/{id}/approve` accepts
+  `{"confirmedAnswers":[0,2]}`. Confirming re-freezes the packet, replaces the
+  run hash, and is the only way to release a packet with a sensitive or legal
+  answer.
+- The extension extracts visible questions at claim time, matches them to the
+  frozen answer bank, fills confirmed answers, and stops on an unconfirmed
+  sensitive question. It never clicks a legal checkbox; a required legal
+  checkbox is a block that brings the tab forward.
+- A rejected model draft is all-or-nothing: the packet keeps the original resume
+  and no answers. The tests in `ApplicationComposerTest` and `AutomationTest`
+  pin these rules.
+
 ### Extension
 
 - Before filling, extract a **sanitized** question list: label text, input type,

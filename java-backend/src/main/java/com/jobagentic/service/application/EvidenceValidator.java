@@ -69,6 +69,31 @@ public final class EvidenceValidator {
         return new ValidationResult(violations.isEmpty(), violations, flags);
     }
 
+    /**
+     * Validates a draft before the user has confirmed sensitive or legal items.
+     *
+     * <p>The evidence and fact rules are the same as the final gate. The only
+     * difference is that an unconfirmed sensitive or legal item is a flag for
+     * the review screen, not a violation: the composer is allowed to show the
+     * draft so a person can confirm it. A blank answer makes no claim and is
+     * therefore skipped by the evidence checks.
+     */
+    public ValidationResult validateDraft(
+        String resume,
+        Map<String, String> profile,
+        String jobPosting,
+        List<ResumeChange> changes,
+        List<AnswerDraft> answers
+    ) {
+        ValidationResult resumeResult = validateResumeChanges(resume, profile, changes);
+        ValidationResult answerResult = validateAnswers(resume, profile, jobPosting, answers, false);
+        List<String> violations = new ArrayList<>(resumeResult.violations());
+        violations.addAll(answerResult.violations());
+        List<String> flags = new ArrayList<>(resumeResult.flags());
+        flags.addAll(answerResult.flags());
+        return new ValidationResult(violations.isEmpty(), violations, flags);
+    }
+
     public ValidationResult validateResumeChanges(
         String resume,
         Map<String, String> profile,
@@ -151,6 +176,16 @@ public final class EvidenceValidator {
         String jobPosting,
         List<AnswerDraft> answers
     ) {
+        return validateAnswers(resume, profile, jobPosting, answers, true);
+    }
+
+    private ValidationResult validateAnswers(
+        String resume,
+        Map<String, String> profile,
+        String jobPosting,
+        List<AnswerDraft> answers,
+        boolean requireConfirmation
+    ) {
         List<String> violations = new ArrayList<>();
         List<String> flags = new ArrayList<>();
         String candidate = safe(resume) + "\n" + profileValues(profile);
@@ -182,16 +217,28 @@ public final class EvidenceValidator {
                 if (answer.confidence() < 0.0 || answer.confidence() > 1.0) {
                     violations.add(where + " has confidence outside 0..1");
                 }
+                boolean sensitiveOrLegal = answer.questionKind() == QuestionKind.SENSITIVE
+                    || answer.questionKind() == QuestionKind.LEGAL_ATTESTATION;
                 if (text.isBlank()) {
                     flags.add("blank_answer");
+                    flags.add("requires_user_input");
+                    if (sensitiveOrLegal && requireConfirmation && !answer.explicitlyConfirmed()) {
+                        violations.add(where
+                            + " is sensitive or legal and has not been explicitly confirmed by the user");
+                    }
+                    continue;
                 }
-                if ((answer.questionKind() == QuestionKind.SENSITIVE
-                    || answer.questionKind() == QuestionKind.LEGAL_ATTESTATION)
-                    && !answer.explicitlyConfirmed()) {
-                    violations.add(where
-                        + " is sensitive or legal and has not been explicitly confirmed by the user");
+                if (sensitiveOrLegal && !answer.explicitlyConfirmed()) {
+                    if (requireConfirmation) {
+                        violations.add(where
+                            + " is sensitive or legal and has not been explicitly confirmed by the user");
+                    } else {
+                        flags.add("requires_confirmation");
+                    }
                 }
 
+                boolean legalDraft = !requireConfirmation
+                    && answer.questionKind() == QuestionKind.LEGAL_ATTESTATION;
                 List<String> evidence = answer.evidence() == null ? List.of() : answer.evidence();
                 List<String> candidateEvidence = new ArrayList<>();
                 for (String line : evidence) {
@@ -217,7 +264,8 @@ public final class EvidenceValidator {
                         }
                     }
                 } else {
-                    if (evidence.isEmpty() || evidence.stream().allMatch(line -> line == null || line.isBlank())) {
+                    if (!legalDraft
+                        && (evidence.isEmpty() || evidence.stream().allMatch(line -> line == null || line.isBlank()))) {
                         violations.add(where + " has no evidence");
                     }
                     for (String line : evidence) {
@@ -244,7 +292,9 @@ public final class EvidenceValidator {
                             }
                         }
                     }
-                    if (answer.source() == AnswerSource.MODEL && candidateEvidence.isEmpty()) {
+                    if (answer.source() == AnswerSource.MODEL
+                        && candidateEvidence.isEmpty()
+                        && !legalDraft) {
                         violations.add(where + " is a model answer with no resume or profile evidence");
                     }
                 }
@@ -266,10 +316,12 @@ public final class EvidenceValidator {
                         + preview(facts));
                 }
 
-                Set<String> names = unsupportedProperNouns(text, factSource);
-                if (!names.isEmpty()) {
-                    violations.add(where + " introduces names not supported by the evidence: "
-                        + preview(names));
+                if (!legalDraft) {
+                    Set<String> names = unsupportedProperNouns(text, factSource);
+                    if (!names.isEmpty()) {
+                        violations.add(where + " introduces names not supported by the evidence: "
+                            + preview(names));
+                    }
                 }
 
                 if (PromptInjection.suspected(question)

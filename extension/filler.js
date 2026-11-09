@@ -21,6 +21,9 @@
   'use strict';
 
   const SENSITIVE = /(\bgender\b|\brace\b|\bethnic|\bveteran\b|\bdisabilit|\bsexual orientation\b|\bpronoun|salary history|current salary|current compensation)/;
+  const SENSITIVE_QUESTION = /(\bgender\b|\bsex\b|\brace\b|\bethnic|\bveteran\b|\bdisabilit|\bsexual orientation\b|\bpronoun|\breligion\b|\bage\b|date of birth|\bmarital\b|\bpregnan|\bfamily\b|\bmedical\b|\bgenetic\b|\bcitizenship\b|national origin|salary history|current salary|current compensation|\bcriminal\b|\bconviction\b)/;
+  const LEGAL_QUESTION = /(\bi\s+(certify|attest|acknowledge|consent|authorize|authorise|agree|understand)\b|\bby\s+(checking|signing|submitting)\b|\b(certify|attest|acknowledge|consent|authorize|authorise)\b|terms and conditions|privacy policy|background check|drug test|e.?verify|declaration)/;
+  const FREE_TEXT_QUESTION = /(\bwhy\b|\bdescribe\b|\btell us\b|\bexplain\b|\bwhat\b|\bhow\b|project|experience|strength|weakness|goal|team|anything else|additional information|cover letter|note to the hiring)/;
   const FULL_NAME = /(full.?name|your.?name|candidate.?name|^name$|\| name)/;
   const NOT_A_PERSON_NAME = /(company|employer|organization|organisation|school|university|reference|recruiter|manager)/;
 
@@ -93,6 +96,167 @@
       return 'location';
     }
     return null;
+  }
+
+  /**
+   * The question kind the review screen and the filler agree on.
+   *
+   * <p>Legal is checked before sensitive because a consent checkbox often
+   * mentions a background check, and the checkbox itself must never be clicked.
+   * Sensitive is checked before the profile keys because "current salary" is a
+   * salary field but is not the customer's stated expectation.
+   */
+  function questionKind(text, inputType, options) {
+    const s = norm(text);
+    if (!s) {
+      return 'UNKNOWN';
+    }
+    if (LEGAL_QUESTION.test(s)) {
+      return 'LEGAL_ATTESTATION';
+    }
+    if (SENSITIVE_QUESTION.test(s)) {
+      return 'SENSITIVE';
+    }
+    const type = String(inputType || '').toLowerCase();
+    if (type === 'file') {
+      return 'FILE_UPLOAD';
+    }
+    const key = classifySignals(text);
+    if (key === 'salary' || key === 'notice' || key === 'workAuthorized' || key === 'sponsorship') {
+      return 'ELIGIBILITY';
+    }
+    if (key && key !== 'sensitive' && key !== 'coverLetter') {
+      return 'PROFILE_FACT';
+    }
+    if (type === 'textarea' || type === 'contenteditable' || FREE_TEXT_QUESTION.test(s)) {
+      return 'FREE_TEXT';
+    }
+    return 'UNKNOWN';
+  }
+
+  /**
+   * Turns the visible controls into a list of questions.
+   *
+   * <p>The pure tests pass strings or plain descriptors. The browser passes
+   * descriptors that carry the element, so the same matching rules drive the
+   * actual fill. A descriptor is never interpreted as an instruction; it is
+   * only a label to match against the frozen packet.
+   */
+  function extractQuestions(fields) {
+    const list = Array.isArray(fields) ? fields : [];
+    const questions = [];
+    const seen = new Set();
+    for (const field of list) {
+      const descriptor = typeof field === 'string' ? { text: field } : (field || {});
+      const label = String(descriptor.label || descriptor.text || '').replace(/\s+/g, ' ').trim();
+      const signals = [
+        label,
+        descriptor.name,
+        descriptor.id,
+        descriptor.placeholder,
+        descriptor.ariaLabel,
+        descriptor.autocomplete,
+      ].filter(Boolean).join(' | ');
+      const normalized = norm(signals);
+      if (!normalized || seen.has(normalized)) {
+        continue;
+      }
+      seen.add(normalized);
+      const kind = questionKind(signals, descriptor.inputType, descriptor.options);
+      questions.push({
+        text: label || String(signals).trim(),
+        normalized,
+        kind,
+        required: Boolean(descriptor.required),
+        element: descriptor.element || null,
+        inputType: descriptor.inputType || null,
+        options: descriptor.options || [],
+      });
+    }
+    return questions;
+  }
+
+  function answerKind(answer) {
+    if (!answer) {
+      return 'UNKNOWN';
+    }
+    if (answer.questionKind) {
+      return String(answer.questionKind).toUpperCase();
+    }
+    return questionKind(answer.question, null, []);
+  }
+
+  function isSensitiveAnswer(answer) {
+    return answerKind(answer) === 'SENSITIVE';
+  }
+
+  function isLegalAnswer(answer) {
+    return answerKind(answer) === 'LEGAL_ATTESTATION';
+  }
+
+  /**
+   * A legacy answer had no confirmation field; it was written by the customer,
+   * so it counts as confirmed. New answers carry an explicit false until the
+   * review screen flips it.
+   */
+  function isConfirmed(answer) {
+    return Boolean(answer) && answer.explicitlyConfirmed !== false;
+  }
+
+  function tokens(value) {
+    return new Set(norm(value).split(' ').filter((token) => token.length > 2));
+  }
+
+  function overlap(a, b) {
+    const left = tokens(a);
+    const right = tokens(b);
+    if (!left.size || !right.size) {
+      return 0;
+    }
+    let shared = 0;
+    for (const token of left) {
+      if (right.has(token)) {
+        shared += 1;
+      }
+    }
+    return shared / Math.min(left.size, right.size);
+  }
+
+  /**
+   * Finds the frozen answer for a visible question.
+   *
+   * <p>Exact wording first, then a containment check for a label the form
+   * wrapped differently, then a token overlap for light paraphrasing. The
+   * overlap floor is high on purpose: a wrong answer is worse than a blocked
+   * form.
+   */
+  function matchAnswer(question, answers) {
+    const list = Array.isArray(answers) ? answers.filter(Boolean) : [];
+    const wanted = norm(question);
+    if (!wanted) {
+      return null;
+    }
+    const exact = list.find((answer) => norm(answer.question) === wanted);
+    if (exact) {
+      return exact;
+    }
+    const contained = list.find((answer) => {
+      const text = norm(answer.question);
+      return text.length >= 8 && wanted.length >= 8 && (text.includes(wanted) || wanted.includes(text));
+    });
+    if (contained) {
+      return contained;
+    }
+    let best = null;
+    let bestScore = 0;
+    for (const answer of list) {
+      const score = overlap(question, answer.question);
+      if (score > bestScore) {
+        best = answer;
+        bestScore = score;
+      }
+    }
+    return bestScore >= 0.6 ? best : null;
   }
 
   function preference(value) {
@@ -255,6 +419,44 @@
     return unique.join(' ').trim();
   }
 
+  /**
+   * The question a radio or checkbox group is answering, which is usually in a
+   * fieldset legend rather than in each option's own label.
+   */
+  function groupLabel(el) {
+    if (!el || (el.type !== 'radio' && el.type !== 'checkbox')) {
+      return '';
+    }
+    const fieldset = el.closest ? el.closest('fieldset') : null;
+    if (fieldset) {
+      const legend = fieldset.querySelector('legend');
+      if (legend) {
+        return textWithoutControls(legend).replace(/\s+/g, ' ').trim();
+      }
+    }
+    const group = el.closest ? el.closest('[role="radiogroup"], [role="group"]') : null;
+    if (group) {
+      const labelledBy = group.getAttribute('aria-labelledby');
+      if (labelledBy) {
+        const parts = [];
+        for (const id of labelledBy.split(/\s+/)) {
+          const node = el.ownerDocument.getElementById(id);
+          if (node) {
+            parts.push(textWithoutControls(node));
+          }
+        }
+        if (parts.length) {
+          return parts.join(' ').replace(/\s+/g, ' ').trim();
+        }
+      }
+      const aria = group.getAttribute('aria-label');
+      if (aria) {
+        return aria;
+      }
+    }
+    return '';
+  }
+
   function nearbyText(el) {
     let node = el.parentElement;
     for (let depth = 0; node && depth < 3; depth += 1, node = node.parentElement) {
@@ -339,6 +541,34 @@
     }
     el.value = chosen.value;
     el.dispatchEvent(new el.ownerDocument.defaultView.Event('change', { bubbles: true }));
+    return true;
+  }
+
+  function fillChoice(el, value) {
+    // A checkbox is never clicked automatically. That is the legal-attestation
+    // rule, and it is also the safe default for a sensitive self-identification
+    // box. A required one is reported by requiredMissing instead.
+    if (!el || el.type === 'checkbox') {
+      return false;
+    }
+    if (el.type !== 'radio') {
+      return false;
+    }
+    const name = el.getAttribute('name') || '';
+    const group = name
+      ? Array.from(el.ownerDocument.querySelectorAll('input[type="radio"][name="' + escapeId(name) + '"]'))
+      : [el];
+    const options = group.map((radio) => ({
+      option: radio,
+      text: labelOf(radio) || radio.value || '',
+      value: radio.value || '',
+    }));
+    const chosen = chooseOption(options, value);
+    if (!chosen) {
+      return false;
+    }
+    chosen.checked = true;
+    chosen.dispatchEvent(new el.ownerDocument.defaultView.Event('change', { bubbles: true }));
     return true;
   }
 
@@ -570,6 +800,43 @@
     return items.slice(0, 3).join(', ') + (items.length > 3 ? ' and more' : '');
   }
 
+  /**
+   * The one decision the filler makes for a matched packet answer.
+   *
+   * <p>It is a pure function so the legal and sensitive rules can be tested
+   * without a browser. `block` is a stop for the person; `fill` is safe; `skip`
+   * leaves the control alone. A legal checkbox is never a `fill`, and a required
+   * one is always a `block`, even when the packet was confirmed.
+   */
+  function answerAction(question, answer) {
+    if (!answer) {
+      return { action: 'skip' };
+    }
+    const inputType = String((question && question.inputType) || '').toLowerCase();
+    if (isLegalAnswer(answer)) {
+      if (inputType === 'checkbox') {
+        return question && question.required
+          ? {
+              action: 'block',
+              reason: 'This form has a legal attestation you must check yourself: ' + question.text,
+            }
+          : { action: 'skip' };
+      }
+      if (!isConfirmed(answer) || !String(answer.answer || '').trim()) {
+        return { action: 'skip' };
+      }
+      return { action: 'fill', value: String(answer.answer).trim() };
+    }
+    if (isSensitiveAnswer(answer) && !isConfirmed(answer)) {
+      return {
+        action: 'block',
+        reason: 'This form asks a sensitive question that has not been confirmed: ' + question.text,
+      };
+    }
+    const value = String(answer.answer || '').trim();
+    return value ? { action: 'fill', value } : { action: 'skip' };
+  }
+
   async function run(context) {
     const before = detectCaptcha();
     if (before) {
@@ -590,6 +857,63 @@
 
     let resumeAttached = false;
     let filled = 0;
+
+    // 1. Fill the frozen packet's answers first. A free-text question that the
+    //    profile loop would otherwise treat as a cover letter gets the tailored
+    //    answer, not the generic letter. The question set includes checkboxes
+    //    and radios so a legal attestation can be recognised and left alone.
+    const questionControls = Array.from(scope.querySelectorAll('input, select, textarea')).filter((el) => {
+      if (el.disabled || el.type === 'hidden' || el.type === 'file') {
+        return false;
+      }
+      if (el.type === 'checkbox' || el.type === 'radio') {
+        return true;
+      }
+      return visible(el);
+    });
+    const descriptors = questionControls.map((el) => ({
+      element: el,
+      label: groupLabel(el) || directLabel(el),
+      name: el.getAttribute('name'),
+      id: el.getAttribute('id'),
+      placeholder: el.getAttribute('placeholder'),
+      ariaLabel: el.getAttribute('aria-label'),
+      autocomplete: el.getAttribute('autocomplete'),
+      inputType: el.tagName === 'SELECT' ? 'select' : (el.type || el.tagName.toLowerCase()),
+      required: isRequired(el),
+      options: el.tagName === 'SELECT' ? Array.from(el.options).map((option) => option.textContent || '') : [],
+    }));
+    const questions = extractQuestions(descriptors);
+    const packetAnswers = (context.packet && context.packet.answers) || [];
+    for (const question of questions) {
+      if (!question.element) {
+        continue;
+      }
+      const answer = matchAnswer(question.text, packetAnswers);
+      if (!answer) {
+        continue;
+      }
+      const decision = answerAction(question, answer);
+      if (decision.action === 'block') {
+        return { status: 'blocked', reason: decision.reason };
+      }
+      if (decision.action !== 'fill' || hasValue(question.element)) {
+        continue;
+      }
+      const value = decision.value;
+      const ok = question.element.tagName === 'SELECT'
+        ? fillSelect(question.element, value)
+        : (question.element.type === 'radio' || question.element.type === 'checkbox')
+          ? fillChoice(question.element, value)
+          : fillText(question.element, value);
+      if (ok) {
+        filled += 1;
+      }
+    }
+
+    // 2. Fill the rest from the saved profile. The answer loop above already
+    //    filled matching free-text and sensitive controls, so this loop skips
+    //    anything that now has a value.
     for (const el of controls(scope)) {
       const key = classify(el);
       if (!key || key === 'sensitive') {
@@ -648,6 +972,13 @@
   globalThis.PelagicFiller = {
     run,
     classifySignals,
+    questionKind,
+    extractQuestions,
+    matchAnswer,
+    answerAction,
+    isSensitiveAnswer,
+    isLegalAnswer,
+    isConfirmed,
     chooseOption,
     preference,
     valueFor,
