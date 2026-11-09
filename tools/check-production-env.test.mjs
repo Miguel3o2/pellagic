@@ -206,3 +206,38 @@ test('a remote database without sslmode is a warning', () => {
   assert.deepEqual(failures, [])
   assert.ok(warnings.some((warning) => warning.includes('sslmode')))
 })
+
+test('an enabled composer without a provider is refused', () => {
+  const { failures } = checkEnv(valid({ APP_COMPOSER_ENABLED: 'true' }))
+  assert.ok(failures.some((failure) => failure.includes('APP_COMPOSER_PROVIDER')))
+})
+
+test('an enabled composer with openai and a key is accepted', () => {
+  const { failures } = checkEnv(valid({
+    APP_COMPOSER_ENABLED: 'true',
+    APP_COMPOSER_PROVIDER: 'openai',
+    APP_COMPOSER_API_KEY: 'sk-composer-realistic',
+    APP_COMPOSER_MODEL: 'gpt-4o-mini',
+    APP_COMPOSER_BASE_URL: 'https://api.openai.com/v1',
+    APP_COMPOSER_MAX_COST_CENTS: '10',
+    APP_COMPOSER_TIMEOUT_SECONDS: '30',
+  }))
+  assert.deepEqual(failures, [])
+})
+
+test('an enabled composer with a localhost base URL is refused', () => {
+  const { failures } = checkEnv(valid({
+    APP_COMPOSER_ENABLED: 'true',
+    APP_COMPOSER_PROVIDER: 'openai',
+    APP_COMPOSER_API_KEY: 'sk-composer-realistic',
+    APP_COMPOSER_MODEL: 'gpt-4o-mini',
+    APP_COMPOSER_BASE_URL: 'http://localhost:11434/v1',
+  }))
+  assert.ok(failures.some((failure) => failure.includes('APP_COMPOSER_BASE_URL')))
+})
+
+test('a composer key with the composer off is a warning, not a blocker', () => {
+  const { failures, warnings } = checkEnv(valid({ APP_COMPOSER_API_KEY: 'sk-composer-realistic' }))
+  assert.deepEqual(failures, [])
+  assert.ok(warnings.some((warning) => warning.includes('APP_COMPOSER_API_KEY')))
+})

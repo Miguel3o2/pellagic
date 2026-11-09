@@ -71,8 +71,8 @@ feature-complete demo.
       profile values, never clicks a legal checkbox, blocks on an unconfirmed
       sensitive answer, and blocks on a required legal checkbox. The decision is
       a pure `answerAction` function.
-- [x] Tests: 419 backend (10 new composer, 1 new confirmation gate), 21
-      extension, 33 tool tests; frontend build passes.
+- [x] Tests: 420 backend (10 new composer, 1 new confirmation gate), 21
+      extension, 37 tool tests; frontend build passes.
 - [x] `AUTONOMOUS-APPLICATIONS.md` updated with the implemented slice.
 - [ ] Day 3 infrastructure, legal, and user-call items remain open because they
       require paid accounts, counsel, or other people. They stay on the tracker

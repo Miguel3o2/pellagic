@@ -84,7 +84,7 @@ changes, write the date and restate the prior weeks.
       evidence, flags, and the approval gate.
 - [ ] One screenshot of the extension stopping on a required legal checkbox
       without clicking it.
-- [ ] Test evidence: 420 backend tests, 21 extension tests, 33 tool tests, and a
+- [ ] Test evidence: 420 backend tests, 21 extension tests, 37 tool tests, and a
       green CI link. Re-run on the release commit, not an old one.
 - [ ] The composer fallback: a rejected draft keeps the original resume and no
       answers.

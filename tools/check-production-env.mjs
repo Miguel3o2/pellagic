@@ -224,6 +224,46 @@ export function checkEnv(values) {
     warn('OPENAI_API_KEY is empty; the AI editor and suggestions stay disabled.')
   }
 
+  // The application composer is a separate switch from the AI editor. It is off
+  // by default, and an enabled composer with no provider or key would fail at
+  // the first application instead of at deploy time.
+  const composerEnabled = /^(true|1|yes|on)$/i.test(get('APP_COMPOSER_ENABLED'))
+  if (composerEnabled) {
+    const composerProvider = get('APP_COMPOSER_PROVIDER').toLowerCase()
+    if (!composerProvider || composerProvider === 'none') {
+      fail('APP_COMPOSER_ENABLED is true but APP_COMPOSER_PROVIDER is none; set provider=openai or disable the composer.')
+    } else if (composerProvider !== 'openai') {
+      fail(`APP_COMPOSER_PROVIDER="${composerProvider}" is not implemented; use openai or disable the composer.`)
+    } else {
+      const composerKey = get('APP_COMPOSER_API_KEY')
+      if (!composerKey) {
+        fail('APP_COMPOSER_PROVIDER=openai requires APP_COMPOSER_API_KEY.')
+      } else if (PLACEHOLDER.test(composerKey)) {
+        warn('APP_COMPOSER_API_KEY looks like a placeholder; make sure it is a real key.')
+      }
+      if (!get('APP_COMPOSER_MODEL')) {
+        fail('APP_COMPOSER_MODEL is required when the composer is enabled.')
+      }
+      const composerBaseUrl = get('APP_COMPOSER_BASE_URL')
+      if (composerBaseUrl && !composerBaseUrl.startsWith('https://')) {
+        fail('APP_COMPOSER_BASE_URL must start with https:// in production.')
+      }
+      if (composerBaseUrl && /localhost|127\.0\.0\.1|0\.0\.0\.0/i.test(composerBaseUrl)) {
+        fail('APP_COMPOSER_BASE_URL points at localhost.')
+      }
+    }
+    const maxCost = Number(get('APP_COMPOSER_MAX_COST_CENTS') || '10')
+    if (!Number.isFinite(maxCost) || maxCost <= 0) {
+      fail('APP_COMPOSER_MAX_COST_CENTS must be a positive number when the composer is enabled.')
+    }
+    const timeout = Number(get('APP_COMPOSER_TIMEOUT_SECONDS') || '30')
+    if (!Number.isFinite(timeout) || timeout <= 0) {
+      fail('APP_COMPOSER_TIMEOUT_SECONDS must be a positive number when the composer is enabled.')
+    }
+  } else if (get('APP_COMPOSER_API_KEY')) {
+    warn('APP_COMPOSER_API_KEY is set but APP_COMPOSER_ENABLED is false; the composer stays off.')
+  }
+
   if (/^true$/i.test(get('TRAINING_CORPUS_ENABLED'))) {
     const corpusKey = get('TRAINING_CORPUS_KEY')
     if (!corpusKey) {
