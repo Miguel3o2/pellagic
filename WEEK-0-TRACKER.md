@@ -7,6 +7,10 @@
 **Day 3 gate:** 2026-11-09  
 **Owner:** Umar
 
+**Status 2026-11-09:** the engineering items are complete. The external items
+(paid accounts, counsel, user calls, deploy) are parked, not forgotten; see the
+note under the blocker table.
+
 ---
 
 ## 1. Weekly metrics
@@ -98,15 +102,31 @@ message. Follow up three times, then stop.
 
 **Status values:** Open / In progress / Blocked / Done.
 
+**Current constraint (2026-11-09):** every open item needs a paid account,
+counsel, or another person. They are intentionally parked until those are
+available. The engineering work that does not need them is complete: the
+composer, review gate, extension answer filling, and their tests shipped in
+`9f87bc9`.
+
 ---
 
 ## 6. Day 3 gate (2026-11-09)
 
-- [ ] ICP and wedge written.
-- [ ] Every blocker has an owner and a date.
+- [x] ICP and wedge written. See `WEEK-0-BRIEF.md`.
+- [x] Every blocker has an owner and a date. See the table above.
 - [ ] Domain, host, Postgres, mail, and Stripe accounts created (or the
-      verification step started).
-- [ ] Entity/counsel conversation started.
-- [ ] Five user calls requested or booked.
-- [ ] Metrics sheet created.
+      verification step started). **Parked:** requires paid accounts.
+- [ ] Entity/counsel conversation started. **Parked:** requires counsel/paid
+      time. The counsel brief and questions are ready in
+      `LEGAL-COUNSEL-BRIEF.md`.
+- [ ] Five user calls requested or booked. **Parked:** requires other people.
+- [x] Metrics sheet created. This tracker is the sheet until it is copied into a
+      spreadsheet.
 - [ ] Deploy path walked once on the real host, or the first deploy attempted.
+      **Parked:** no host or paid account yet. `DEPLOY-RENDER.md` has the
+      runbook ready.
+
+**Engineering completed on Day 3:** the AI application composer, the per-item
+confirmation gate, the review drawer, and the extension answer filling are
+implemented and tested. See the `2026-11-09` entry in `LAUNCH-PLAN.md` and
+`AUTONOMOUS-APPLICATIONS.md`.

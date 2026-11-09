@@ -56,6 +56,28 @@ feature-complete demo.
 - [ ] Still open: rollout scope (design partners/allowlist first) and the AI
       provider/cost cap.
 
+### 2026-11-09 — Day 3 gate: AI application session is review-ready
+
+- [x] Composer backend: `ApplicationComposer`, `AIProvider`,
+      `OpenAiCompatibleProvider`, `ComposerProperties`, `QuestionBank`,
+      evidence-bound `PacketChange`/answers, and an all-or-nothing fallback.
+      Committed as `9f87bc9`.
+- [x] Review gate: `POST /api/automation/tasks/{id}/approve` accepts
+      `{"confirmedAnswers":[0,2]}`. Confirming re-freezes the packet and replaces
+      the run hash; an unconfirmed sensitive or legal answer blocks release.
+- [x] Review drawer: composition status, flags, validation violations, resume
+      diff, answer evidence/confidence, and per-item confirmation checkboxes.
+- [x] Extension: extracts visible questions, fills frozen packet answers before
+      profile values, never clicks a legal checkbox, blocks on an unconfirmed
+      sensitive answer, and blocks on a required legal checkbox. The decision is
+      a pure `answerAction` function.
+- [x] Tests: 419 backend (10 new composer, 1 new confirmation gate), 21
+      extension, 33 tool tests; frontend build passes.
+- [x] `AUTONOMOUS-APPLICATIONS.md` updated with the implemented slice.
+- [ ] Day 3 infrastructure, legal, and user-call items remain open because they
+      require paid accounts, counsel, or other people. They stay on the tracker
+      as reminders; no engineering work is waiting on them.
+
 ---
 
 ## 0. Assumptions (confirmed 2026-11-06)
