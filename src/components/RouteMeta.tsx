@@ -41,6 +41,12 @@ const PAGE_META: Record<string, PageMeta> = {
       'Free evaluation workspace, Starter for an active search, and Pro for full volume. Billing stays visibly disconnected until Stripe is configured.',
   },
   '/jobs': {
+    title: 'Job search — Pelagic',
+    description:
+      'Search live public postings, score them against your resume, and track the roles worth pursuing.',
+    noindex: true,
+  },
+  '/role-library': {
     title: 'Role library — Pelagic',
     description:
       'A public library of real postings scored against the same sample resume, with the evidence and gaps shown.',
@@ -87,14 +93,9 @@ const PAGE_META: Record<string, PageMeta> = {
     description: 'A saved Pelagic evaluation report.',
     noindex: true,
   },
-  '/sourcing': {
-    title: 'Sourcing — Pelagic',
-    description: 'Find and match public postings against your resume.',
-    noindex: true,
-  },
   '/tracker': {
     title: 'Tracker — Pelagic',
-    description: 'Your saved roles and their pipeline.',
+    description: 'Your saved roles, the report behind each one, and where it stands.',
     noindex: true,
   },
   '/dashboard': {

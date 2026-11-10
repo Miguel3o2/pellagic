@@ -76,6 +76,11 @@ function storeSession(data: { token?: string; email?: string; name?: string; ema
 export default function Login() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
+  const requestedNext = searchParams.get('next')
+  const nextPath =
+    requestedNext && requestedNext.startsWith('/') && !requestedNext.startsWith('//')
+      ? requestedNext
+      : '/evaluate'
   const [mode, setMode] = useState<Mode>('signin')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -165,7 +170,7 @@ export default function Login() {
       } else if (data.token) {
         storeSession(data)
         track(mode === 'signup' ? 'signup_completed' : 'signin_completed')
-        navigate('/evaluate')
+        navigate(nextPath)
       } else {
         setError('The server returned an unexpected response.')
         setLoading(false)

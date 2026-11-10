@@ -82,10 +82,9 @@ export default function Layout() {
         </button>
 
         <nav id="primary-nav" className="nav-links" aria-label="Primary">
-          <NavLink to="/evaluate">Evaluate</NavLink>
-          <NavLink to="/sourcing">Sourcing</NavLink>
+          <NavLink to="/jobs">Jobs</NavLink>
           <NavLink to="/tracker">Tracker</NavLink>
-          <NavLink to="/jobs">Role library</NavLink>
+          <NavLink to="/evaluate">Evaluate</NavLink>
           <div className={`nav-menu${learnOpen ? ' is-open' : ''}`} ref={learnRef}>
             <button
               type="button"
@@ -157,16 +156,16 @@ export default function Layout() {
             <h4>Product</h4>
             <ul>
               <li>
-                <Link to="/evaluate">Evaluate a role</Link>
-              </li>
-              <li>
-                <Link to="/sourcing">Source roles</Link>
+                <Link to="/jobs">Search jobs</Link>
               </li>
               <li>
                 <Link to="/tracker">Your tracker</Link>
               </li>
               <li>
-                <Link to="/jobs">Role library</Link>
+                <Link to="/evaluate">Evaluate a role</Link>
+              </li>
+              <li>
+                <Link to="/role-library">Role library</Link>
               </li>
               <li>
                 <Link to="/pricing">Pricing</Link>

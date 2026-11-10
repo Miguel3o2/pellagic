@@ -1,403 +1,761 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { JOBS, SAMPLE_RESUME } from '../data/jobs'
-import { evaluateResume } from '../lib/evaluate'
-import { readUser } from '../lib/session'
-import { saveTrackedJob } from '../lib/api'
-import type { JobPosting } from '../types'
+import {
+  getSourcedJob,
+  getSourcingStatus,
+  listSourcedJobs,
+  matchSourcedJobs,
+  refreshSourcing,
+  saveSourcedJob,
+  type SourcedJob,
+  type SourcedJobDetail,
+  type SourcingProvider,
+  type SourcingStatus,
+  type SourcingWorkMode,
+} from '../lib/api'
+import { track } from '../lib/analytics'
 
-const SAMPLE_NAME = 'priya-raman.txt'
+type Tone = 'ok' | 'error' | 'info'
 
-const VERDICT_LABEL: Record<string, string> = {
-  strong: 'Strong match',
-  good: 'Good match',
-  fair: 'Fair match',
-  weak: 'Weak match',
+interface Note {
+  tone: Tone
+  text: string
 }
 
-const VERDICT_BAND: Record<string, string> = {
-  strong: '82 and above',
-  good: '70 to 81',
-  fair: '58 to 69',
-  weak: 'below 58',
+const PAGE_SIZE = 20
+
+const PROVIDERS: Array<{ value: SourcingProvider | ''; label: string }> = [
+  { value: '', label: 'All boards' },
+  { value: 'greenhouse', label: 'Greenhouse' },
+  { value: 'lever', label: 'Lever' },
+  { value: 'ashby', label: 'Ashby' },
+]
+
+const WORK_MODES: Array<{ value: SourcingWorkMode | ''; label: string }> = [
+  { value: '', label: 'Anywhere' },
+  { value: 'REMOTE', label: 'Remote' },
+  { value: 'HYBRID', label: 'Hybrid' },
+  { value: 'ONSITE', label: 'On-site' },
+]
+
+const DATE_WINDOWS: Array<{ value: number | ''; label: string }> = [
+  { value: '', label: 'Any time' },
+  { value: 7, label: 'Last 7 days' },
+  { value: 14, label: 'Last 14 days' },
+  { value: 30, label: 'Last 30 days' },
+  { value: 90, label: 'Last 90 days' },
+]
+
+function formatStamp(value: string | null) {
+  if (!value) return null
+  const date = new Date(value.replace(/\.\d+$/, ''))
+  if (Number.isNaN(date.getTime())) return null
+  return date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 }
 
-const DOMAINS = Array.from(new Set(JOBS.map((job) => job.domain))).sort()
-const SENIORITIES = Array.from(new Set(JOBS.map((job) => job.seniority))).sort()
-
-type SortKey = 'fit-desc' | 'fit-asc' | 'recent' | 'company'
-type SaveState = 'saving' | 'saved' | 'error'
-
-/** "2d ago" / "1w ago" → an age in days, for sorting. */
-function postedDays(posted: string) {
-  const match = /(\d+)\s*(d|w)/.exec(posted)
-  if (!match) return Number.MAX_SAFE_INTEGER
-  return Number(match[1]) * (match[2] === 'w' ? 7 : 1)
+function postedLabel(value: string | null) {
+  if (!value) return null
+  const date = new Date(value.replace(/\.\d+$/, ''))
+  if (Number.isNaN(date.getTime())) return null
+  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
 
-function initials(value: string) {
-  const parts = value.split(/\s+/).filter(Boolean)
-  return ((parts[0]?.[0] ?? '?') + (parts[1]?.[0] ?? '')).toUpperCase()
+function NoteLine({ note }: { note: Note }) {
+  return (
+    <p className={`status ${note.tone}`} role="status">
+      <span>{note.text}</span>
+    </p>
+  )
 }
 
 /**
- * The role library: every bundled posting, scored once against one resume so
- * the numbers can be read against each other.
- *
- * <p>The scores here are the sample's, not the visitor's — the page says so
- * rather than implying otherwise. A role saved from here is saved as a role
- * (title, company, posting) and deliberately without the report: putting the
- * sample's number into someone's tracker would be a score they never earned, and
- * the one thing this product does not do is dress up a number it cannot defend.
+ * The job search. Public postings are read from employers' own applicant
+ * tracking systems, searched here, and scored against the resume on the
+ * account. Saving a role creates the tracker row; nothing on this page applies
+ * for the customer.
  */
 export default function Jobs() {
-  const [query, setQuery] = useState('')
-  const [domain, setDomain] = useState('all')
-  const [seniority, setSeniority] = useState('all')
-  const [sort, setSort] = useState<SortKey>('fit-desc')
-  const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [saveState, setSaveState] = useState<Record<string, SaveState>>({})
-  const [saveError, setSaveError] = useState<{ id: string; message: string } | null>(null)
+  const [items, setItems] = useState<SourcedJob[]>([])
+  const [page, setPage] = useState(0)
+  const [total, setTotal] = useState(0)
+  const [hasMore, setHasMore] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [loadError, setLoadError] = useState('')
 
-  const user = readUser()
+  const [queryDraft, setQueryDraft] = useState('')
+  const [providerDraft, setProviderDraft] = useState<SourcingProvider | ''>('')
+  const [locationDraft, setLocationDraft] = useState('')
+  const [workModeDraft, setWorkModeDraft] = useState<SourcingWorkMode | ''>('')
+  const [dateDraft, setDateDraft] = useState<number | ''>('')
+  const [appliedQuery, setAppliedQuery] = useState('')
+  const [appliedProvider, setAppliedProvider] = useState<SourcingProvider | ''>('')
+  const [appliedLocation, setAppliedLocation] = useState('')
+  const [appliedWorkMode, setAppliedWorkMode] = useState<SourcingWorkMode | ''>('')
+  const [appliedDate, setAppliedDate] = useState<number | ''>('')
 
-  const scored = useMemo(
-    () =>
-      JOBS.map((job) => ({
-        job,
-        report: evaluateResume({ resumeText: SAMPLE_RESUME, resumeName: SAMPLE_NAME, job }),
-      })),
-    []
-  )
+  const [status, setStatus] = useState<Note | null>(null)
+  const [sourcingStatus, setSourcingStatus] = useState<SourcingStatus | null>(null)
+  const [refreshErrors, setRefreshErrors] = useState<string[]>([])
+  const [refreshBusy, setRefreshBusy] = useState(false)
+  const [matchBusy, setMatchBusy] = useState(false)
+  const [minOverall, setMinOverall] = useState(70)
+  const [rescoreSkipped, setRescoreSkipped] = useState(false)
+  const [busyId, setBusyId] = useState<number | null>(null)
 
-  const rows = useMemo(() => {
-    const needle = query.trim().toLowerCase()
+  const [openId, setOpenId] = useState<number | null>(null)
+  const [details, setDetails] = useState<Record<number, SourcedJobDetail>>({})
+  const [detailBusy, setDetailBusy] = useState<number | null>(null)
+  const [detailErrors, setDetailErrors] = useState<Record<number, string>>({})
 
-    const kept = scored.filter(({ job }) => {
-      if (domain !== 'all' && job.domain !== domain) return false
-      if (seniority !== 'all' && job.seniority !== seniority) return false
-      if (!needle) return true
-      const haystack = [job.company, job.title, job.location, job.domain, job.description]
-        .join(' ')
-        .toLowerCase()
-      return haystack.includes(needle)
-    })
+  useEffect(() => {
+    void loadFirst('', '', '', '', '')
+    void loadStatus()
+    // The first read is the page load. Later reads are explicit filters or a
+    // refresh from a button.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
-    const sorted = [...kept]
-    switch (sort) {
-      case 'fit-desc':
-        sorted.sort((a, b) => b.report.overall - a.report.overall)
-        break
-      case 'fit-asc':
-        sorted.sort((a, b) => a.report.overall - b.report.overall)
-        break
-      case 'recent':
-        sorted.sort((a, b) => postedDays(a.job.posted) - postedDays(b.job.posted))
-        break
-      case 'company':
-        sorted.sort((a, b) => a.job.company.localeCompare(b.job.company))
-        break
+  async function loadFirst(
+    query: string,
+    provider: SourcingProvider | '',
+    location: string,
+    workMode: SourcingWorkMode | '',
+    postedWithinDays: number | ''
+  ) {
+    setLoading(true)
+    setLoadError('')
+    try {
+      const data = await listSourcedJobs({
+        q: query,
+        provider,
+        location,
+        workMode,
+        postedWithinDays,
+        page: 0,
+        limit: PAGE_SIZE,
+      })
+      setItems(data.items)
+      setTotal(data.total)
+      setPage(0)
+      setHasMore(data.hasMore)
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : 'Could not load jobs')
+    } finally {
+      setLoading(false)
     }
-    return sorted
-  }, [scored, query, domain, seniority, sort])
+  }
 
-  // The selection survives filtering; if the chosen role is filtered out, the
-  // best remaining one takes its place rather than the panel going blank.
-  const active = rows.find((row) => row.job.id === selectedId) ?? rows[0] ?? null
-  const narrowed = query.trim() !== '' || domain !== 'all' || seniority !== 'all'
+  async function loadMore() {
+    setLoadingMore(true)
+    try {
+      const next = page + 1
+      const data = await listSourcedJobs({
+        q: appliedQuery,
+        provider: appliedProvider,
+        location: appliedLocation,
+        workMode: appliedWorkMode,
+        postedWithinDays: appliedDate,
+        page: next,
+        limit: PAGE_SIZE,
+      })
+      setItems((current) => {
+        const seen = new Set(current.map((item) => item.id))
+        return [...current, ...data.items.filter((item) => !seen.has(item.id))]
+      })
+      setPage(next)
+      setTotal(data.total)
+      setHasMore(data.hasMore)
+    } catch (error) {
+      setStatus({
+        tone: 'error',
+        text: error instanceof Error ? error.message : 'Could not load more jobs',
+      })
+    } finally {
+      setLoadingMore(false)
+    }
+  }
+
+  async function loadStatus() {
+    try {
+      setSourcingStatus(await getSourcingStatus())
+    } catch (error) {
+      setStatus({
+        tone: 'error',
+        text: error instanceof Error ? error.message : 'Could not load job search status',
+      })
+    }
+  }
+
+  function applyFilters(event: FormEvent) {
+    event.preventDefault()
+    const query = queryDraft.trim()
+    const location = locationDraft.trim()
+    setAppliedQuery(query)
+    setAppliedProvider(providerDraft)
+    setAppliedLocation(location)
+    setAppliedWorkMode(workModeDraft)
+    setAppliedDate(dateDraft)
+    setOpenId(null)
+    void loadFirst(query, providerDraft, location, workModeDraft, dateDraft)
+  }
 
   function clearFilters() {
-    setQuery('')
-    setDomain('all')
-    setSeniority('all')
+    setQueryDraft('')
+    setProviderDraft('')
+    setLocationDraft('')
+    setWorkModeDraft('')
+    setDateDraft('')
+    setAppliedQuery('')
+    setAppliedProvider('')
+    setAppliedLocation('')
+    setAppliedWorkMode('')
+    setAppliedDate('')
+    setOpenId(null)
+    void loadFirst('', '', '', '', '')
   }
 
-  async function handleSave(job: JobPosting) {
-    setSaveError(null)
-    setSaveState((state) => ({ ...state, [job.id]: 'saving' }))
+  async function refreshBoards() {
+    setRefreshBusy(true)
+    setStatus(null)
+    setRefreshErrors([])
     try {
-      await saveTrackedJob({
-        jobTitle: job.title,
-        company: job.company,
-        location: job.location,
-        jobDescription: job.description,
-        source: 'LIBRARY',
-        resumeName: SAMPLE_NAME,
+      const result = await refreshSourcing()
+      track('sourcing_refreshed', {
+        boards_attempted: result.boardsAttempted,
+        boards_succeeded: result.boardsSucceeded,
+        jobs_created: result.jobsCreated,
+        jobs_updated: result.jobsUpdated,
+        jobs_deactivated: result.jobsDeactivated,
       })
-      setSaveState((state) => ({ ...state, [job.id]: 'saved' }))
+      setRefreshErrors(result.errors)
+      // A refresh can change a posting's description or retire it, so cached
+      // detail panels from before the read are no longer evidence.
+      setDetails({})
+      setDetailErrors({})
+      setOpenId(null)
+      setStatus({
+        tone: result.errors.length ? 'info' : 'ok',
+        text:
+          result.boardsAttempted === 0
+            ? 'No job boards are configured on this server. Ask the operator to enable the feed.'
+            : `Read ${result.boardsSucceeded} of ${result.boardsAttempted} boards. ` +
+              `${result.jobsCreated} new, ${result.jobsUpdated} updated, ` +
+              `${result.jobsDeactivated} no longer listed.`,
+      })
+      await Promise.all([
+        loadFirst(appliedQuery, appliedProvider, appliedLocation, appliedWorkMode, appliedDate),
+        loadStatus(),
+      ])
     } catch (error) {
-      setSaveState((state) => ({ ...state, [job.id]: 'error' }))
-      setSaveError({
-        id: job.id,
-        message: error instanceof Error ? error.message : 'Could not save that role.',
+      track('sourcing_refresh_failed')
+      setStatus({
+        tone: 'error',
+        text: error instanceof Error ? error.message : 'Could not refresh the job boards',
       })
+    } finally {
+      setRefreshBusy(false)
     }
   }
 
-  function saveControl(job: JobPosting) {
-    const state = saveState[job.id]
-
-    if (!user) {
-      return (
-        <Link className="btn ghost" to="/login">
-          Sign in to save
-        </Link>
-      )
+  async function matchRoles() {
+    setMatchBusy(true)
+    setStatus(null)
+    try {
+      const result = await matchSourcedJobs({
+        limit: 25,
+        minOverall,
+        rescoreSkipped,
+      })
+      // Re-scoring is a one-shot request after a resume edit. Leaving it ticked
+      // would clear the skips the run just recorded on the next click.
+      if (rescoreSkipped) setRescoreSkipped(false)
+      track('sourcing_matched', {
+        considered: result.considered,
+        saved: result.saved,
+        skipped: result.skipped,
+        failed: result.failed,
+        min_overall: minOverall,
+      })
+      setStatus({
+        tone: result.saved > 0 ? 'ok' : 'info',
+        text:
+          result.considered === 0
+            ? 'Nothing new to score. Refresh the boards, or re-score roles you passed over.'
+            : `Scored ${result.considered} posting${result.considered === 1 ? '' : 's'} against ` +
+              `${result.resumeName}: ${result.saved} saved, ${result.skipped} passed over` +
+              `${result.failed ? `, ${result.failed} failed` : ''}.`,
+      })
+      await Promise.all([
+        loadFirst(appliedQuery, appliedProvider, appliedLocation, appliedWorkMode, appliedDate),
+        loadStatus(),
+      ])
+    } catch (error) {
+      track('sourcing_match_failed')
+      setStatus({
+        tone: 'error',
+        text: error instanceof Error ? error.message : 'Could not score jobs',
+      })
+    } finally {
+      setMatchBusy(false)
     }
-    if (state === 'saved') {
-      return (
-        <Link className="btn ghost" to="/tracker">
-          Saved — open tracker
-        </Link>
-      )
-    }
-    return (
-      <button type="button" className="btn ghost" onClick={() => handleSave(job)} disabled={state === 'saving'}>
-        {state === 'saving' ? 'Saving…' : 'Save to tracker'}
-      </button>
-    )
   }
+
+  async function saveJob(job: SourcedJob) {
+    setBusyId(job.id)
+    setStatus(null)
+    try {
+      const result = await saveSourcedJob(job.id)
+      setItems((current) =>
+        current.map((item) =>
+          item.id === job.id
+            ? {
+                ...item,
+                saved: true,
+                trackedJobId: result.job.id,
+                matchStatus: 'SAVED',
+                matchScore: result.job.overall,
+              }
+            : item
+        )
+      )
+      track('sourced_job_saved', { overall: result.job.overall ?? null })
+      setStatus({
+        tone: 'ok',
+        text: `Saved to your tracker with a score of ${result.job.overall ?? '-'}.`,
+      })
+      await loadStatus()
+    } catch (error) {
+      track('sourced_job_save_failed')
+      setStatus({
+        tone: 'error',
+        text: error instanceof Error ? error.message : 'Could not save that job',
+      })
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function toggleDetail(id: number) {
+    if (openId === id) {
+      setOpenId(null)
+      return
+    }
+    setOpenId(id)
+    if (details[id]) return
+
+    setDetailBusy(id)
+    setDetailErrors((current) => {
+      const next = { ...current }
+      delete next[id]
+      return next
+    })
+    try {
+      const detail = await getSourcedJob(id)
+      setDetails((current) => ({ ...current, [id]: detail }))
+    } catch (error) {
+      setDetailErrors((current) => ({
+        ...current,
+        [id]: error instanceof Error ? error.message : 'Could not open that job',
+      }))
+    } finally {
+      setDetailBusy(null)
+    }
+  }
+
+  const lastRefresh = sourcingStatus?.lastRefresh ?? null
+  const lastRefreshAt = lastRefresh ? formatStamp(lastRefresh.finishedAt) : null
+  // `total` is the filtered count, so an empty search result is not the same as
+  // an empty feed. The status count is what distinguishes them.
+  const feedEmpty = (sourcingStatus?.activeJobs ?? total) === 0
+  const narrowed =
+    appliedQuery !== '' ||
+    appliedProvider !== '' ||
+    appliedLocation !== '' ||
+    appliedWorkMode !== '' ||
+    appliedDate !== ''
 
   return (
-    <div className="page">
-      <div className="page-head">
-        <p className="eyebrow">Role library</p>
-        <h1>Six postings, the same yardstick.</h1>
+    <div className="page jobs-page">
+      <div className="page-head jobs-head">
+        <p className="eyebrow">Job search</p>
+        <h1>Find roles worth your time.</h1>
         <p className="lede">
-          Every role here is scored in your browser against one bundled resume — Priya Raman, Staff ML
-          Engineer — so the numbers are directly comparable. Pick a role to see which axis gave way, what
-          it asks for that the sample does not contain, and where to take it next.
+          Search live postings from employers' public applicant tracking systems, score them against
+          the resume on your account, and send the ones you want to pursue straight to your tracker.
+          Nothing here applies for you.
         </p>
-        <p className="hero-note">
-          These are demo scores, not yours. Your own come from the workspace. A role saved from here keeps
-          its posting and arrives unscored, so the tracker never shows you a number you did not earn.
-        </p>
+        <div className="row jobs-head-actions">
+          <Link className="btn ghost" to="/tracker">
+            Open your tracker
+          </Link>
+          <Link className="btn quiet" to="/account#resume">
+            Resume on account
+          </Link>
+        </div>
       </div>
 
-      <div className="filterbar">
-        <label className="filter">
-          <span className="meta">Search</span>
-          <input
-            type="search"
-            value={query}
-            placeholder="Company, title, or a phrase from the posting"
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </label>
-
-        <label className="filter">
-          <span className="meta">Domain</span>
-          <select value={domain} onChange={(event) => setDomain(event.target.value)}>
-            <option value="all">All domains</option>
-            {DOMAINS.map((value) => (
-              <option key={value} value={value}>
-                {value}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label className="filter">
-          <span className="meta">Seniority</span>
-          <select value={seniority} onChange={(event) => setSeniority(event.target.value)}>
-            <option value="all">Any level</option>
-            {SENIORITIES.map((value) => (
-              <option key={value} value={value}>
-                {value}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label className="filter">
-          <span className="meta">Order</span>
-          <select value={sort} onChange={(event) => setSort(event.target.value as SortKey)}>
-            <option value="fit-desc">Fit, high to low</option>
-            <option value="fit-asc">Fit, low to high</option>
-            <option value="recent">Most recently posted</option>
-            <option value="company">Company, A to Z</option>
-          </select>
-        </label>
-      </div>
-
-      <div className="resultbar">
-        <p className="meta">
-          {rows.length} of {JOBS.length} roles · sample resume: Priya Raman · scored in this browser
+      {sourcingStatus && !sourcingStatus.enabled && (
+        <p className="note mb-1">
+          Job search is disabled on this server. Ask the operator to enable it before refreshing.
         </p>
-        {narrowed && (
-          <button type="button" className="link-btn" onClick={clearFilters}>
-            Clear filters
+      )}
+
+      {sourcingStatus && sourcingStatus.enabled && sourcingStatus.boards.length === 0 && (
+        <p className="note mb-1">
+          No job boards are configured yet. Ask whoever runs this service to add the employers you
+          want; the feed supports Greenhouse, Lever and Ashby.
+        </p>
+      )}
+
+      {sourcingStatus && !sourcingStatus.hasResume && (
+        <p className="note mb-1">
+          No resume is on your account yet. <Link to="/account#resume">Add one</Link> before scoring or
+          saving a job.
+        </p>
+      )}
+
+      <form className="job-search" onSubmit={applyFilters}>
+        <div className="job-search-main">
+          <label className="field job-search-query">
+            <span>What are you looking for?</span>
+            <input
+              type="search"
+              value={queryDraft}
+              maxLength={120}
+              autoFocus
+              placeholder="Job title, company, or keyword"
+              onChange={(event) => setQueryDraft(event.target.value)}
+            />
+          </label>
+          <label className="field">
+            <span>Location</span>
+            <input
+              type="search"
+              value={locationDraft}
+              maxLength={120}
+              placeholder="City, region or country"
+              onChange={(event) => setLocationDraft(event.target.value)}
+            />
+          </label>
+          <label className="field">
+            <span>Work mode</span>
+            <select
+              value={workModeDraft}
+              onChange={(event) => setWorkModeDraft(event.target.value as SourcingWorkMode | '')}
+            >
+              {WORK_MODES.map((mode) => (
+                <option key={mode.value} value={mode.value}>
+                  {mode.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="submit" className="btn job-search-submit" disabled={loading}>
+            {loading ? 'Searching...' : 'Search jobs'}
           </button>
-        )}
+        </div>
+
+        <details className="job-search-more">
+          <summary>More filters</summary>
+          <div className="job-search-more-grid">
+            <label className="field">
+              <span>Board</span>
+              <select
+                value={providerDraft}
+                onChange={(event) => setProviderDraft(event.target.value as SourcingProvider | '')}
+              >
+                {PROVIDERS.map((provider) => (
+                  <option key={provider.value} value={provider.value}>
+                    {provider.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Posted</span>
+              <select
+                value={dateDraft}
+                onChange={(event) =>
+                  setDateDraft(event.target.value === '' ? '' : Number(event.target.value))
+                }
+              >
+                {DATE_WINDOWS.map((window) => (
+                  <option key={window.value} value={window.value}>
+                    {window.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="field">
+              <span>Reset</span>
+              <button type="button" className="btn quiet" onClick={clearFilters}>
+                Clear filters
+              </button>
+            </div>
+          </div>
+        </details>
+      </form>
+
+      <div className="job-search-bar">
+        <p className="meta">
+          {loading ? 'Searching the feed...' : `${total.toLocaleString()} active role${total === 1 ? '' : 's'}`}
+          {narrowed ? ' match this search' : ' in the feed'}
+          {sourcingStatus ? ` · ${sourcingStatus.remainingUnmatched.toLocaleString()} not scored yet` : ''}
+        </p>
+        <div className="row">
+          <button
+            type="button"
+            className="btn ghost sm"
+            disabled={refreshBusy || !sourcingStatus?.enabled}
+            onClick={() => void refreshBoards()}
+          >
+            {refreshBusy ? 'Reading boards...' : 'Refresh boards'}
+          </button>
+          <Link className="btn quiet sm" to="/tracker">
+            View tracker
+          </Link>
+        </div>
       </div>
 
-      {rows.length === 0 || !active ? (
+      {lastRefresh && (
+        <p className="meta jobs-refresh-note">
+          Last refresh {lastRefreshAt ?? 'recorded'} · {lastRefresh.boardsSucceeded}/
+          {lastRefresh.boardsAttempted} boards · {lastRefresh.activeJobs.toLocaleString()} active ·{' '}
+          {(lastRefresh.durationMs / 1000).toFixed(1)}s
+        </p>
+      )}
+
+      {status && <NoteLine note={status} />}
+      {refreshErrors.length > 0 && (
+        <ul className="note-list mb-1">
+          {refreshErrors.map((error) => (
+            <li key={error}>{error}</li>
+          ))}
+        </ul>
+      )}
+
+      {loadError && (
+        <div className="status error" role="status">
+          <span>{loadError}</span>
+        </div>
+      )}
+
+      {!loading && !loadError && items.length === 0 && (
         <div className="empty">
-          <h3>Nothing in the library matches that.</h3>
-          <p className="small">
-            The library holds six postings, so a phrase that appears in none of them returns nothing. Clear
-            the filters, or paste your own description into the workspace.
+          <h3>{feedEmpty ? 'The job feed is empty.' : 'No jobs match this search.'}</h3>
+          <p>
+            {feedEmpty
+              ? 'Refresh the configured boards to pull in their public postings. The first read can take a little while; later reads reuse the cache.'
+              : 'Clear the search or choose a different board, location, or work mode.'}
           </p>
           <div className="row">
-            <button type="button" className="btn ghost sm" onClick={clearFilters}>
-              Clear filters
-            </button>
-            <Link className="btn sm" to="/evaluate">
-              Evaluate your own posting
+            {feedEmpty ? (
+              <button
+                type="button"
+                className="btn"
+                disabled={refreshBusy || !sourcingStatus?.enabled}
+                onClick={() => void refreshBoards()}
+              >
+                {refreshBusy ? 'Reading boards...' : 'Refresh boards'}
+              </button>
+            ) : (
+              <button type="button" className="btn ghost" onClick={clearFilters}>
+                Clear filters
+              </button>
+            )}
+            <Link className="btn ghost" to="/account#resume">
+              Resume on account
             </Link>
           </div>
         </div>
-      ) : (
-        <div className="lib-split">
-          <div className="lib-list">
-            {rows.map(({ job, report }) => {
-              const isActive = active.job.id === job.id
+      )}
+
+      {items.length > 0 && (
+        <>
+          <div className="track-list job-results">
+            {items.map((job) => {
+              const posted = postedLabel(job.postedAt)
+              const isOpen = openId === job.id
+              const detail = details[job.id]
+              const detailError = detailErrors[job.id]
+              const meta = [
+                job.company,
+                job.location ?? 'Location not listed',
+                `${job.provider} / ${job.board}`,
+                posted ? `posted ${posted}` : null,
+              ].filter(Boolean)
+
               return (
-                <button
-                  type="button"
-                  key={job.id}
-                  className={`lib-row${isActive ? ' is-active' : ''}`}
-                  onClick={() => setSelectedId(job.id)}
-                  aria-pressed={isActive}
-                >
-                  <span className="role-avatar" aria-hidden="true">
-                    {initials(job.company)}
-                  </span>
-                  <span className="lib-row-main">
-                    <span className="meta">
-                      {job.company} · {job.location} · posted {job.posted}
-                    </span>
-                    <span className="lib-row-title">{job.title}</span>
-                    <span className="lib-row-tags">
-                      <span className="tag">{job.seniority}</span>
-                      <span className="tag">{job.domain}</span>
-                      <span className="tag">{job.salary}</span>
-                    </span>
-                  </span>
-                  <span className="lib-row-score">
-                    <span className={`score ${report.verdict}`}>{report.overall}</span>
-                    <span className="meta">{VERDICT_LABEL[report.verdict]}</span>
-                  </span>
-                </button>
+                <div className="track job-result" key={job.id}>
+                  <div className="track-main">
+                    <p className="meta">{meta.join(' · ')}</p>
+                    <h3>{job.title}</h3>
+                    <div className="track-meta">
+                      <span className="tag">{job.provider}</span>
+                      {job.department && <span className="tag">{job.department}</span>}
+                      {job.employmentType && <span className="tag">{job.employmentType}</span>}
+                      {job.workMode && (
+                        <span className="tag">
+                          {job.workMode === 'ONSITE' ? 'On-site' : job.workMode.toLowerCase()}
+                        </span>
+                      )}
+                      {job.saved ? (
+                        <span className="pill saved">Saved · {job.matchScore ?? '-'}</span>
+                      ) : job.matchStatus === 'SKIPPED' ? (
+                        <span className="pill archived">
+                          Scored {job.matchScore ?? '-'} · passed over
+                        </span>
+                      ) : job.matchStatus === 'SAVED' ? (
+                        <span className="pill archived">Saved earlier · row removed</span>
+                      ) : (
+                        <span className="tag">Not scored</span>
+                      )}
+                    </div>
+
+                    <div className="track-actions sourcing-actions">
+                      <button
+                        type="button"
+                        className="btn ghost sm"
+                        aria-expanded={isOpen}
+                        onClick={() => void toggleDetail(job.id)}
+                      >
+                        {isOpen ? 'Hide details' : 'Details'}
+                      </button>
+                      <a
+                        className="btn quiet sm"
+                        href={job.jobUrl}
+                        target="_blank"
+                        rel="noreferrer noopener"
+                      >
+                        Open posting
+                      </a>
+                      {job.saved ? (
+                        <Link className="btn ghost sm" to="/tracker">
+                          Open tracker
+                        </Link>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn sm"
+                          disabled={busyId === job.id || matchBusy || !sourcingStatus?.hasResume}
+                          title={
+                            !sourcingStatus?.hasResume ? 'Add a resume to your account first' : undefined
+                          }
+                          onClick={() => void saveJob(job)}
+                        >
+                          {busyId === job.id ? 'Scoring...' : 'Save to tracker'}
+                        </button>
+                      )}
+                    </div>
+
+                    {isOpen && (
+                      <div className="sourcing-detail">
+                        {detailBusy === job.id && <p className="meta">Loading the posting...</p>}
+                        {detailError && (
+                          <p className="status error" role="status">
+                            <span>{detailError}</span>
+                          </p>
+                        )}
+                        {detail && (
+                          <>
+                            <p className="sourcing-text">
+                              {detail.description || 'The board did not supply a description.'}
+                            </p>
+                            {detail.matchReason && <p className="meta">{detail.matchReason}</p>}
+                            {!detail.active && (
+                              <p className="meta">
+                                This posting is no longer listed by its board. It is kept here as
+                                history, not offered to automation.
+                              </p>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
               )
             })}
           </div>
 
-          <aside className="lib-detail" aria-labelledby="role-detail-title">
-            <div className="lib-detail-head">
-              <p className="meta">
-                {active.job.company} · {active.job.location} · {active.job.type}
-              </p>
-              <h2 id="role-detail-title">{active.job.title}</h2>
-              <div className="role-meta">
-                <span className="tag">{active.job.seniority}</span>
-                <span className="tag">{active.job.domain}</span>
-                <span className="tag">{active.job.salary}</span>
-              </div>
-            </div>
-
-            <div className="lib-score-band">
-              <span className={`score lib-score ${active.report.verdict}`}>{active.report.overall}</span>
-              <div>
-                <p className="lib-verdict">{VERDICT_LABEL[active.report.verdict]}</p>
-                <p className="meta">out of 100 · confidence {active.report.confidence}</p>
-              </div>
-            </div>
-
-            <div className="axis-mini">
-              {active.report.axes.map((axis) => (
-                <div key={axis.key}>
-                  <label>
-                    <span>{axis.label}</span>
-                    <span className="n">{axis.score}</span>
-                  </label>
-                  <div className="bar">
-                    <i style={{ width: `${axis.score}%` }} />
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {(() => {
-              const matched = active.report.keywords.filter((keyword) => keyword.status === 'matched')
-              const gaps = active.report.keywords.filter((keyword) => keyword.status !== 'matched')
-              const advice = active.report.actions[0]
-              return (
-                <>
-                  <div className="lib-section">
-                    <p className="meta">Matched in the sample resume</p>
-                    {matched.length ? (
-                      <div className="lib-chips">
-                        {matched.map((keyword) => (
-                          <span className="lib-chip" key={`${keyword.family}:${keyword.term}`}>
-                            {keyword.term}
-                          </span>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="small muted">Nothing in this posting is covered by the sample.</p>
-                    )}
-                  </div>
-
-                  <div className="lib-section">
-                    <p className="meta">Asked for, not shown in the sample</p>
-                    {gaps.length ? (
-                      <ul className="lib-gaps">
-                        {gaps.map((keyword) => (
-                          <li key={`${keyword.family}:${keyword.term}`}>
-                            <span>{keyword.term}</span>
-                            <span className={`lib-gap-tag ${keyword.status}`}>{keyword.status}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p className="small muted">Nothing in this posting is unaccounted for.</p>
-                    )}
-                  </div>
-
-                  {advice && (
-                    <div className="lib-section">
-                      <p className="meta">What would move the number</p>
-                      <p className="lib-advice">{advice.title}</p>
-                      <p className="small muted">{advice.body}</p>
-                    </div>
-                  )}
-                </>
-              )
-            })()}
-
-            <div className="lib-actions">
-              <Link className="btn" to={`/evaluate?job=${active.job.id}`}>
-                Open in workspace
-              </Link>
-              {saveControl(active.job)}
-            </div>
-
-            {saveError?.id === active.job.id && <p className="lib-error">{saveError.message}</p>}
-
-            <p className="lib-note">
-              The tracker keeps the role and its posting. It will not show a fit figure until you score it
-              against your own resume.
-            </p>
-          </aside>
-        </div>
+          <div className="row sourcing-more">
+            {hasMore ? (
+              <button
+                type="button"
+                className="btn ghost"
+                disabled={loadingMore}
+                onClick={() => void loadMore()}
+              >
+                {loadingMore ? 'Loading...' : 'Load more jobs'}
+              </button>
+            ) : (
+              <span className="meta">
+                {items.length.toLocaleString()} of {total.toLocaleString()} shown.
+              </span>
+            )}
+          </div>
+        </>
       )}
 
-      <section className="legend">
-        <p className="meta mb-1">How a fit band is decided</p>
-        <ul>
-          {(Object.keys(VERDICT_BAND) as Array<keyof typeof VERDICT_BAND>).map((verdict) => (
-            <li key={verdict}>
-              <span className={`score ${verdict}`}>{VERDICT_LABEL[verdict]}</span>
-              <span className="small muted">{VERDICT_BAND[verdict]}</span>
-            </li>
-          ))}
-        </ul>
-        <p className="meta">
-          The overall score is the weighted blend of five axes — weights and the arithmetic are published
-          on the method page.
+      <section className="panel job-match-panel">
+        <div className="panel-head">
+          <div>
+            <p className="eyebrow">Score a batch</p>
+            <h3>Not sure where to start?</h3>
+          </div>
+          <span className="meta">Scored once, then remembered</span>
+        </div>
+        <p className="small">
+          Scores up to 25 jobs you have not decided about against your current resume. Anything at or
+          above the threshold is saved to your tracker with its report. A job below it, or one whose
+          title is confidently in a different role family, is remembered as passed over so the next run
+          moves on.
+        </p>
+        <div className="row sourcing-match-row">
+          <label className="field sourcing-threshold">
+            <span>Minimum score</span>
+            <input
+              type="number"
+              min={0}
+              max={100}
+              value={minOverall}
+              onChange={(event) => {
+                const value = Number(event.target.value)
+                setMinOverall(Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 70)
+              }}
+            />
+          </label>
+          <label className="sourcing-check">
+            <input
+              type="checkbox"
+              checked={rescoreSkipped}
+              onChange={(event) => setRescoreSkipped(event.target.checked)}
+            />
+            <span>Re-score roles I passed over</span>
+          </label>
+          <button
+            type="button"
+            className="btn"
+            disabled={matchBusy || !sourcingStatus?.enabled || !sourcingStatus?.hasResume}
+            title={!sourcingStatus?.hasResume ? 'Add a resume to your account first' : undefined}
+            onClick={() => void matchRoles()}
+          >
+            {matchBusy ? 'Matching...' : 'Match roles'}
+          </button>
+        </div>
+        <p className="meta sourcing-match-note">
+          {minOverall} is the same cutoff the automation engine uses for eligibility. Saved decisions
+          are never re-scored by this button.
         </p>
       </section>
+
+      {sourcingStatus && sourcingStatus.boards.length > 0 && (
+        <p className="meta jobs-source-note">
+          Sources: {sourcingStatus.boards.join(', ')}. The feed is public postings; your decisions and
+          tracker rows are private to your account.
+        </p>
+      )}
     </div>
   )
 }

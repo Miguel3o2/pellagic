@@ -32,16 +32,21 @@ export default function Home() {
               rewriter that invents experience.
             </p>
             <div className="hero-actions">
-              <Link className="btn" to="/evaluate">
+              <Link className="btn" to="/jobs">
+                Search jobs
+              </Link>
+              <Link className="btn ghost" to="/evaluate">
                 Evaluate a role
               </Link>
-              <Link className="btn ghost" to="/method">
+              <Link className="btn quiet" to="/method">
                 How scoring works
               </Link>
             </div>
             <p className="hero-note">
-              {user ? 'Your workspace is ready.' : 'Sign in to open the workspace.'} Bring a .pdf, .docx,
-              .md or plain-text resume.
+              {user
+                ? 'Search live postings and keep your pipeline in one place.'
+                : 'Sign in to search jobs, score a posting, and keep your tracker.'}{' '}
+              Bring a .pdf, .docx, .md or plain-text resume.
             </p>
             <div className="hero-sources" aria-label="Public applicant tracking systems used by sourcing">
               <span>Public ATS feeds</span>
@@ -175,7 +180,7 @@ export default function Home() {
             <p className="eyebrow">Demo corpus</p>
             <h2>One resume, six postings</h2>
           </div>
-          <Link className="btn ghost" to="/jobs">
+          <Link className="btn ghost" to="/role-library">
             All roles
           </Link>
         </div>
@@ -255,16 +260,19 @@ export default function Home() {
       <section className="section cta">
         <div className="cta-panel">
           <p className="eyebrow">Start</p>
-          <h2>Score your first posting in a minute</h2>
+          <h2>Search jobs, then score the one worth your time.</h2>
           <p className="lede">
-            Pick a role from the library or paste your own description. Keep your resume; you will get a
-            report you can defend in a screen.
+            Search live public postings or paste your own description. Keep your resume; you will get a
+            report you can defend in a screen, and a tracker that remembers where every role stands.
           </p>
           <div className="hero-actions">
-            <Link className="btn" to="/evaluate">
+            <Link className="btn" to="/jobs">
+              Search jobs
+            </Link>
+            <Link className="btn ghost" to="/evaluate">
               Open the workspace
             </Link>
-            <Link className="btn ghost" to="/jobs">
+            <Link className="btn quiet" to="/role-library">
               Browse the role library
             </Link>
           </div>

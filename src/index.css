@@ -7665,3 +7665,239 @@ button.pill.on {
     width: 30rem;
   }
 }
+
+/* =====================================================================
+   Job search: the direct destination
+   ===================================================================== */
+.jobs-head-actions {
+  margin-top: 1rem;
+}
+
+.job-search {
+  display: grid;
+  gap: 0.85rem;
+  margin: 1.5rem 0 0.9rem;
+  padding: 1.15rem;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: 0 12px 30px -28px rgba(17, 24, 39, 0.45);
+}
+
+.job-search-main {
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.2fr) minmax(0, 0.9fr) auto;
+  gap: 0.75rem;
+  align-items: end;
+}
+
+.job-search-query input {
+  font-size: 1.02rem;
+}
+
+.job-search-submit {
+  min-height: 2.6rem;
+  white-space: nowrap;
+}
+
+.job-search-more {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.job-search-more summary {
+  cursor: pointer;
+  color: var(--text-2);
+  font-size: 0.86rem;
+  font-weight: 500;
+}
+
+.job-search-more-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  align-items: end;
+  margin-top: 0.75rem;
+}
+
+.job-search-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0.9rem 0 0.65rem;
+}
+
+.jobs-refresh-note {
+  margin: -0.2rem 0 0.9rem;
+}
+
+.job-results {
+  margin-top: 1rem;
+}
+
+.job-result {
+  grid-template-columns: 1fr;
+}
+
+.job-match-panel {
+  margin-top: 1.75rem;
+}
+
+.job-match-panel .panel-head {
+  align-items: flex-start;
+}
+
+.job-match-panel h3 {
+  margin: 0.15rem 0 0;
+}
+
+.jobs-source-note {
+  margin-top: 1rem;
+}
+
+@media (max-width: 900px) {
+  .job-search-main {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .job-search-submit {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
+
+@media (max-width: 720px) {
+  .job-search-main,
+  .job-search-more-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* =====================================================================
+   Tracker: stats, search and the board view
+   ===================================================================== */
+.tracker-stats {
+  margin: 1.5rem 0 1.25rem;
+}
+
+.tracker-actions-row {
+  margin-bottom: 1.1rem;
+}
+
+.tracker-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 1.5rem 0 0.75rem;
+}
+
+.tracker-search {
+  flex: 1 1 20rem;
+  max-width: 32rem;
+}
+
+.tracker-view {
+  flex: none;
+}
+
+.tracker-board {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(15rem, 1fr);
+  gap: 0.8rem;
+  align-items: start;
+  overflow-x: auto;
+  padding-bottom: 0.65rem;
+}
+
+.tracker-column {
+  min-height: 8rem;
+  padding: 0.75rem;
+  background: #fafafa;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+}
+
+.tracker-column-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.7rem;
+}
+
+.tracker-column-head .n {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+}
+
+.tracker-column-empty {
+  margin: 0.5rem 0;
+}
+
+.tracker-card {
+  margin-bottom: 0.6rem;
+  padding: 0.8rem;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  box-shadow: 0 8px 20px -22px rgba(17, 24, 39, 0.45);
+}
+
+.tracker-card h3 {
+  margin: 0.15rem 0 0.45rem;
+  font-size: 0.95rem;
+  line-height: 1.35;
+}
+
+.tracker-card-note {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0.5rem 0 0;
+  color: var(--text-2);
+  font-size: 0.8rem;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.tracker-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.65rem;
+}
+
+.tracker-card-actions select {
+  flex: 1 1 7rem;
+  min-width: 0;
+  padding: 0.35rem 0.4rem;
+  background: var(--white);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  font-size: 0.8rem;
+}
+
+@media (max-width: 720px) {
+  .tracker-toolbar {
+    align-items: stretch;
+  }
+
+  .tracker-search {
+    max-width: none;
+  }
+
+  .tracker-view {
+    align-self: flex-start;
+  }
+
+  .tracker-board {
+    grid-auto-columns: minmax(14rem, 85vw);
+  }
+}

@@ -37,6 +37,8 @@ const VERDICT_LABEL: Record<string, string> = {
   weak: 'Weak',
 }
 
+type TrackerView = 'list' | 'board'
+
 const PIPELINE_NOTE: Record<TrackerStatus, string> = {
   SAVED: 'You are interested but have not applied.',
   APPLIED: 'An application is out.',
@@ -66,6 +68,24 @@ function whenLabel(value: string | null) {
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
 
+/** Whole days since a timestamp, or null when it cannot be read. */
+function daysSince(value: string | null) {
+  if (!value) return null
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return null
+  return Math.max(0, Math.floor((Date.now() - date.getTime()) / 86_400_000))
+}
+
+function appliedLabel(value: string | null) {
+  const day = whenLabel(value)
+  if (!day) return null
+  const days = daysSince(value)
+  if (days === null) return `Applied ${day}`
+  if (days === 0) return 'Applied today'
+  if (days === 1) return 'Applied yesterday'
+  return `Applied ${day} · ${days}d`
+}
+
 /**
  * The tracker: roles a person is pursuing, the report behind each one, and
  * where it stands. Unlike the workspace's report — which lives in the tab it
@@ -78,6 +98,8 @@ export default function Tracker() {
   const [rows, setRows] = useState<TrackedJob[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [filter, setFilter] = useState<'ALL' | TrackerStatus>('ALL')
+  const [query, setQuery] = useState('')
+  const [view, setView] = useState<TrackerView>('list')
   const [busyId, setBusyId] = useState<number | null>(null)
   const [confirmId, setConfirmId] = useState<number | null>(null)
   const [editingNoteId, setEditingNoteId] = useState<number | null>(null)
@@ -113,10 +135,27 @@ export default function Tracker() {
     return tally
   }, [rows])
 
-  const visible = useMemo(
-    () => (rows ?? []).filter((row) => filter === 'ALL' || row.status === filter),
-    [rows, filter]
+  const needle = query.trim().toLowerCase()
+  const matchesQuery = useMemo(
+    () => (row: TrackedJob) =>
+      !needle ||
+      [row.jobTitle, row.company, row.location, row.notes]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+        .includes(needle),
+    [needle]
   )
+
+  const visible = useMemo(
+    () =>
+      (rows ?? []).filter(
+        (row) => (filter === 'ALL' || row.status === filter) && matchesQuery(row)
+      ),
+    [rows, filter, matchesQuery]
+  )
+
+  const boardRows = useMemo(() => (rows ?? []).filter(matchesQuery), [rows, matchesQuery])
 
   function replaceRow(updated: TrackedJob) {
     setRows((current) => (current ?? []).map((item) => (item.id === updated.id ? updated : item)))
@@ -240,12 +279,39 @@ export default function Tracker() {
     <div className="page">
       <div className="page-head">
         <p className="eyebrow">Tracker</p>
-        <h1>Your applications, in one place.</h1>
+        <h1>Your job tracker.</h1>
         <p className="lede">
-          Every role you save is kept against your account rather than in the tab you scored it in, so
-          the report is still here tomorrow. A saved posting can carry its evaluation, and moves along
-          the pipeline as the hiring does.
+          Search jobs, save the ones you want, and move each role from saved to applied, interviewing,
+          offer, or closed. The report stays attached, so you can see the fit you started with at every
+          step.
         </p>
+        <div className="row jobs-head-actions">
+          <Link className="btn" to="/jobs">
+            Search jobs
+          </Link>
+          <Link className="btn ghost" to="/evaluate">
+            Score a posting
+          </Link>
+        </div>
+      </div>
+
+      <div className="stat-row four tracker-stats">
+        <div className="stat-card">
+          <b>{rows ? rows.length : '—'}</b>
+          <span>Tracked roles</span>
+        </div>
+        <div className="stat-card">
+          <b>{rows ? counts.APPLIED : '—'}</b>
+          <span>Applied</span>
+        </div>
+        <div className="stat-card">
+          <b>{rows ? counts.INTERVIEWING : '—'}</b>
+          <span>Interviewing</span>
+        </div>
+        <div className="stat-card">
+          <b>{rows ? counts.OFFER : '—'}</b>
+          <span>Offers</span>
+        </div>
       </div>
 
       {status && (
@@ -267,11 +333,11 @@ export default function Tracker() {
         </div>
       )}
 
-      <div className="row" style={{ marginBottom: '1.1rem' }}>
+      <div className="row tracker-actions-row">
         <button onClick={() => setShowForm((open) => !open)} className="btn ghost">
           {showForm ? 'Close' : 'Add a role you found elsewhere'}
         </button>
-        <Link className="btn quiet" to="/jobs">
+        <Link className="btn quiet" to="/role-library">
           Browse the role library
         </Link>
       </div>
@@ -351,39 +417,157 @@ export default function Tracker() {
         </form>
       )}
 
-      <div className="track-filters">
-        <button
-          type="button"
-          className={`pill${filter === 'ALL' ? ' on' : ''}`}
-          onClick={() => setFilter('ALL')}
-        >
-          All <span className="n">{counts.ALL}</span>
-        </button>
-        {STATUS_ORDER.map((value) => (
+      <div className="tracker-toolbar">
+        <label className="field tracker-search">
+          <span>Search your tracker</span>
+          <input
+            type="search"
+            value={query}
+            placeholder="Title, company, location, or note"
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </label>
+        <div className="segmented tracker-view" role="group" aria-label="Tracker view">
           <button
-            key={value}
             type="button"
-            className={`pill ${value.toLowerCase()}${filter === value ? ' on' : ''}`}
-            onClick={() => setFilter(value)}
+            className={`seg${view === 'list' ? ' on' : ''}`}
+            aria-pressed={view === 'list'}
+            onClick={() => setView('list')}
           >
-            {STATUS_LABEL[value]} <span className="n">{counts[value]}</span>
+            List
           </button>
-        ))}
+          <button
+            type="button"
+            className={`seg${view === 'board' ? ' on' : ''}`}
+            aria-pressed={view === 'board'}
+            onClick={() => {
+              setView('board')
+              setFilter('ALL')
+            }}
+          >
+            Board
+          </button>
+        </div>
       </div>
+
+      {view === 'list' && (
+        <div className="track-filters">
+          <button
+            type="button"
+            className={`pill${filter === 'ALL' ? ' on' : ''}`}
+            onClick={() => setFilter('ALL')}
+          >
+            All <span className="n">{counts.ALL}</span>
+          </button>
+          {STATUS_ORDER.map((value) => (
+            <button
+              key={value}
+              type="button"
+              className={`pill ${value.toLowerCase()}${filter === value ? ' on' : ''}`}
+              onClick={() => setFilter(value)}
+            >
+              {STATUS_LABEL[value]} <span className="n">{counts[value]}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       {rows === null ? (
         <p className="meta">Loading your tracker…</p>
+      ) : view === 'board' ? (
+        <div className="tracker-board">
+          {STATUS_ORDER.map((status) => {
+            const column = boardRows.filter((row) => row.status === status)
+            return (
+              <section className="tracker-column" key={status}>
+                <header className="tracker-column-head">
+                  <span className={`pill ${status.toLowerCase()}`}>{STATUS_LABEL[status]}</span>
+                  <span className="n">{column.length}</span>
+                </header>
+                {column.length === 0 ? (
+                  <p className="meta tracker-column-empty">No roles here.</p>
+                ) : (
+                  column.map((row) => {
+                    const applied = appliedLabel(row.appliedAt)
+                    return (
+                      <article className="tracker-card" key={row.id}>
+                        <p className="meta">
+                          {[row.company ?? 'Unknown company', row.location]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </p>
+                        <h3>{row.jobTitle ?? row.company ?? 'Untitled role'}</h3>
+                        <div className="track-meta">
+                          {row.overall !== null ? (
+                            <>
+                              <span className={`score ${row.verdict ?? ''}`}>{row.overall}</span>
+                              <span className="tag">
+                                {VERDICT_LABEL[row.verdict ?? ''] ?? row.verdict} fit
+                              </span>
+                            </>
+                          ) : (
+                            <span className="tag">not scored yet</span>
+                          )}
+                          {applied && <span className="tag">{applied}</span>}
+                        </div>
+                        {row.notes && <p className="tracker-card-note">{row.notes}</p>}
+                        <div className="tracker-card-actions">
+                          <select
+                            value={row.status}
+                            disabled={busyId === row.id}
+                            aria-label={`Status for ${row.jobTitle ?? row.company ?? 'role'}`}
+                            onChange={(event) =>
+                              void changeStatus(row, event.target.value as TrackerStatus)
+                            }
+                          >
+                            {STATUS_ORDER.map((value) => (
+                              <option key={value} value={value}>
+                                {STATUS_LABEL[value]}
+                              </option>
+                            ))}
+                          </select>
+                          {row.hasReport ? (
+                            <Link className="btn ghost sm" to={`/report?id=${row.id}`}>
+                              Report
+                            </Link>
+                          ) : (
+                            <button
+                              className="btn ghost sm"
+                              type="button"
+                              disabled={busyId === row.id}
+                              onClick={() => void scoreIt(row)}
+                            >
+                              Score
+                            </button>
+                          )}
+                        </div>
+                      </article>
+                    )
+                  })
+                )}
+              </section>
+            )
+          })}
+        </div>
       ) : visible.length === 0 ? (
         <div className="empty">
-          <h3>{rows.length === 0 ? 'Nothing tracked yet.' : 'Nothing in that column.'}</h3>
+          <h3>
+            {rows.length === 0
+              ? 'Nothing tracked yet.'
+              : query.trim()
+                ? 'No tracked roles match that search.'
+                : 'Nothing in that column.'}
+          </h3>
           <p className="small">
             {rows.length === 0
-              ? 'Save a role from the library, paste one in from elsewhere, or run an evaluation and press “Save to tracker” on the report.'
-              : 'Pick a different status, or show everything.'}
+              ? 'Search live jobs, paste a role in from elsewhere, or run an evaluation and press “Save to tracker” on the report.'
+              : query.trim()
+                ? 'Try a shorter search, or clear the search box.'
+                : 'Pick a different status, or show everything.'}
           </p>
           <div className="row">
             <Link className="btn sm" to="/jobs">
-              Browse the role library
+              Search jobs
             </Link>
             <Link className="btn ghost sm" to="/evaluate">
               Open the workspace
@@ -395,6 +579,7 @@ export default function Tracker() {
           {visible.map((row) => {
             const host = hostOf(row.jobUrl)
             const when = whenLabel(row.updatedAt)
+            const applied = appliedLabel(row.appliedAt)
             const rest = [row.company ?? 'Unknown company', row.location, when ? `updated ${when}` : null]
               .filter(Boolean)
               .join(' · ')
@@ -420,6 +605,7 @@ export default function Tracker() {
                     {row.hasReport && row.resumeName && (
                       <span className="tag">resume {row.resumeName}</span>
                     )}
+                    {applied && <span className="tag">{applied}</span>}
                   </div>
 
                   {host && (

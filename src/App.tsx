@@ -8,8 +8,8 @@ import Home from './pages/Home'
 import Evaluate from './pages/Evaluate'
 import Report from './pages/Report'
 import Jobs from './pages/Jobs'
+import RoleLibrary from './pages/RoleLibrary'
 import Tracker from './pages/Tracker'
-import Sourcing from './pages/Sourcing'
 import Method from './pages/Method'
 import Anatomy from './pages/Anatomy'
 import FieldGuide from './pages/FieldGuide'
@@ -30,8 +30,10 @@ import NotFound from './pages/NotFound'
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const token = localStorage.getItem('token')
+  const location = useLocation()
   if (!token) {
-    return <Navigate to="/login" replace />
+    const next = `${location.pathname}${location.search}`
+    return <Navigate to={`/login?next=${encodeURIComponent(next)}`} replace />
   }
   return <>{children}</>
 }
@@ -92,15 +94,16 @@ export default function App() {
               </ProtectedRoute>
             }
           />
-          <Route path="/jobs" element={<Jobs />} />
           <Route
-            path="/sourcing"
+            path="/jobs"
             element={
               <ProtectedRoute>
-                <Sourcing />
+                <Jobs />
               </ProtectedRoute>
             }
           />
+          <Route path="/sourcing" element={<Navigate to="/jobs" replace />} />
+          <Route path="/role-library" element={<RoleLibrary />} />
           <Route
             path="/tracker"
             element={

@@ -2,8 +2,10 @@ User-agent: *
 Allow: /
 Disallow: /evaluate
 Disallow: /report
+Disallow: /jobs
 Disallow: /sourcing
 Disallow: /tracker
+Disallow: /dashboard
 Disallow: /billing
 Disallow: /account
 Disallow: /login

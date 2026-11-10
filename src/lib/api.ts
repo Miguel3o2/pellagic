@@ -1000,6 +1000,8 @@ export interface TrackedJob {
   confidence: number | null
   verdict: string | null
   status: TrackerStatus
+  /** When the role was most recently moved into APPLIED, or null. */
+  appliedAt: string | null
   notes: string | null
   /** True once a report has been attached and can be opened again. */
   hasReport: boolean

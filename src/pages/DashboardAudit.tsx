@@ -403,8 +403,8 @@ export default function DashboardAudit() {
                     <div className="row">
                       {runs.length === 0 ? (
                         <>
-                          <Link className="btn sm" to="/sourcing">
-                            Source fit-ready roles
+                          <Link className="btn sm" to="/jobs">
+                            Search fit-ready roles
                           </Link>
                           <Link className="btn ghost sm" to="/dashboard/automation">
                             Open automation

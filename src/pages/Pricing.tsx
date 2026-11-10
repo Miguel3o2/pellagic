@@ -32,7 +32,7 @@ const PLANS: Plan[] = [
       'Evaluation workspace, samples and your own posting',
       'Five axis scores with the evidence behind them',
       'ATS parse checks, gap list and resume versions',
-      'Sourcing and tracker on your account',
+      'Job search and tracker on your account',
       'No application allowance',
     ],
   },
@@ -82,7 +82,7 @@ const COMPARISON: FeatureGroup[] = [
     rows: [
       { label: 'Evaluations', values: ['Included', 'Included', 'Included'] },
       { label: 'Paste your own posting', values: ['Included', 'Included', 'Included'] },
-      { label: 'Sourcing from public boards', values: ['Included', 'Included', 'Included'] },
+      { label: 'Job search across public boards', values: ['Included', 'Included', 'Included'] },
       { label: 'Tracker with the report attached', values: ['Included', 'Included', 'Included'] },
       { label: 'Score history', values: ['Included', 'Included', 'Included'] },
     ],
@@ -132,7 +132,7 @@ const FAQ = [
   {
     question: 'Is my resume stored on your servers?',
     answer:
-      'Yes, when you save it to your account. It is a version log: the newest row is current, duplicate text is not saved again, and the newest twenty versions are kept. The account resume is what sourcing and automation use; a report is stored only when you save the role to the tracker. The evaluation workspace also keeps a draft in this browser tab. The optional training corpus is separate, encrypted, and only written when you opt in on that submission.',
+      'Yes, when you save it to your account. It is a version log: the newest row is current, duplicate text is not saved again, and the newest twenty versions are kept. The account resume is what job search and automation use; a report is stored only when you save the role to the tracker. The evaluation workspace also keeps a draft in this browser tab. The optional training corpus is separate, encrypted, and only written when you opt in on that submission.',
   },
   {
     question: 'Why does Pro say 600 applications and not 1,000?',
@@ -147,7 +147,7 @@ const FAQ = [
   {
     question: 'What actually runs today?',
     answer:
-      'Parsing, scoring, sourcing, the tracker, resume versions, the application profile and the automation queue run against the backend. The extension is the executor; the server does not submit forms. The AI editor is enabled only when a model key is configured. Billing is enabled only when Stripe is configured.',
+      'Parsing, scoring, job search, the tracker, resume versions, the application profile and the automation queue run against the backend. The extension is the executor; the server does not submit forms. The AI editor is enabled only when a model key is configured. Billing is enabled only when Stripe is configured.',
   },
 ]
 
@@ -216,7 +216,7 @@ export default function Pricing() {
         <p className="eyebrow">Pricing</p>
         <h1>Pay for the search, not for a horoscope.</h1>
         <p className="lede">
-          Scoring, sourcing and a versioned resume are included. The paid tiers add an application
+          Scoring, job search and a versioned resume are included. The paid tiers add an application
           allowance and the automation queue. Paid plans use Stripe Checkout when the server is
           configured; if billing is not connected, this page says so and no card is requested.
         </p>
@@ -395,7 +395,7 @@ export default function Pricing() {
             <span className="num">03</span>
             <h3>Your text stays yours</h3>
             <p>
-              Resume versions are stored on your account so sourcing and automation can use them. They
+              Resume versions are stored on your account so job search and automation can use them. They
               are not training data, and model calls happen only when you press an AI action.
             </p>
           </div>

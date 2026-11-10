@@ -1019,15 +1019,15 @@ details.
 | Route | What it is | Sign-in |
 | --- | --- | --- |
 | `/` | Home — hero, the three method points, field-note teasers, and the demo role feed | — |
-| `/jobs` | Role library — search, domain and seniority filters, ordering, a detail panel with axes and gaps, and save-to-tracker | — |
+| `/jobs` | Job search — live public postings, query/location/work-mode filters, details, save-to-tracker, and a bounded match run; `/sourcing` redirects here | required |
+| `/role-library` | Role library — six bundled postings scored against one sample resume, with axes and gaps | — |
 | `/method` | Method — the four stages, the axis weights, and a worked example computed live in the page | — |
 | `/anatomy` | Score anatomy — a live specimen selector that opens the axis arithmetic, evidence quotes, and gaps for all six bundled postings | — |
 | `/field-guide` | Field guide — an interactive pre-flight checklist, three questions to ask a score, translated fit bands, and limits | — |
 | `/about` | About — why the product exists, who it is for, the five rules it keeps, the name, the build, the FAQ, and the guardrails; `/about-us` redirects here | — |
 | `/pricing` | Pricing — monthly/annual toggle, capability comparison, FAQ | — |
 | `/evaluate` | Workspace — score a resume against a posting | required |
-| `/tracker` | Tracker - saved roles, the report behind each, and where it stands | required |
-| `/sourcing` | Sourcing - public ATS postings, search, details, save, and a bounded match run | required |
+| `/tracker` | Tracker — saved roles, search, list and board views, the report behind each, applied dates, notes, and where it stands | required |
 | `/report` | The full report for the last evaluation, or a saved one at `/report?id=N` | required |
 | `/account` | Profile, email change, resume versions, application answers, password, session, data export, analytics choice, delete account | required |
 | `/login`, `/verify`, `/reset`, `/auth/callback` | Sign-in, emailed code, choosing a new password, OAuth return | — |
@@ -1261,7 +1261,7 @@ from a partial answer is not evidence that the posting closed.
 
 Saving a role and matching both require a resume on the account, and both score
 before they write: a tracker row never arrives with an unlabelled number. The API
-match run defaults to 50 postings (capped at 100); the Sourcing page asks for 25
+match run defaults to 50 postings (capped at 100); the Job search page asks for 25
 at a time. Both use a minimum overall of 70, the same cutoff the automation
 engine uses. Roles at or above it become `SAVED` tracker rows with source
 `SOURCED`, unless the posting title and every title-like line in the resume are

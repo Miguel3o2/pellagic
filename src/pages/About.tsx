@@ -96,7 +96,7 @@ const FAQ = [
   {
     question: 'Do I need an account?',
     answer:
-      'The role library and score anatomy are open. The workspace, saved reports and tracker need an account so the report has somewhere to live. The Free plan covers the evaluation workspace; paid plans add application automation.',
+      'The role library and score anatomy are open. Job search, the workspace, saved reports and the tracker need an account so the search decisions and reports have somewhere to live. The Free plan covers the evaluation workspace; paid plans add application automation.',
   },
   {
     question: 'What does the AI actually do?',

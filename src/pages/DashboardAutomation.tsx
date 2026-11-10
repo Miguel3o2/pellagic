@@ -262,12 +262,17 @@ export default function DashboardAutomation() {
     try {
       const updated = await approveAutomationTask(detail.task.id, confirmedAnswers)
       setTasks((rows) => rows?.map((row) => (row.id === updated.id ? updated : row)) ?? rows)
-      // Confirming a sensitive or legal answer re-freezes the packet and
-      // replaces the run hash. Reload so the drawer shows the packet that was
-      // actually released, not the pre-confirmation version.
-      try {
-        setDetail(await getAutomationTask(updated.id))
-      } catch {
+      if (confirmedAnswers.length > 0) {
+        // Confirming a sensitive or legal answer re-freezes the packet and
+        // replaces the run hash. Reload so the drawer shows the packet that was
+        // actually released, not the pre-confirmation version.
+        try {
+          setDetail(await getAutomationTask(updated.id))
+        } catch {
+          setDetail((current) => (current ? { ...current, task: updated } : current))
+        }
+      } else {
+        // Nothing was re-frozen, so the approval response is the current state.
         setDetail((current) => (current ? { ...current, task: updated } : current))
       }
       track('packet_approved', { task_id: updated.id, job_title: updated.jobTitle })
@@ -528,8 +533,8 @@ export default function DashboardAutomation() {
                     <div className="row">
                       {tasks.length === 0 ? (
                         <>
-                          <Link className="btn sm" to="/sourcing">
-                            Source fit-ready roles
+                          <Link className="btn sm" to="/jobs">
+                            Search fit-ready roles
                           </Link>
                           <Link className="btn ghost sm" to="/account#applications">
                             Check application answers

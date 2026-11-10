@@ -246,7 +246,7 @@ export default function Anatomy() {
           <Link className="btn" to="/field-guide">
             Read the field guide
           </Link>
-          <Link className="btn ghost" to="/jobs">
+          <Link className="btn ghost" to="/role-library">
             Browse all six postings
           </Link>
         </div>
