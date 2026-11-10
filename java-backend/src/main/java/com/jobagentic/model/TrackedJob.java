@@ -16,6 +16,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
@@ -67,6 +68,18 @@ public class TrackedJob {
     /** Kept so the role can be re-scored, or written about, without the posting. */
     @Column(name = "job_description", length = 100000)
     private String jobDescription;
+
+    /**
+     * True when the source labelled this role an easy apply. The flag is shown
+     * to the customer and can be filtered on; it never makes the automation
+     * engine submit on a third-party job board.
+     */
+    @Column(name = "easy_apply", nullable = false)
+    private boolean easyApply;
+
+    /** The date the source said the role was posted, when it supplied one. */
+    @Column(name = "posted_at")
+    private LocalDate postedAt;
 
     @Column(name = "resume_name", length = 255)
     private String resumeName;

@@ -8,6 +8,7 @@ import Home from './pages/Home'
 import Evaluate from './pages/Evaluate'
 import Report from './pages/Report'
 import Jobs from './pages/Jobs'
+import ImportJobs from './pages/ImportJobs'
 import RoleLibrary from './pages/RoleLibrary'
 import Tracker from './pages/Tracker'
 import Method from './pages/Method'
@@ -99,6 +100,14 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <Jobs />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/jobs/import"
+            element={
+              <ProtectedRoute>
+                <ImportJobs />
               </ProtectedRoute>
             }
           />

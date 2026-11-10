@@ -7,6 +7,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDate;
+
 /**
  * "Save this role." Everything except the identity is optional, so the same
  * request serves a role saved before it has been scored and one saved from a
@@ -40,9 +42,18 @@ public class SaveTrackedJobRequest {
     @Size(max = 100_000, message = "Job description is too long (limit 100,000 characters)")
     private String jobDescription;
 
-    /** LIBRARY, PASTED, EVALUATION or SOURCED. Defaults to PASTED. */
+    /**
+     * LIBRARY, PASTED, EVALUATION, SOURCED, LINKEDIN, INDEED, GLASSDOOR,
+     * JOBSTREET, IMPORTED, CAPTURED or OTHER. Defaults to PASTED.
+     */
     @Size(max = 32, message = "Source is too long")
     private String source;
+
+    /** True when the source labelled the posting an easy apply. */
+    private Boolean easyApply;
+
+    /** The date the source said the role was posted, in ISO form. */
+    private LocalDate postedAt;
 
     @Size(max = 255, message = "Resume name is too long")
     private String resumeName;

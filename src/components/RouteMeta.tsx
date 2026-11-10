@@ -46,6 +46,12 @@ const PAGE_META: Record<string, PageMeta> = {
       'Search live public postings, score them against your resume, and track the roles worth pursuing.',
     noindex: true,
   },
+  '/jobs/import': {
+    title: 'Import roles — Pelagic',
+    description:
+      'Import a CSV or JSON job list, or capture a posting you are viewing, with source and easy-apply labels.',
+    noindex: true,
+  },
   '/role-library': {
     title: 'Role library — Pelagic',
     description:

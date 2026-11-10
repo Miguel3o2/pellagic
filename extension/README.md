@@ -1,15 +1,25 @@
-# Pelagic application runner
+# Pelagic runner and capture
 
-A Manifest V3 extension for Chrome and Edge that claims one prepared
-application from your Pelagic account, fills the employer's real form in your
-own signed-in browser, and reports what happened.
+A Manifest V3 extension for Chrome and Edge. It does two jobs:
 
-It is not a bot farm. The server schedules and authorises the work; this
-extension is the only thing that touches an employer's page, and it stops rather
-than guesses whenever the form asks something your profile does not answer.
+- **Capture this job** reads the posting you are already viewing and saves it to
+  your Pelagic tracker, with its source, posted date, and easy-apply label.
+- **Application runner** claims one prepared application from your Pelagic
+  account, fills the employer's real form in your own signed-in browser, and
+  reports what happened.
+
+It is not a bot farm or a scraper. Capture runs only when you press the button.
+The server schedules and authorises application work; this extension is the
+only thing that touches an employer's page, and it stops rather than guesses
+whenever the form asks something your profile does not answer.
 
 ## What it will not do
 
+- It does not crawl, scrape, or open job boards in the background. Capture reads
+  the active tab once, after an explicit click.
+- It does not automate an easy apply on LinkedIn, Indeed, Glassdoor, or
+  JobStreet. Those roles are labelled and filtered; you apply on the original
+  site.
 - It does not store a job-board password. It uses the sign-in you already have
   on the Pelagic site.
 - It does not solve or bypass a CAPTCHA. A challenge ends the attempt and brings
@@ -49,6 +59,20 @@ exact scope.
 The **Connection** panel changes the API address (default
 `http://localhost:8080`) and the site address (default
 `http://localhost:5173`). Both are stored in `chrome.storage.local`.
+
+## Capture a job
+
+1. Open the posting on LinkedIn, Indeed, Glassdoor, JobStreet, or the employer's
+   site.
+2. Open the extension and press **Capture this job**.
+3. The extension reads the page's schema.org `JobPosting` data when it exists,
+   then falls back to the visible heading and meta description. It sends one
+   draft to `POST /api/tracker/import` with the site's source label, the posted
+   date, and whether a visible control says **Easy Apply**.
+4. The role appears in your tracker. The popup offers **Open tracker**.
+
+The importer reads one page at a time and never follows a link. A page without a
+title or company is refused rather than saved as an empty row.
 
 ## What a run does
 
@@ -92,11 +116,12 @@ its required fields.
 
 - `storage` — the session token, the last result, the blocked-tab reference, and
   the two addresses.
-- `tabs`, `scripting` — open the employer's page and inject the filler.
+- `tabs`, `scripting` — open the employer's page, inject the filler, and read the
+  active tab when you press **Capture this job**.
 - `alarms` — the one-minute tick.
 - Host permissions: `http://localhost:8080/*` and `http://localhost:5173/*` for
   the local product, plus `http://*/*` and `https://*/*` because an employer's
-  form can be on any origin.
+  form can be on any origin and a captured posting can be on any job board.
 
 There is no remote code, no analytics, and no third-party script. The only
 network calls are to the configured API.
@@ -113,8 +138,9 @@ result and the blocked-tab reference live there too. The two addresses live in
 `chrome.storage.local`.
 
 The extension does not read or store the employer's page beyond what it needs to
-fill fields, does not collect page contents, and does not send anything except
-the claim, the report, and the PDF request to the Pelagic API. A submitted tab is
+fill fields. Capture is the one time it reads a posting: the draft you asked for
+is sent to the Pelagic API and stored in your tracker. It does not send anything
+else except the claim, the report, and the PDF request. A submitted tab is
 closed. A blocked tab is left open and focused so you can finish it; press
 **Done** in the popup to release the pause. If you close it instead, the next
 tick notices that the form is gone and resumes on its own.
@@ -144,11 +170,14 @@ the legal entity and contact details and counsel reviews them.
 
 ## Testing
 
-Pure matching rules, without a browser:
+Pure matching and capture parsing, without a browser:
 
 ```
 npm run test:extension
 ```
+
+The capture tests cover host-to-source mapping, easy-apply detection, HTML
+cleanup, JSON-LD `JobPosting` mapping, and date normalisation.
 
 A real DOM, without an employer:
 
@@ -176,10 +205,12 @@ in sync.
 | File | Purpose |
 | --- | --- |
 | `manifest.json` | MV3 manifest, permissions, service worker, popup |
-| `background.js` | tick, claim, tab, PDF, inject, confirm, report, messages |
+| `background.js` | tick, claim, tab, PDF, inject, confirm, report, capture, messages |
+| `capture.js` | read one active posting; no network access |
 | `filler.js` | field classification and filling; no network access |
-| `popup.html/.css/.js` | connection, plan, run, blocked form |
+| `popup.html/.css/.js` | connection, capture, plan, run, blocked form |
 | `test/filler.test.mjs` | pure matching tests (`node --test`) |
+| `test/capture.test.mjs` | pure capture parsing tests (`node --test`) |
 
 `filler.js` is injected into the extension's isolated world. It can read and
 write the page's DOM but is invisible to the page's own scripts.

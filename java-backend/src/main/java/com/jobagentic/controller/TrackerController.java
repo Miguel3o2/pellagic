@@ -1,6 +1,8 @@
 package com.jobagentic.controller;
 
 import com.jobagentic.dto.ErrorResponse;
+import com.jobagentic.dto.ImportTrackedJobsRequest;
+import com.jobagentic.dto.ImportTrackedJobsResponse;
 import com.jobagentic.dto.SaveTrackedJobRequest;
 import com.jobagentic.dto.TrackedJobDetailResponse;
 import com.jobagentic.dto.TrackedJobEventResponse;
@@ -8,6 +10,7 @@ import com.jobagentic.dto.TrackedJobResponse;
 import com.jobagentic.dto.UpdateTrackedJobRequest;
 import com.jobagentic.model.User;
 import com.jobagentic.repository.UserRepository;
+import com.jobagentic.service.TrackedJobImportService;
 import com.jobagentic.service.TrackedJobService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -38,10 +41,14 @@ import java.util.Optional;
 public class TrackerController {
 
     private final TrackedJobService trackedJobService;
+    private final TrackedJobImportService trackedJobImportService;
     private final UserRepository userRepository;
 
-    public TrackerController(TrackedJobService trackedJobService, UserRepository userRepository) {
+    public TrackerController(TrackedJobService trackedJobService,
+                             TrackedJobImportService trackedJobImportService,
+                             UserRepository userRepository) {
         this.trackedJobService = trackedJobService;
+        this.trackedJobImportService = trackedJobImportService;
         this.userRepository = userRepository;
     }
 
@@ -64,6 +71,21 @@ public class TrackerController {
         }
         TrackedJobService.Saved saved = trackedJobService.save(user.getId(), request);
         return ResponseEntity.status(saved.created() ? HttpStatus.CREATED : HttpStatus.OK).body(saved.job());
+    }
+
+    /**
+     * Saves a batch of roles from an exported list or a captured page. The
+     * response reports per-row failures so a mostly good list still lands.
+     */
+    @PostMapping("/import")
+    public ResponseEntity<?> importJobs(Authentication authentication,
+                                        @Valid @RequestBody ImportTrackedJobsRequest request) {
+        User user = currentUser(authentication);
+        if (user == null) {
+            return sessionGone();
+        }
+        ImportTrackedJobsResponse result = trackedJobImportService.importJobs(user.getId(), request);
+        return ResponseEntity.ok(result);
     }
 
     @GetMapping("/{id}")

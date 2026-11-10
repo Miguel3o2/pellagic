@@ -27,8 +27,14 @@ public class TrackedJobResponse {
 
     private String jobUrl;
 
-    /** LIBRARY, PASTED, EVALUATION or SOURCED. */
+    /** LIBRARY, PASTED, EVALUATION, SOURCED, or an imported site name. */
     private String source;
+
+    /** True when the source labelled the posting an easy apply. */
+    private boolean easyApply;
+
+    /** The source's posted date, or null when it did not supply one. */
+    private String postedAt;
 
     private String resumeName;
 

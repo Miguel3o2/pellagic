@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Pelagic — application runner",
-  "version": "0.1.0",
-  "description": "Claims prepared applications from your Pelagic account and fills the employer's real form in your own browser session.",
+  "name": "Pelagic — runner and capture",
+  "version": "0.2.0",
+  "description": "Captures job postings you are viewing and fills prepared applications in your own browser session.",
   "permissions": ["storage", "tabs", "scripting", "alarms"],
   "host_permissions": [
     "http://localhost:5173/*",

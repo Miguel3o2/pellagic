@@ -299,6 +299,126 @@ class TrackerControllerTest {
     }
 
     @Test
+    void importingAListKeepsSourceEasyApplyAndPostedDate() throws Exception {
+        User user = createLocalUser("tracker.import@example.com");
+
+        mockMvc.perform(post("/api/tracker/import")
+                .header("Authorization", bearer(user))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json(Map.of(
+                    "source", "LINKEDIN",
+                    "jobs", List.of(
+                        Map.of(
+                            "jobTitle", "Senior Product Designer",
+                            "company", "Northstar",
+                            "location", "Remote",
+                            "jobUrl", "https://example.com/roles/1",
+                            "easyApply", true,
+                            "postedAt", "2026-11-08"),
+                        Map.of(
+                            "jobTitle", "Staff Engineer",
+                            "company", "Current",
+                            "location", "London",
+                            "jobUrl", "https://example.com/roles/2",
+                            "easyApply", false,
+                            "postedAt", "2026-11-07"))))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(2))
+            .andExpect(jsonPath("$.created").value(2))
+            .andExpect(jsonPath("$.updated").value(0))
+            .andExpect(jsonPath("$.failed").value(0));
+
+        List<TrackedJob> rows = trackedJobRepository.findByUserIdOrderByUpdatedAtDescIdDesc(user.getId());
+        assertEquals(2, rows.size());
+        TrackedJob easy = rows.stream()
+            .filter((row) -> "Senior Product Designer".equals(row.getJobTitle()))
+            .findFirst()
+            .orElseThrow();
+        assertEquals("LINKEDIN", easy.getSource());
+        assertTrue(easy.isEasyApply());
+        assertEquals("2026-11-08", easy.getPostedAt().toString());
+
+        mockMvc.perform(get("/api/tracker").header("Authorization", bearer(user)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].easyApply").value(false))
+            .andExpect(jsonPath("$[0].postedAt").value("2026-11-07"))
+            .andExpect(jsonPath("$[1].easyApply").value(true))
+            .andExpect(jsonPath("$[1].postedAt").value("2026-11-08"));
+    }
+
+    @Test
+    void reimportingAnAppliedRoleDoesNotResetItsStatus() throws Exception {
+        User user = createLocalUser("tracker.import-status@example.com");
+        long id = saveSimpleRole(user, "Applied Role");
+
+        mockMvc.perform(patch("/api/tracker/" + id)
+                .header("Authorization", bearer(user))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json(Map.of("status", "APPLIED"))))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/tracker/import")
+                .header("Authorization", bearer(user))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json(Map.of(
+                    "source", "INDEED",
+                    "jobs", List.of(Map.of(
+                        "jobTitle", "Applied Role",
+                        "company", "Example Co",
+                        "easyApply", true))))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.updated").value(1))
+            .andExpect(jsonPath("$.created").value(0));
+
+        TrackedJob stored = trackedJobRepository.findById(id).orElseThrow();
+        assertEquals("APPLIED", stored.getStatus(),
+            "a re-import must refresh the posting, not move the pipeline backwards");
+        assertTrue(stored.isEasyApply());
+        assertEquals("INDEED", stored.getSource());
+    }
+
+    @Test
+    void aBadImportRowDoesNotRollBackTheGoodOnes() throws Exception {
+        User user = createLocalUser("tracker.import-partial@example.com");
+
+        mockMvc.perform(post("/api/tracker/import")
+                .header("Authorization", bearer(user))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json(Map.of(
+                    "source", "INDEED",
+                    "jobs", List.of(
+                        Map.of("jobTitle", "Data Engineer", "company", "Northstar"),
+                        Map.of("jobTitle", "", "company", ""),
+                        Map.of("jobTitle", "Platform Engineer", "company", "Current"))))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(3))
+            .andExpect(jsonPath("$.created").value(2))
+            .andExpect(jsonPath("$.failed").value(1))
+            .andExpect(jsonPath("$.errors[0]", containsString("at least a job title")));
+
+        assertEquals(2, trackedJobRepository.countByUserId(user.getId()),
+            "the two valid rows must survive the malformed one");
+    }
+
+    @Test
+    void anImportBatchIsBounded() throws Exception {
+        User user = createLocalUser("tracker.import-limit@example.com");
+        List<Map<String, Object>> jobs = java.util.stream.IntStream.range(0, 201)
+            .mapToObj((index) -> Map.<String, Object>of(
+                "jobTitle", "Role " + index,
+                "company", "Example Co"))
+            .toList();
+
+        mockMvc.perform(post("/api/tracker/import")
+                .header("Authorization", bearer(user))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json(Map.of("source", "IMPORTED", "jobs", jobs))))
+            .andExpect(status().isBadRequest());
+
+        assertEquals(0, trackedJobRepository.countByUserId(user.getId()));
+    }
+
+    @Test
     void theListPutsTheMostRecentlyChangedRoleFirst() throws Exception {
         User user = createLocalUser("tracker.order@example.com");
         saveSimpleRole(user, "tracker.order-first");

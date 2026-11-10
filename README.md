@@ -840,8 +840,9 @@ Tests run against an in-memory database (`@ActiveProfiles("test")`) so they
 never touch your development data. They cover the resume editor, DOCX
 generation, security/authorization, the account API (rename, change password,
 delete), the tracker (saving a role before and after it is scored, refresh
-rather than duplicate, pipeline moves, cross-account isolation, and that
-deleting an account takes its saved roles with it), the optional reranker
+rather than duplicate, pipeline moves, cross-account isolation, that
+deleting an account takes its saved roles with it, and that a batch import keeps
+source, easy apply and posted date while isolating a malformed row), the optional reranker
 sidecar (disabled, a successful signal, malformed replies, and the size guard),
 the sourcing feed (provider
 fixtures, upsert/dedupe/deactivate, save-without-resume, a bounded match that
@@ -1020,6 +1021,7 @@ details.
 | --- | --- | --- |
 | `/` | Home — hero, the three method points, field-note teasers, and the demo role feed | — |
 | `/jobs` | Job search — live public postings, query/location/work-mode filters, details, save-to-tracker, and a bounded match run; `/sourcing` redirects here | required |
+| `/jobs/import` | Import roles — CSV/JSON list import, column detection, preview, source and easy-apply labels | required |
 | `/role-library` | Role library — six bundled postings scored against one sample resume, with axes and gaps | — |
 | `/method` | Method — the four stages, the axis weights, and a worked example computed live in the page | — |
 | `/anatomy` | Score anatomy — a live specimen selector that opens the axis arithmetic, evidence quotes, and gaps for all six bundled postings | — |
@@ -1121,7 +1123,7 @@ accounts' rows hold, so upgrading signs nobody out.
 ### The tracker
 
 `/tracker` keeps the roles you are pursuing and the report behind each one, so a
-saved evaluation outlives the browser tab it was made in. Six authenticated
+saved evaluation outlives the browser tab it was made in. Seven authenticated
 endpoints back it, all scoped to the email on the caller's token — an id in a URL
 can only ever reach your own rows:
 
@@ -1129,6 +1131,7 @@ can only ever reach your own rows:
 | --- | --- | --- |
 | `GET` | `/api/tracker` | Every saved role, most recently changed first |
 | `POST` | `/api/tracker` | Save a role, or refresh the one already saved for that posting |
+| `POST` | `/api/tracker/import` | Save up to 200 rows from a list or a captured page; reports per-row failures |
 | `GET` | `/api/tracker/{id}` | One role in full: the posting text and the stored report |
 | `GET` | `/api/tracker/{id}/events` | What happened to it and when, oldest first |
 | `PATCH` | `/api/tracker/{id}` | Move it along the pipeline; set or clear its note |
@@ -1138,7 +1141,7 @@ Here the whole subtree is listed in `SECURED_ENDPOINTS` (`/api/tracker/**`)
 rather than one path per route — it is all private, so there is nothing to get
 the ordering wrong on.
 
-Four decisions are worth knowing:
+Five decisions are worth knowing:
 
 - **The report is stored as opaque JSON**, exactly as the client sent it. This is
   history, and history has to outlive the shape it was written in: if the report
@@ -1146,6 +1149,10 @@ Four decisions are worth knowing:
 - **`POST` is an upsert.** It matches on the job link when there is one and on
   title + company otherwise, so re-scoring a role after editing the resume
   refreshes one row instead of piling up near-duplicates.
+- **Import is per row, not per batch.** `/api/tracker/import` calls the same
+  save path as a single role, so the 500-role cap, URL deduplication, and source
+  validation still apply. A malformed row is reported in `errors`; it does not
+  roll back the other rows. The batch is capped at 200.
 - **The resume text is not part of a tracked role.** A row keeps the posting and
   the report; producing a new report means handing the resume over again. The
   account can hold resume versions separately, in `V6__resumes.sql`.
@@ -1278,6 +1285,31 @@ lock and a five-minute cooldown, so the scheduler is single-instance like the re
 of the deployment; a fleet would need a shared lock before every replica could
 run it. And the third-party boards can be slow, rate-limited or briefly
 unavailable, so a partial refresh is still a partial answer rather than a failure.
+
+### Importing and capturing roles
+
+Pelagic does not scrape LinkedIn, Indeed, Glassdoor, or JobStreet. Those sites
+prohibit automated collection, and a scraper would be blocked or create legal
+risk. The product gets those roles through two customer-initiated paths:
+
+- **List import** at `/jobs/import` reads a local CSV or JSON file. It detects
+  common headers (title, company, location, URL, description, easy apply, posted
+  date), falls back to that column order when there is no header, previews the
+  mapped rows, deduplicates on URL or title + company, and sends at most 200 rows
+  per request. The page chunks larger files.
+- **Capture this job** in the browser extension reads the posting in the active
+  tab after an explicit click. It prefers schema.org `JobPosting` JSON-LD, then
+  falls back to the visible heading and meta description. It labels the source
+  from the host (LinkedIn, Indeed, Glassdoor, JobStreet, or `CAPTURED`) and
+  detects a visible **Easy Apply** control.
+
+`V18__tracked_job_imports.sql` adds `easy_apply` and `posted_at` to
+`tracked_jobs`. The tracker shows both, can filter by source and easy apply, and
+keeps the label distinct from automation: **easy apply is a discovery and
+tracking fact, not permission to submit on a third-party board.** The customer
+still applies on the original site. Imported and captured roles use the same
+save path as a manually pasted role, so the 500-role cap and URL deduplication
+apply.
 
 ### The application answers
 
@@ -1492,10 +1524,12 @@ per role.
 
 ### The browser extension
 
-`extension/` is the executor. It is Manifest V3, uses no remote code and no
-third-party libraries, and has four moving parts: a service worker that ticks
-once a minute, a filler injected into the employer page, a popup, and a small
-storage area.
+`extension/` is the executor and the capture surface. It is Manifest V3, uses no
+remote code and no third-party libraries, and has four moving parts: a service
+worker that ticks once a minute and answers the explicit capture request, a
+filler injected into the employer page, a popup, and a small storage area.
+`capture.js` reads one active posting only after **Capture this job** is pressed;
+it never crawls or opens job boards in the background.
 
 To load it while it is not in a store:
 

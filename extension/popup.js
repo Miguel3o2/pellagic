@@ -72,6 +72,19 @@ function note(text, tone) {
   return node('p', 'note' + (tone ? ' ' + tone : ''), text);
 }
 
+function noticeElement() {
+  if (!notice) return null;
+  const wrap = node('div', 'notice-wrap');
+  wrap.append(note(notice.text, notice.tone));
+  const href = notice.href;
+  if (href) {
+    wrap.append(button('Open tracker', 'btn ghost sm', () => {
+      chrome.tabs.create({ url: href });
+    }));
+  }
+  return wrap;
+}
+
 function renderConnect() {
   app.replaceChildren();
   app.append(node('h2', null, 'Connect this browser'));
@@ -85,7 +98,7 @@ function renderConnect() {
     await refresh();
   }));
   if (notice) {
-    app.append(note(notice.text, notice.tone));
+    app.append(noticeElement());
   } else if (state.error) {
     app.append(note(state.error, 'bad'));
   }
@@ -105,6 +118,32 @@ function renderKnown() {
     account.append(note(state.error, 'bad'));
   }
   app.append(account);
+
+  const capture = node('div', 'card');
+  capture.append(node('strong', null, 'Capture this job'));
+  capture.append(node('p', 'meta', 'Open a posting, then save it with its source and easy-apply label. The label is for filtering; you still apply on the original site.'));
+  const captureButton = button('Capture this job', 'btn signal wide', async () => {
+    if (busy) return;
+    busy = true;
+    render();
+    const reply = await send('pelagic:capture');
+    busy = false;
+    if (reply.ok) {
+      const job = reply.value && reply.value.job;
+      const label = (job && (job.jobTitle || job.company)) || 'the role';
+      notice = {
+        text: `Saved ${label} to the tracker.`,
+        tone: 'good',
+        href: siteBase() + '/tracker',
+      };
+    } else {
+      notice = { text: reply.error, tone: 'bad' };
+    }
+    await refresh();
+  });
+  captureButton.disabled = busy;
+  capture.append(captureButton);
+  app.append(capture);
 
   if (state.blocked) {
     const card = node('div', 'card');
@@ -207,12 +246,12 @@ function renderKnown() {
   }
 
   if (notice) {
-    app.append(note(notice.text, notice.tone));
+    app.append(noticeElement());
   }
 
   const working = state.last && state.last.kind === 'working';
   if (state.last && state.last.text) {
-    const tone = state.last.kind === 'submitted' ? 'good'
+    const tone = state.last.kind === 'submitted' || state.last.kind === 'captured' ? 'good'
       : state.last.kind === 'error' ? 'bad'
         : state.last.kind === 'attention' || state.last.kind === 'profile' ? 'warn'
           : null;

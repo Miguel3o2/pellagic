@@ -7901,3 +7901,148 @@ button.pill.on {
     grid-auto-columns: minmax(14rem, 85vw);
   }
 }
+
+/* =====================================================================
+   Imported roles: source filters, easy apply, and list import
+   ===================================================================== */
+.tracker-source-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+  margin: 0 0 1rem;
+}
+
+.tracker-source {
+  min-width: 12rem;
+}
+
+.tracker-easy-filter {
+  padding-bottom: 0.55rem;
+}
+
+.tracker-import-link {
+  margin-left: auto;
+}
+
+.pill.easy {
+  background: color-mix(in srgb, var(--amber) 12%, var(--white));
+  border-color: color-mix(in srgb, var(--amber) 42%, var(--line));
+  color: color-mix(in srgb, var(--amber) 70%, var(--ink));
+}
+
+.import-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(16rem, 0.8fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.import-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.import-file input {
+  width: 100%;
+  padding: 0.5rem;
+  background: var(--white);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+}
+
+.import-textarea {
+  width: 100%;
+  min-height: 14rem;
+  padding: 0.75rem;
+  background: var(--white);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.import-format-note {
+  margin: 0.4rem 0 1rem;
+}
+
+.import-actions {
+  margin-top: 1rem;
+}
+
+.import-help {
+  background: #fafafa;
+}
+
+.import-help h2 {
+  font-size: 1.1rem;
+}
+
+.import-help p {
+  margin: 0.6rem 0;
+}
+
+.import-help-rule {
+  height: 1px;
+  margin: 1rem 0;
+  background: var(--line);
+}
+
+.import-preview {
+  margin-top: 1rem;
+}
+
+.import-errors {
+  margin: 0.5rem 0 1rem;
+}
+
+.import-table-wrap {
+  overflow-x: auto;
+}
+
+.import-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+}
+
+.import-table th {
+  padding: 0.55rem 0.6rem;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.import-table td {
+  padding: 0.6rem;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.import-table tr:last-child td {
+  border-bottom: none;
+}
+
+@media (max-width: 860px) {
+  .import-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .import-controls {
+    grid-template-columns: 1fr;
+  }
+
+  .tracker-import-link {
+    margin-left: 0;
+  }
+}

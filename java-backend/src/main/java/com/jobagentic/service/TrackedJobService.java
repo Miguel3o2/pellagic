@@ -46,7 +46,10 @@ public class TrackedJobService {
      */
     static final int MAX_TRACKED_JOBS = 500;
 
-    private static final Set<String> SOURCES = Set.of("LIBRARY", "PASTED", "EVALUATION", "SOURCED");
+    private static final Set<String> SOURCES = Set.of(
+        "LIBRARY", "PASTED", "EVALUATION", "SOURCED",
+        "LINKEDIN", "INDEED", "GLASSDOOR", "JOBSTREET",
+        "IMPORTED", "CAPTURED", "OTHER");
 
     private final TrackedJobRepository repository;
     private final TrackedJobEventRepository events;
@@ -151,6 +154,12 @@ public class TrackedJobService {
         }
         if (description != null) {
             row.setJobDescription(description);
+        }
+        if (request.getEasyApply() != null) {
+            row.setEasyApply(request.getEasyApply());
+        }
+        if (request.getPostedAt() != null) {
+            row.setPostedAt(request.getPostedAt());
         }
         if (resumeName != null) {
             row.setResumeName(resumeName);
@@ -351,6 +360,8 @@ public class TrackedJobService {
             .location(row.getLocation())
             .jobUrl(row.getJobUrl())
             .source(row.getSource())
+            .easyApply(row.isEasyApply())
+            .postedAt(row.getPostedAt() == null ? null : row.getPostedAt().toString())
             .resumeName(row.getResumeName())
             .overall(row.getOverall())
             .confidence(row.getConfidence())

@@ -1002,6 +1002,10 @@ export interface TrackedJob {
   status: TrackerStatus
   /** When the role was most recently moved into APPLIED, or null. */
   appliedAt: string | null
+  /** True when the source labelled the posting an easy apply. */
+  easyApply: boolean
+  /** The source's posted date, or null when it did not supply one. */
+  postedAt: string | null
   notes: string | null
   /** True once a report has been attached and can be opened again. */
   hasReport: boolean
@@ -1015,13 +1019,28 @@ export interface TrackedJobDetail {
   report: EvaluationReport | null
 }
 
+export type JobSource =
+  | 'LIBRARY'
+  | 'PASTED'
+  | 'EVALUATION'
+  | 'SOURCED'
+  | 'LINKEDIN'
+  | 'INDEED'
+  | 'GLASSDOOR'
+  | 'JOBSTREET'
+  | 'IMPORTED'
+  | 'CAPTURED'
+  | 'OTHER'
+
 export interface NewTrackedJob {
   jobTitle?: string
   company?: string
   location?: string
   jobUrl?: string
   jobDescription?: string
-  source?: 'LIBRARY' | 'PASTED' | 'EVALUATION'
+  source?: JobSource
+  easyApply?: boolean
+  postedAt?: string
   resumeName?: string
   status?: TrackerStatus
   notes?: string
@@ -1041,6 +1060,31 @@ export function saveTrackedJob(input: NewTrackedJob) {
       body: JSON.stringify(input),
     },
     'Could not save that role'
+  )
+}
+
+export interface ImportTrackedJobsInput {
+  source?: JobSource
+  jobs: NewTrackedJob[]
+}
+
+export interface ImportTrackedJobsResult {
+  total: number
+  created: number
+  updated: number
+  failed: number
+  errors: string[]
+}
+
+export function importTrackedJobs(input: ImportTrackedJobsInput) {
+  return authedRequest<ImportTrackedJobsResult>(
+    '/api/tracker/import',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    },
+    'Could not import those roles'
   )
 }
 

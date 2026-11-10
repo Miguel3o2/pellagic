@@ -37,6 +37,25 @@ const VERDICT_LABEL: Record<string, string> = {
   weak: 'Weak',
 }
 
+const SOURCE_LABEL: Record<string, string> = {
+  LIBRARY: 'Role library',
+  PASTED: 'Pasted',
+  EVALUATION: 'Evaluation',
+  SOURCED: 'ATS feed',
+  LINKEDIN: 'LinkedIn',
+  INDEED: 'Indeed',
+  GLASSDOOR: 'Glassdoor',
+  JOBSTREET: 'JobStreet',
+  IMPORTED: 'Imported',
+  CAPTURED: 'Captured',
+  OTHER: 'Other',
+}
+
+function sourceLabel(value: string | null) {
+  if (!value) return null
+  return SOURCE_LABEL[value] ?? value
+}
+
 type TrackerView = 'list' | 'board'
 
 const PIPELINE_NOTE: Record<TrackerStatus, string> = {
@@ -63,7 +82,13 @@ function hostOf(url: string | null) {
 
 function whenLabel(value: string | null) {
   if (!value) return null
-  const date = new Date(value)
+  // A posted date arrives as a date, not a timestamp. Parsing "2026-11-08"
+  // directly treats it as UTC midnight, which can show the previous day in
+  // western time zones. Build it as a local date instead.
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  const date = dateOnly
+    ? new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]))
+    : new Date(value)
   if (Number.isNaN(date.getTime())) return null
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
@@ -99,6 +124,8 @@ export default function Tracker() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [filter, setFilter] = useState<'ALL' | TrackerStatus>('ALL')
   const [query, setQuery] = useState('')
+  const [sourceFilter, setSourceFilter] = useState('ALL')
+  const [easyOnly, setEasyOnly] = useState(false)
   const [view, setView] = useState<TrackerView>('list')
   const [busyId, setBusyId] = useState<number | null>(null)
   const [confirmId, setConfirmId] = useState<number | null>(null)
@@ -135,16 +162,30 @@ export default function Tracker() {
     return tally
   }, [rows])
 
+  const sources = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          (rows ?? [])
+            .map((row) => row.source)
+            .filter((value): value is string => Boolean(value))
+        )
+      ).sort(),
+    [rows]
+  )
+
   const needle = query.trim().toLowerCase()
   const matchesQuery = useMemo(
     () => (row: TrackedJob) =>
-      !needle ||
-      [row.jobTitle, row.company, row.location, row.notes]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase()
-        .includes(needle),
-    [needle]
+      (!needle ||
+        [row.jobTitle, row.company, row.location, row.notes]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase()
+          .includes(needle)) &&
+      (sourceFilter === 'ALL' || row.source === sourceFilter) &&
+      (!easyOnly || row.easyApply),
+    [needle, sourceFilter, easyOnly]
   )
 
   const visible = useMemo(
@@ -450,6 +491,43 @@ export default function Tracker() {
         </div>
       </div>
 
+      <div className="tracker-source-filters">
+        <label className="field tracker-source">
+          <span>Source</span>
+          <select value={sourceFilter} onChange={(event) => setSourceFilter(event.target.value)}>
+            <option value="ALL">All sources</option>
+            {sources.map((source) => (
+              <option key={source} value={source}>
+                {sourceLabel(source)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="sourcing-check tracker-easy-filter">
+          <input
+            type="checkbox"
+            checked={easyOnly}
+            onChange={(event) => setEasyOnly(event.target.checked)}
+          />
+          <span>Easy apply only</span>
+        </label>
+        {(sourceFilter !== 'ALL' || easyOnly) && (
+          <button
+            type="button"
+            className="btn quiet sm"
+            onClick={() => {
+              setSourceFilter('ALL')
+              setEasyOnly(false)
+            }}
+          >
+            Clear source filters
+          </button>
+        )}
+        <Link className="btn ghost sm tracker-import-link" to="/jobs/import">
+          Import a list
+        </Link>
+      </div>
+
       {view === 'list' && (
         <div className="track-filters">
           <button
@@ -509,6 +587,10 @@ export default function Tracker() {
                             <span className="tag">not scored yet</span>
                           )}
                           {applied && <span className="tag">{applied}</span>}
+                          {sourceLabel(row.source) && (
+                            <span className="tag">{sourceLabel(row.source)}</span>
+                          )}
+                          {row.easyApply && <span className="pill easy">Easy apply</span>}
                         </div>
                         {row.notes && <p className="tracker-card-note">{row.notes}</p>}
                         <div className="tracker-card-actions">
@@ -580,6 +662,8 @@ export default function Tracker() {
             const host = hostOf(row.jobUrl)
             const when = whenLabel(row.updatedAt)
             const applied = appliedLabel(row.appliedAt)
+            const source = sourceLabel(row.source)
+            const posted = whenLabel(row.postedAt)
             const rest = [row.company ?? 'Unknown company', row.location, when ? `updated ${when}` : null]
               .filter(Boolean)
               .join(' · ')
@@ -606,6 +690,9 @@ export default function Tracker() {
                       <span className="tag">resume {row.resumeName}</span>
                     )}
                     {applied && <span className="tag">{applied}</span>}
+                    {source && <span className="tag">{source}</span>}
+                    {row.easyApply && <span className="pill easy">Easy apply</span>}
+                    {posted && <span className="tag">Posted {posted}</span>}
                   </div>
 
                   {host && (

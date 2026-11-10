@@ -380,6 +380,48 @@ async function connect() {
   return account;
 }
 
+/* ---------------------------------------------------------------- capture */
+
+async function captureJob() {
+  const authToken = await token();
+  if (!authToken) {
+    throw new Error('Connect this browser first.');
+  }
+
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab || !tab.id || !/^https?:/i.test(tab.url || '')) {
+    throw new Error('Open a job posting in this tab first.');
+  }
+
+  await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['capture.js'] });
+  const [injected] = await chrome.scripting.executeScript({
+    target: { tabId: tab.id },
+    func: () => globalThis.PelagicCapture.extract(),
+  });
+  const job = injected.result || {};
+  if (!job.jobTitle && !job.company) {
+    throw new Error('Could not find a job title or company on this page. Open the posting itself and try again.');
+  }
+
+  const result = await api('/api/tracker/import', authToken, {
+    method: 'POST',
+    body: JSON.stringify({
+      source: job.source || 'CAPTURED',
+      jobs: [job],
+    }),
+  });
+  if (!result.created && !result.updated) {
+    const reason = (result.errors && result.errors[0]) || 'The role could not be saved.';
+    throw new Error(reason);
+  }
+
+  await setStatus({
+    kind: 'captured',
+    text: `Saved ${job.jobTitle || job.company} to the tracker.`,
+  });
+  return { ...result, job };
+}
+
 /* --------------------------------------------------------------- snapshot */
 
 async function snapshot() {
@@ -436,6 +478,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return reply(chrome.storage.session.remove(['token', 'blocked', 'lastResult']).then(() => true));
     case 'pelagic:run':
       return reply(tick().then(() => snapshot()));
+    case 'pelagic:capture':
+      return reply(captureJob());
     case 'pelagic:toggle':
       return reply((async () => {
         const authToken = await token();

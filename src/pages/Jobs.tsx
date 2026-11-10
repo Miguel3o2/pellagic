@@ -381,9 +381,10 @@ export default function Jobs() {
         <p className="eyebrow">Job search</p>
         <h1>Find roles worth your time.</h1>
         <p className="lede">
-          Search live postings from employers' public applicant tracking systems, score them against
-          the resume on your account, and send the ones you want to pursue straight to your tracker.
-          Nothing here applies for you.
+          Search live postings from employers' public applicant tracking systems, or import a list
+          from LinkedIn, Indeed, Glassdoor, or JobStreet. Score the roles against the resume on your
+          account, and send the ones you want to pursue straight to your tracker. Nothing here
+          applies for you, and Pelagic does not scrape those job boards.
         </p>
         <div className="row jobs-head-actions">
           <Link className="btn ghost" to="/tracker">
@@ -512,6 +513,9 @@ export default function Jobs() {
           >
             {refreshBusy ? 'Reading boards...' : 'Refresh boards'}
           </button>
+          <Link className="btn ghost sm" to="/jobs/import">
+            Import a list
+          </Link>
           <Link className="btn quiet sm" to="/tracker">
             View tracker
           </Link>
