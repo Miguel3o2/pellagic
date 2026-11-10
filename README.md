@@ -1374,6 +1374,13 @@ submission and its cost cannot disagree. Reporting the same task twice counts
 once. An abandoned claim is requeued when its lease expires; after three claims
 it is blocked, with the reason kept.
 
+The control room at `/dashboard/audit` is a read-only history of every run:
+packet hash, composition status, answer confirmations, timeline events and the
+browser's outcome. It reads the existing `GET /api/applications`,
+`GET /api/applications/{id}` and `GET /api/applications/{id}/events` endpoints.
+Approval and skipping stay on `/dashboard/automation`, so the audit view adds no
+mutation path and cannot release a frozen packet.
+
 The server still does not submit. At a hundred or a thousand applications a
 month, server-side form automation against major boards is a fast route to
 banned accounts, and evading CAPTCHAs is not something this product will do. The

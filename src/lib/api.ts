@@ -760,6 +760,13 @@ export interface ApplicationPacket {
   validationViolations?: string[]
 }
 
+export type ApplicationRunState =
+  | 'PREPARED'
+  | 'CONFIRMED'
+  | 'SUBMITTED'
+  | 'FAILED'
+  | 'CANCELLED'
+
 export interface ApplicationRun {
   id: number
   trackedJobId: number
@@ -767,7 +774,7 @@ export interface ApplicationRun {
   company: string
   jobUrl: string
   channel: string
-  state: 'PREPARED' | 'CONFIRMED' | 'SUBMITTED' | 'FAILED' | 'CANCELLED'
+  state: ApplicationRunState
   attempt: number
   packetHash: string
   resumeId: number | null
@@ -778,9 +785,49 @@ export interface ApplicationRun {
   submittedAt: string | null
 }
 
+export interface ApplicationRunEvent {
+  kind:
+    | 'PREPARED'
+    | 'COMPOSED'
+    | 'COMPOSITION_FAILED'
+    | 'CONFIRMED'
+    | 'USER_EDITED_PACKET'
+    | 'SUBMITTED'
+    | 'FAILED'
+    | 'CANCELLED'
+  fromState: ApplicationRunState | null
+  toState: ApplicationRunState
+  detail: string | null
+  at: string | null
+}
+
 export interface ApplicationRunDetail {
   run: ApplicationRun
   packet: ApplicationPacket
+}
+
+export function listApplications() {
+  return authedRequest<ApplicationRun[]>(
+    '/api/applications',
+    {},
+    'Could not load your application history'
+  )
+}
+
+export function getApplication(id: number) {
+  return authedRequest<ApplicationRunDetail>(
+    `/api/applications/${id}`,
+    {},
+    'Could not open that application'
+  )
+}
+
+export function getApplicationEvents(id: number) {
+  return authedRequest<ApplicationRunEvent[]>(
+    `/api/applications/${id}/events`,
+    {},
+    'Could not load that application timeline'
+  )
 }
 
 export interface AutomationTaskDetail {

@@ -20,6 +20,7 @@ import Terms from './pages/Terms'
 import DPA from './pages/DPA'
 import Billing from './pages/Billing'
 import DashboardAutomation from './pages/DashboardAutomation'
+import DashboardAudit from './pages/DashboardAudit'
 import Account from './pages/Account'
 import Login from './pages/Login'
 import Verify from './pages/Verify'
@@ -122,6 +123,14 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <DashboardAutomation />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/dashboard/audit"
+            element={
+              <ProtectedRoute>
+                <DashboardAudit />
               </ProtectedRoute>
             }
           />

@@ -78,6 +78,19 @@ feature-complete demo.
       require paid accounts, counsel, or other people. They stay on the tracker
       as reminders; no engineering work is waiting on them.
 
+### 2026-11-10 — Day 4: read-only run history
+
+- [x] `/dashboard/audit` lists every run newest first, with state filters and a
+      detail drawer for the frozen packet hash, composition metadata, answer
+      confirmations, timeline events and browser outcome.
+- [x] It reads the existing `GET /api/applications`,
+      `GET /api/applications/{id}` and `GET /api/applications/{id}/events`
+      endpoints. No backend or mutation path was added.
+- [x] The page is read-only: approval and skipping stay on
+      `/dashboard/automation`, so the review gate and frozen-packet guarantees
+      are unchanged.
+- [x] Frontend build passes; `check:secrets` and `check:dependencies` are clean.
+
 ---
 
 ## 0. Assumptions (confirmed 2026-11-06)

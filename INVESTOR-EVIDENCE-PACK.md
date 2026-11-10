@@ -82,6 +82,8 @@ changes, write the date and restate the prior weeks.
       and the gaps.
 - [ ] One application packet review screenshot showing the resume diff, answer
       evidence, flags, and the approval gate.
+- [ ] One audit-page screenshot showing a packet hash, a composition event, an
+      answer confirmation, and a submission outcome.
 - [ ] One screenshot of the extension stopping on a required legal checkbox
       without clicking it.
 - [ ] Test evidence: 420 backend tests, 21 extension tests, 37 tool tests, and a

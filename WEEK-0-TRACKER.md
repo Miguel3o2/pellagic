@@ -106,7 +106,7 @@ message. Follow up three times, then stop.
 counsel, or another person. They are intentionally parked until those are
 available. The engineering work that does not need them is complete: the
 composer, review gate, extension answer filling, and their tests shipped in
-`9f87bc9`.
+`9f87bc9`; the read-only audit page shipped on Day 4.
 
 ---
 
@@ -130,3 +130,8 @@ composer, review gate, extension answer filling, and their tests shipped in
 confirmation gate, the review drawer, and the extension answer filling are
 implemented and tested. See the `2026-11-09` entry in `LAUNCH-PLAN.md` and
 `AUTONOMOUS-APPLICATIONS.md`.
+
+**Engineering completed on Day 4:** the read-only audit page at
+`/dashboard/audit` shows packet hashes, composition events, confirmations and
+submission outcomes. It uses the existing application endpoints and adds no
+mutation path; the review gate stays on `/dashboard/automation`.

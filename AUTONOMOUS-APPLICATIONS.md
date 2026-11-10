@@ -335,7 +335,9 @@ Add run events:
   flags.
 - The user can edit, accept/reject a change, and approve the packet.
 - Settings: auto-submit on/off, allowlist, daily cap, pause.
-- Audit page: what was composed, what was sent, what the user changed.
+- Audit page: what was composed, what was sent, what the user changed. The
+  read-only `/dashboard/audit` view shows packet hashes, composition events,
+  confirmations and submission outcomes; it never approves or edits a packet.
 
 ---
 
@@ -463,8 +465,10 @@ no legal surprises, and a measured interview rate.
    would need a second review before release.
 4. [x] Add the review UI with diff, evidence, flags and edit/approve.
 5. [x] Add extension question extraction and answer filling.
-6. [ ] Add auto-submit settings, allowlist, pause and audit page. Deferred: the
-   product is prepare + review only.
+6. [~] Add the audit page. [x] The read-only `/dashboard/audit` view lists runs
+   newest first and shows the frozen packet hash, composition metadata, answer
+   confirmations, timeline events and browser outcome. Auto-submit settings,
+   allowlist and pause remain deferred: the product is prepare + review only.
 7. [~] Add cost ledger and token caps. The per-composition cap is implemented;
    the ledger is not.
 8. [x] Add tests:
