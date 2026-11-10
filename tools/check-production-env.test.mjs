@@ -220,9 +220,22 @@ test('an enabled composer with openai and a key is accepted', () => {
     APP_COMPOSER_MODEL: 'gpt-4o-mini',
     APP_COMPOSER_BASE_URL: 'https://api.openai.com/v1',
     APP_COMPOSER_MAX_COST_CENTS: '10',
+    APP_COMPOSER_COST_PER_1K_TOKENS_MICROS: '10000',
     APP_COMPOSER_TIMEOUT_SECONDS: '30',
   }))
   assert.deepEqual(failures, [])
+})
+
+test('an enabled composer with a non-positive cost rate is refused', () => {
+  const { failures } = checkEnv(valid({
+    APP_COMPOSER_ENABLED: 'true',
+    APP_COMPOSER_PROVIDER: 'openai',
+    APP_COMPOSER_API_KEY: 'sk-composer-realistic',
+    APP_COMPOSER_MODEL: 'gpt-4o-mini',
+    APP_COMPOSER_BASE_URL: 'https://api.openai.com/v1',
+    APP_COMPOSER_COST_PER_1K_TOKENS_MICROS: '0',
+  }))
+  assert.ok(failures.some((failure) => failure.includes('APP_COMPOSER_COST_PER_1K_TOKENS_MICROS')))
 })
 
 test('an enabled composer with a localhost base URL is refused', () => {

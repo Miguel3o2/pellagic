@@ -3,9 +3,12 @@ import { Link } from 'react-router-dom'
 import DashboardNav from '../components/DashboardNav'
 import {
   getApplication,
+  getApplicationCosts,
   getApplicationEvents,
   listApplications,
   listAutomationTasks,
+  type AiUsageEvent,
+  type AiUsageSummary,
   type ApplicationAnswer,
   type ApplicationPacket,
   type ApplicationRun,
@@ -109,6 +112,18 @@ function shortHash(value: string) {
   return value.length > 12 ? `${value.slice(0, 12)}…` : value
 }
 
+function formatCost(micros: number | null | undefined) {
+  if (micros == null) return 'unknown'
+  const dollars = micros / 1_000_000
+  if (dollars === 0) return '$0.00'
+  if (dollars < 0.01) return `$${dollars.toFixed(4)}`
+  return `$${dollars.toFixed(2)}`
+}
+
+function formatTokens(value: number) {
+  return value.toLocaleString()
+}
+
 function matchesFilter(run: ApplicationRun, filter: AuditFilter) {
   return filter === 'ALL' || run.state === filter
 }
@@ -142,6 +157,7 @@ function needsConfirmation(answer: ApplicationAnswer) {
 export default function DashboardAudit() {
   const [runs, setRuns] = useState<ApplicationRun[] | null>(null)
   const [tasks, setTasks] = useState<AutomationTask[]>([])
+  const [costs, setCosts] = useState<AiUsageSummary | null>(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [note, setNote] = useState<Note | null>(null)
@@ -156,12 +172,14 @@ export default function DashboardAudit() {
   const load = useCallback(async (quiet = false) => {
     if (quiet) setRefreshing(true)
     try {
-      const [runResult, taskResult] = await Promise.allSettled([
+      const [runResult, taskResult, costResult] = await Promise.allSettled([
         listApplications(),
         listAutomationTasks(),
+        getApplicationCosts(),
       ])
       if (runResult.status === 'rejected') throw runResult.reason
       setRuns(runResult.value)
+      setCosts(costResult.status === 'fulfilled' ? costResult.value : null)
       if (taskResult.status === 'fulfilled') {
         setTasks(taskResult.value)
         setNote(null)
@@ -461,6 +479,79 @@ export default function DashboardAudit() {
                 )}
               </section>
 
+              <section className="settings-panel audit-costs" aria-label="AI cost ledger">
+                <header className="settings-head">
+                  <div>
+                    <h2>AI cost ledger</h2>
+                    <p className="meta">
+                      Every model attempt, with the token estimate recorded when it was made.
+                      Unknown means the provider failed before a token count was available;
+                      reconcile it with the provider bill.
+                    </p>
+                  </div>
+                </header>
+
+                {costs ? (
+                  <>
+                    <div className="audit-cost-summary">
+                      <article>
+                        <p className="meta">This month</p>
+                        <strong className="tnum">
+                          {formatCost(costs.thisMonth.estimatedCostMicros)}
+                        </strong>
+                        <p className="small">
+                          {costs.thisMonth.attempts} attempt
+                          {costs.thisMonth.attempts === 1 ? '' : 's'} ·{' '}
+                          {formatTokens(costs.thisMonth.knownTokens)} tokens
+                          {costs.thisMonth.unknownAttempts > 0 &&
+                            ` · ${costs.thisMonth.unknownAttempts} unknown`}
+                        </p>
+                      </article>
+
+                      <article>
+                        <p className="meta">All time</p>
+                        <strong className="tnum">
+                          {formatCost(costs.allTime.estimatedCostMicros)}
+                        </strong>
+                        <p className="small">
+                          {costs.allTime.attempts} attempt
+                          {costs.allTime.attempts === 1 ? '' : 's'} ·{' '}
+                          {formatTokens(costs.allTime.knownTokens)} tokens
+                          {costs.allTime.unknownAttempts > 0 &&
+                            ` · ${costs.allTime.unknownAttempts} unknown`}
+                        </p>
+                      </article>
+
+                      <article>
+                        <p className="meta">Composed / fallback</p>
+                        <strong className="tnum">
+                          {costs.allTime.composed} / {costs.allTime.fallbacks}
+                        </strong>
+                        <p className="small">
+                          A fallback still spent the tokens it used; the packet stayed deterministic.
+                        </p>
+                      </article>
+                    </div>
+
+                    {costs.recent.length > 0 ? (
+                      <ul className="audit-cost-list">
+                        {costs.recent.map((event) => (
+                          <AiCostRow key={event.id} event={event} onInspect={openDrawer} />
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="meta">
+                        No model attempts yet. The ledger fills when a packet is composed.
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <p className="meta">
+                    The AI cost summary could not be read. The run history above is unaffected.
+                  </p>
+                )}
+              </section>
+
               <p className="meta audit-note">
                 This page is read-only. To approve or skip a waiting packet, use{' '}
                 <Link to="/dashboard/automation">Automation</Link>.
@@ -481,6 +572,37 @@ export default function DashboardAudit() {
         />
       )}
     </div>
+  )
+}
+
+interface AiCostRowProps {
+  event: AiUsageEvent
+  onInspect: (id: number) => void
+}
+
+function AiCostRow({ event, onInspect }: AiCostRowProps) {
+  return (
+    <li className="audit-cost-row">
+      <span className={`queue-pill ${event.status === 'COMPOSED' ? 'queued' : 'blocked'}`}>
+        {event.status === 'COMPOSED' ? 'composed' : 'fallback'}
+      </span>
+      <span className="meta">
+        {event.model ?? '—'} · prompt {event.promptVersion ?? '—'}
+      </span>
+      <span className="tag">
+        {event.tokenCount == null ? 'tokens unknown' : `${formatTokens(event.tokenCount)} tokens`}
+      </span>
+      <span className="tag">{formatCost(event.estimatedCostMicros)}</span>
+      <span className="meta">{formatStamp(event.createdAt)}</span>
+      {event.runId !== null ? (
+        <button className="link-btn" type="button" onClick={() => onInspect(event.runId!)}>
+          Inspect run
+        </button>
+      ) : (
+        <span className="meta">run deleted</span>
+      )}
+      {event.reason && <span className="audit-cost-reason">{event.reason}</span>}
+    </li>
   )
 }
 
@@ -654,7 +776,9 @@ function AuditDrawer({ detail, events, task, loading, error, onClose }: AuditDra
                 </div>
                 <div>
                   <dt>Token cost</dt>
-                  <dd>{packet.tokenCost ?? 0}</dd>
+                  <dd>
+                    {packet.tokenCost ?? (packet.compositionStatus === 'FALLBACK' ? 'unknown' : 0)}
+                  </dd>
                 </div>
                 <div>
                   <dt>Composed</dt>

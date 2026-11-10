@@ -270,6 +270,25 @@ class ApplicationComposerTest {
     }
 
     @Test
+    void aCostCapFallbackKeepsTheTokenEstimate() {
+        ComposerProperties properties = enabled();
+        properties.setMaxCostCents(1);
+        String huge = "x".repeat(5000);
+        String response = """
+            {"resumeText":"%s","changes":[],"answers":[],"flags":[],"unsupportedRequests":[]}
+            """.formatted(huge);
+
+        ComposeResult result = composer(properties, new FakeAIProvider(response))
+            .compose(request(List.of()));
+
+        assertEquals("FALLBACK", result.compositionStatus());
+        assertEquals(RESUME, result.resumeText());
+        assertTrue(result.flags().contains("cost_cap_exceeded"));
+        assertTrue(result.tokenCost() != null && result.tokenCost() > 1000,
+            "a refused draft still spent tokens; the ledger needs the estimate");
+    }
+
+    @Test
     void malformedModelOutputIsNotPartiallyUsed() {
         ComposeResult result = composer(enabled(), new FakeAIProvider("not json at all"))
             .compose(request(List.of()));

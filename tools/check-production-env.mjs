@@ -256,6 +256,10 @@ export function checkEnv(values) {
     if (!Number.isFinite(maxCost) || maxCost <= 0) {
       fail('APP_COMPOSER_MAX_COST_CENTS must be a positive number when the composer is enabled.')
     }
+    const costPer1k = Number(get('APP_COMPOSER_COST_PER_1K_TOKENS_MICROS') || '10000')
+    if (!Number.isFinite(costPer1k) || costPer1k <= 0) {
+      fail('APP_COMPOSER_COST_PER_1K_TOKENS_MICROS must be a positive number when the composer is enabled.')
+    }
     const timeout = Number(get('APP_COMPOSER_TIMEOUT_SECONDS') || '30')
     if (!Number.isFinite(timeout) || timeout <= 0) {
       fail('APP_COMPOSER_TIMEOUT_SECONDS must be a positive number when the composer is enabled.')

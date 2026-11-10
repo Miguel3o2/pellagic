@@ -90,17 +90,22 @@ public class ApplicationComposer {
             return fallback(request.resume(), "model_failed: " + safeMessage(e));
         }
         if (response == null || response.isBlank()) {
-            return fallback(request.resume(), "model_empty");
+            // The call happened; only the prompt is measurable. Record that much
+            // rather than pretending the attempt cost nothing.
+            return fallbackWithTokens(request.resume(), "model_empty",
+                estimateTokens(system + user));
         }
         if (response.length() > Math.max(2000, properties.getMaxResponseChars())) {
-            return fallback(request.resume(), "model_response_too_large");
+            return fallbackWithTokens(request.resume(), "model_response_too_large",
+                estimateTokens(system + user + response));
         }
 
         ComposedDraft draft;
         try {
             draft = objectMapper.readValue(jsonObject(response), ComposedDraft.class);
         } catch (Exception e) {
-            return fallback(request.resume(), "model_invalid_json");
+            return fallbackWithTokens(request.resume(), "model_invalid_json",
+                estimateTokens(system + user + response));
         }
 
         List<ResumeChange> changes = changes(draft.changes());
@@ -146,7 +151,7 @@ public class ApplicationComposer {
         // The real cost guard is the prompt/response character cap. This second
         // check keeps an unexpectedly verbose response out of the packet.
         if (tokenCost / 1000.0 > Math.max(1, properties.getMaxCostCents())) {
-            return fallback(request.resume(), "cost_cap_exceeded");
+            return fallbackWithTokens(request.resume(), "cost_cap_exceeded", tokenCost);
         }
 
         List<ApplicationAnswer> answers = freeze(drafts);
@@ -178,6 +183,17 @@ public class ApplicationComposer {
     }
 
     private ComposeResult fallback(String resume, String reason) {
+        return fallbackWithTokens(resume, reason, null);
+    }
+
+    /**
+     * A fallback that still knows how many tokens the provider call used.
+     *
+     * <p>The draft is discarded whole, but the cost is not: a refused or
+     * oversized response may still appear on the provider's invoice, and the
+     * ledger must be able to show it.
+     */
+    private ComposeResult fallbackWithTokens(String resume, String reason, Integer tokenCost) {
         return new ComposeResult(
             resume,
             List.of(),
@@ -188,7 +204,7 @@ public class ApplicationComposer {
             properties.getModel(),
             properties.getPromptVersion(),
             properties.getComposerVersion(),
-            null);
+            tokenCost);
     }
 
     private List<ComposeQuestion> questionsFor(ComposeRequest request) {

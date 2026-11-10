@@ -280,6 +280,14 @@ The backend ships with safe local defaults; production must set the secrets.
 | `OPENAI_API_KEY` | *(unset)* | Optional. Key for the AI editor; unset means those endpoints return 503 |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | Optional. Any OpenAI-compatible endpoint (Groq, OpenRouter, Gemini, Ollama) |
 | `OPENAI_MODEL` | `gpt-4` | Optional. Model id the chosen provider serves |
+| `APP_COMPOSER_ENABLED` | `false` | Explicit switch for the AI application composer. Off means deterministic packets only |
+| `APP_COMPOSER_PROVIDER` | `none` | `openai` or `none`; a provider is wired only when this is set explicitly |
+| `APP_COMPOSER_API_KEY` | *(unset)* | Composer provider key. Read from the environment; never logged |
+| `APP_COMPOSER_BASE_URL` | `https://api.openai.com/v1` | OpenAI-compatible endpoint for the composer |
+| `APP_COMPOSER_MODEL` | `gpt-4o-mini` | Composer model id |
+| `APP_COMPOSER_MAX_COST_CENTS` | `10` | Per-composition token-cost cap; exceeding it falls back to the deterministic packet |
+| `APP_COMPOSER_COST_PER_1K_TOKENS_MICROS` | `10000` | Ledger estimate in millionths of a dollar per 1K tokens |
+| `APP_COMPOSER_TIMEOUT_SECONDS` | `30` | One bounded provider call; there is no retry loop |
 | `RERANKER_ENABLED` | `false` | Optional. Attach the local cross-encoder's advisory second opinion to reports |
 | `RERANKER_URL` | `http://127.0.0.1:8090` | Sidecar address; loopback by default |
 | `RERANKER_TOKEN` | *(empty)* | Optional bearer token shared with the sidecar |
@@ -1305,6 +1313,7 @@ that was displayed rather than a run id that may since have changed.
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `GET` | `/api/applications` | Every attempt, newest first |
+| `GET` | `/api/applications/costs` | Account-scoped AI composition spend: all time, this month, recent attempts |
 | `POST` | `/api/applications/prepare` | Freeze a packet for a saved role (201), or return the open attempt (200) |
 | `GET` | `/api/applications/{id}` | The run with its frozen packet |
 | `GET` | `/api/applications/{id}/events` | How it got to its current state, oldest first |
@@ -1322,6 +1331,16 @@ is left there, because a late report must not drag an interview back.
 One application per role per channel: a submitted attempt refuses another
 prepare, and a retry after a failure or cancellation takes the next attempt
 under a unique key. Two clicks cannot become two applications.
+
+`V17__ai_composition_usage.sql` is the AI cost ledger, deliberately separate
+from `application_usage`. It records one row per COMPOSED or FALLBACK attempt,
+with the composer's token estimate and the dollar estimate at the configured
+rate. A DETERMINISTIC packet spends nothing and is not stored. A provider failure
+is stored with null tokens and cost and counted as unknown, not zero: the row
+still shows that the attempt happened. Deleting a run clears the row's `run_id`
+but keeps the cost; deleting the account removes its rows. The
+`GET /api/applications/costs` endpoint returns all-time and current-month totals
+plus the latest 20 attempts. The ledger never changes an application allowance.
 
 The service does not submit anything. The executor is the browser extension in
 `extension/`: it fills the real form in the customer's own signed-in session,
@@ -1377,9 +1396,10 @@ it is blocked, with the reason kept.
 The control room at `/dashboard/audit` is a read-only history of every run:
 packet hash, composition status, answer confirmations, timeline events and the
 browser's outcome. It reads the existing `GET /api/applications`,
-`GET /api/applications/{id}` and `GET /api/applications/{id}/events` endpoints.
-Approval and skipping stay on `/dashboard/automation`, so the audit view adds no
-mutation path and cannot release a frozen packet.
+`GET /api/applications/{id}` and `GET /api/applications/{id}/events` endpoints,
+plus `GET /api/applications/costs` for the AI cost ledger. Approval and skipping
+stay on `/dashboard/automation`, so the audit view adds no mutation path and
+cannot release a frozen packet.
 
 The server still does not submit. At a hundred or a thousand applications a
 month, server-side form automation against major boards is a fast route to

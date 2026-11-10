@@ -318,6 +318,29 @@ Add run events:
   and no answers. The tests in `ApplicationComposerTest` and `AutomationTest`
   pin these rules.
 
+### Cost ledger (2026-11-10)
+
+- `V17__ai_composition_usage.sql` adds `ai_composition_usage`: one row per
+  COMPOSED or FALLBACK attempt. A DETERMINISTIC packet spends nothing and is not
+  stored.
+- `token_count` is the composer's character-based estimate. It is nullable: a
+  provider failure has no response to measure, and a fake zero would understate
+  the bill. The summary counts those attempts as unknown.
+- `cost_micros` is the estimate at the configured rate when the row was written
+  (`APP_COMPOSER_COST_PER_1K_TOKENS_MICROS`, default `10000`, i.e. $0.01 per
+  1K tokens). This is unit-economics evidence, not a replacement for the
+  provider invoice.
+- A rejected draft still records its known token count. The cost cap and the
+  measurable fallback paths now carry that estimate into the packet and the
+  ledger; `model_failed` remains unknown.
+- `GET /api/applications/costs` is account-scoped and returns all-time and
+  current-month totals plus the latest 20 attempts. `/dashboard/audit` shows the
+  same summary and recent rows.
+- The ledger is not `application_usage`: a failed composition never consumes a
+  plan allowance, and a reported submission never hides model spend.
+- Deleting a run clears its `run_id` but keeps the cost row. Deleting the
+  account cascades the rows, like every other record the account owns.
+
 ### Extension
 
 - Before filling, extract a **sanitized** question list: label text, input type,
@@ -469,8 +492,11 @@ no legal surprises, and a measured interview rate.
    newest first and shows the frozen packet hash, composition metadata, answer
    confirmations, timeline events and browser outcome. Auto-submit settings,
    allowlist and pause remain deferred: the product is prepare + review only.
-7. [~] Add cost ledger and token caps. The per-composition cap is implemented;
-   the ledger is not.
+7. [x] Add cost ledger and token caps. The per-composition cap is enforced in
+   `ApplicationComposer`; `ComposerCostLedger` records every COMPOSED or
+   FALLBACK attempt in `ai_composition_usage`; and
+   `GET /api/applications/costs` returns all-time/month totals and recent
+   attempts. The ledger is separate from application quota.
 8. [x] Add tests:
    - no new facts;
    - no invented skills;

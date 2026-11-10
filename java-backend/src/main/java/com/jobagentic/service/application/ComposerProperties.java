@@ -43,6 +43,15 @@ public class ComposerProperties {
 
     private int maxCostCents = 10;
 
+    /**
+     * Estimated provider cost per 1,000 tokens, in millionths of a dollar.
+     *
+     * <p>The default, 10,000 micros ($0.01), mirrors the existing cost-cap
+     * proxy. The ledger records this estimate at write time; replace it with the
+     * blended provider rate when the invoice is known.
+     */
+    private long costPer1kTokensMicros = 10_000L;
+
     private int timeoutSeconds = 30;
 
     private boolean allowSensitiveDrafts = true;

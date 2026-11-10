@@ -7384,6 +7384,59 @@ button.pill.on {
   margin: 0;
 }
 
+.audit-cost-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.audit-cost-summary article {
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.audit-cost-summary strong {
+  display: block;
+  margin: 0.2rem 0 0.35rem;
+  font-size: 1.35rem;
+}
+
+.audit-cost-list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.audit-cost-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--text-2);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.audit-cost-row .meta {
+  margin: 0;
+}
+
+.audit-cost-reason {
+  flex: 1 1 100%;
+  color: var(--text-2);
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+
 .audit-hash {
   font-family: var(--mono);
   font-size: 0.78rem;

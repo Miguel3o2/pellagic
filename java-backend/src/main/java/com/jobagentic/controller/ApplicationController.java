@@ -77,6 +77,19 @@ public class ApplicationController {
             .body(result.run());
     }
 
+    /**
+     * Account-scoped AI composition spend. This is a read-only ledger summary;
+     * it is deliberately not part of the run list so a long history stays cheap.
+     */
+    @GetMapping("/costs")
+    public ResponseEntity<?> costs(Authentication authentication) {
+        User user = currentUser(authentication);
+        if (user == null) {
+            return sessionGone();
+        }
+        return ResponseEntity.ok(applicationService.costs(user.getId()));
+    }
+
     /** One run with the frozen packet the customer reviews. */
     @GetMapping("/{id}")
     public ResponseEntity<?> find(Authentication authentication, @PathVariable Long id) {

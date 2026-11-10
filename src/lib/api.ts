@@ -830,6 +830,42 @@ export function getApplicationEvents(id: number) {
   )
 }
 
+export interface AiUsagePeriod {
+  attempts: number
+  composed: number
+  fallbacks: number
+  knownTokens: number
+  unknownAttempts: number
+  estimatedCostMicros: number
+}
+
+export interface AiUsageEvent {
+  id: number
+  runId: number | null
+  status: 'COMPOSED' | 'FALLBACK'
+  model: string | null
+  promptVersion: string | null
+  composerVersion: string | null
+  tokenCount: number | null
+  estimatedCostMicros: number | null
+  reason: string | null
+  createdAt: string | null
+}
+
+export interface AiUsageSummary {
+  allTime: AiUsagePeriod
+  thisMonth: AiUsagePeriod
+  recent: AiUsageEvent[]
+}
+
+export function getApplicationCosts() {
+  return authedRequest<AiUsageSummary>(
+    '/api/applications/costs',
+    {},
+    'Could not load the AI cost ledger'
+  )
+}
+
 export interface AutomationTaskDetail {
   task: AutomationTask
   application: ApplicationRunDetail | null

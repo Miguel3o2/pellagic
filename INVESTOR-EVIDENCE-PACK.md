@@ -62,7 +62,7 @@ At Day 45 the pack is an assembly job, not a research project.
 | Signed pilot | A written pilot agreement with a start date and a success metric | Signed PDF | You |
 | Week-1 return | Activated users with at least one evaluation in days 7–14 after activation | Evaluation timestamps | You |
 | Week-4 return | Same, days 28–35 | Evaluation timestamps | You |
-| AI cost per application | Composer token cost ÷ prepared applications in the period | `ApplicationPacket.tokenCost` + provider bill | You |
+| AI cost per application | Composer token cost ÷ prepared applications in the period | `ai_composition_usage` + provider bill | You |
 | Support load | Support tickets per 10 activated users per week | Inbox tag | You |
 | Paid churn | Cancellations ÷ paid customers at the start of the month | Stripe export | You |
 | Gross margin | Revenue − (infra + model + payment fees) ÷ revenue | Stripe + bills | You |
@@ -84,9 +84,11 @@ changes, write the date and restate the prior weeks.
       evidence, flags, and the approval gate.
 - [ ] One audit-page screenshot showing a packet hash, a composition event, an
       answer confirmation, and a submission outcome.
+- [ ] One AI cost ledger screenshot showing all-time/month spend, known tokens,
+      unknown attempts, and a fallback row with its reason.
 - [ ] One screenshot of the extension stopping on a required legal checkbox
       without clicking it.
-- [ ] Test evidence: 420 backend tests, 21 extension tests, 37 tool tests, and a
+- [ ] Test evidence: 427 backend tests, 21 extension tests, 38 tool tests, and a
       green CI link. Re-run on the release commit, not an old one.
 - [ ] The composer fallback: a rejected draft keeps the original resume and no
       answers.
@@ -105,8 +107,9 @@ changes, write the date and restate the prior weeks.
 
 - [ ] Stripe export: charges, refunds, disputes, MRR, and the first paying date.
 - [ ] Infrastructure bill: host, database, mail, monitoring.
-- [ ] Model bill and cost per AI edit; if the composer is disabled, write
-      “not enabled” rather than zero.
+- [ ] Model bill reconciled against `GET /api/applications/costs`; if the
+      composer is disabled, write "not enabled" rather than zero. Unknown
+      attempts are shown separately, not treated as free.
 - [ ] Gross margin at $19 and $79, with the assumptions written down.
 - [ ] Monthly burn and runway in months.
 - [ ] CAC and payback only if a channel has produced a paying customer; otherwise

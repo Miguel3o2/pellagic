@@ -3,6 +3,7 @@ package com.jobagentic.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jobagentic.dto.AiUsageSummaryResponse;
 import com.jobagentic.dto.ApplicationRunDetailResponse;
 import com.jobagentic.dto.ApplicationRunEventResponse;
 import com.jobagentic.dto.ApplicationRunResponse;
@@ -30,6 +31,7 @@ import com.jobagentic.repository.UserRepository;
 import com.jobagentic.service.application.ApplicationComposer;
 import com.jobagentic.service.application.ComposeRequest;
 import com.jobagentic.service.application.ComposeResult;
+import com.jobagentic.service.application.ComposerCostLedger;
 import com.jobagentic.util.Hashes;
 import com.jobagentic.util.Timestamps;
 import org.springframework.stereotype.Service;
@@ -77,6 +79,7 @@ public class ApplicationService {
     private final CoverLetterService coverLetters;
     private final TrackedJobService trackedJobService;
     private final ApplicationComposer composer;
+    private final ComposerCostLedger costLedger;
     private final ObjectMapper objectMapper;
 
     public ApplicationService(ApplicationRunRepository runs,
@@ -88,6 +91,7 @@ public class ApplicationService {
                               CoverLetterService coverLetters,
                               TrackedJobService trackedJobService,
                               ApplicationComposer composer,
+                              ComposerCostLedger costLedger,
                               ObjectMapper objectMapper) {
         this.runs = runs;
         this.events = events;
@@ -98,6 +102,7 @@ public class ApplicationService {
         this.coverLetters = coverLetters;
         this.trackedJobService = trackedJobService;
         this.composer = composer;
+        this.costLedger = costLedger;
         this.objectMapper = objectMapper;
     }
 
@@ -111,6 +116,16 @@ public class ApplicationService {
     @Transactional(readOnly = true)
     public Optional<ApplicationRunDetailResponse> find(Long userId, Long id) {
         return runs.findByIdAndUserId(id, userId).map(this::toDetail);
+    }
+
+    /**
+     * The account's AI composition spend: all time, this calendar month, and the
+     * latest attempts. The ledger is separate from quota, so this never changes
+     * an allowance.
+     */
+    @Transactional(readOnly = true)
+    public AiUsageSummaryResponse costs(Long userId) {
+        return costLedger.summary(userId);
     }
 
     @Transactional(readOnly = true)
@@ -241,6 +256,9 @@ public class ApplicationService {
             .build();
 
         ApplicationRun saved = runs.save(run);
+        // The ledger row is part of the same transaction as the run. A composed
+        // packet that was not recorded would make the cost history wrong.
+        costLedger.record(userId, saved.getId(), composed);
         if ("COMPOSED".equals(composed.compositionStatus())) {
             record(userId, saved, ApplicationRunEventKind.COMPOSED, null, ApplicationState.PREPARED,
                 "AI composed " + composed.changes().size() + " resume change(s) and "
