@@ -145,7 +145,7 @@ feature-complete demo.
 - [x] Wrote `BACKUP-RESTORE.md` and `MONITORING.md`; updated
       `PRODUCTION-READINESS.md`, `DEPLOY-RENDER.md`, and `README.md`.
 - [x] Tests: 448 backend, 50 tool tests; `npm run build`, `check:secrets`, and
-      `check:dependencies` pass.
+      `check:dependencies` pass. Committed as `97143e6`.
 - [ ] Day 10 (2026-11-16) is still blocked by external accounts and legal
       details: domain/host, managed PostgreSQL, real mail with SPF/DKIM/DMARC,
       a private JWT secret, live Stripe, monitoring/alert routing, and the 10
