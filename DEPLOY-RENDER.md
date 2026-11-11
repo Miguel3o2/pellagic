@@ -212,8 +212,10 @@ Careerjet are keyed search APIs: add a saved search such as
 `adzuna:gb:software-engineer:london`, then set the matching
 `SOURCING_ADZUNA_APP_ID`/`SOURCING_ADZUNA_APP_KEY`, `SOURCING_JOOBLE_API_KEY`, or
 `SOURCING_CAREERJET_AFFID`. A keyed board without its key is reported as a failed
-board and does not stop the rest of the refresh. The sourcing feed reads public
-postings; it does not send the user's identity to the boards.
+board and does not stop the rest of the refresh. The production preflight refuses
+a keyed board without its credential, so the mistake is caught before deploy. The
+sourcing feed reads public postings; it does not send the user's identity to the
+boards.
 
 ---
 
@@ -305,6 +307,7 @@ signature over the raw body. Do not put it behind a JWT filter.
 - Flyway applies the migrations.
 - The app starts on `$PORT`.
 - `/api/health` returns ok.
+- `/api/health/ready` returns ok with `"database":"up"`.
 - `/` returns the site.
 
 If the health check fails, read the logs before changing anything. The most
@@ -315,9 +318,25 @@ credential, or a JWT secret shorter than 32 bytes.
 
 ## 8. Run the smoke test
 
-Use `PRODUCTION-READINESS.md` section 5 as the source of truth. The minimum:
+First run the automated, read-only check against the public origin:
 
-- [ ] `GET /api/health` returns 200.
+```powershell
+npm run smoke:deploy -- https://your-domain.example
+
+# Optional: include the authenticated checks with an account you control.
+$env:SMOKE_EMAIL = 'smoke@your-domain.example'
+$env:SMOKE_PASSWORD = '<password>'
+npm run smoke:deploy -- https://your-domain.example
+```
+
+It checks liveness, database readiness, the SPA, the runtime config, anonymous
+rejection on a protected route, `robots.txt`, and the browser hardening headers.
+It never creates an account or writes a row.
+
+Then use `PRODUCTION-READINESS.md` section 5 as the manual source of truth. The minimum:
+
+- [ ] `GET /api/health` returns 200 and `/api/health/ready` reports
+      `"database":"up"`.
 - [ ] `GET /` returns 200 and loads the app.
 - [ ] Sign up with a real mailbox you control; the verification email arrives.
 - [ ] Sign in, sign out, and sign in again.
@@ -339,12 +358,18 @@ Use `PRODUCTION-READINESS.md` section 5 as the source of truth. The minimum:
 
 ## 9. Backups and restore
 
-1. Confirm the database plan's backup schedule and retention.
-2. Create a restore into a new database, not over the production one.
-3. Point a staging service at the restored database.
-4. Verify `/api/health`, sign-in and one evaluation.
-5. Record the restore time and the last known-good backup.
-6. Delete the restored database when you are done.
+See [`BACKUP-RESTORE.md`](BACKUP-RESTORE.md) for the full runbook, retention
+targets, and the local drill. The short version:
+
+1. Confirm the database plan's backup schedule, retention, and point-in-time
+   recovery window.
+2. Run `npm run backup:drill` locally to prove the dump, restore, and row-count
+   comparison path.
+3. Create a restore into a new database, not over the production one.
+4. Point a staging service at the restored database.
+5. Verify `/api/health/ready`, sign-in and one evaluation.
+6. Record the restore time and the last known-good backup.
+7. Delete the restored database when you are done.
 
 A backup you have never restored is a hope, not a backup.
 
@@ -352,8 +377,13 @@ A backup you have never restored is a hope, not a backup.
 
 ## 10. Monitoring and alerts
 
+See [`MONITORING.md`](MONITORING.md) for the full runbook. The minimum:
+
+- Use `/api/health` as the Render health check (liveness). A database blip should
+  not restart a healthy JVM.
 - Add a Better Stack (or equivalent) HTTP check on
-  `https://your-domain.example/api/health` every minute.
+  `https://your-domain.example/api/health/ready` every minute, with a keyword
+  check for `"database":"up"` and an alert after two failures.
 - Send alerts to an inbox you actually read, and to a phone for a hard down.
 - Keep Render's logs for the longest period the plan allows.
 - Add error tracking only if you will wire the SDK; do not block launch on it.
@@ -386,3 +416,19 @@ A backup you have never restored is a hope, not a backup.
 Those are tracked in `WEEK-0-BRIEF.md` and `WEEK-0-TRACKER.md`. When you are ready,
 do them in this order: domain → database → web service → mail → Stripe → legal →
 preflight → deploy → smoke test.
+
+---
+
+## 13. Launch gate
+
+Do not open sign-ups until all of these are true:
+
+- [ ] `npm run check:production-env -- .env.production` prints `PASS`.
+- [ ] The production guard passes without `APP_ALLOW_UNSAFE_PRODUCTION`.
+- [ ] `npm run smoke:deploy -- https://your-domain.example` prints `PASS`.
+- [ ] `npm run backup:drill` passes locally, and a production restore has been
+      timed.
+- [ ] The external uptime monitor checks `/api/health/ready` and reaches you.
+- [ ] Mail, Stripe, and legal details are real, not placeholders.
+- [ ] A stranger can complete the manual smoke test in
+      `PRODUCTION-READINESS.md` section 5.

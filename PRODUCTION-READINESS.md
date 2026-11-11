@@ -8,6 +8,10 @@ application code.
 
 > Internal document. Do not publish.
 
+> **2026-11-11 update:** A Day 10 pass added database readiness
+> (`/api/health/ready`), a read-only deployment smoke test, a backup/restore
+> drill, and keyed-board preflight checks. Section 8 has the current gate.
+
 ---
 
 ## 1. What passed in this pass
@@ -176,21 +180,51 @@ is required; a container filesystem is ephemeral.
 ```powershell
 curl.exe -fsS https://<domain>/api/health
 # {"status":"ok","timestamp":"..."}
+
+curl.exe -fsS https://<domain>/api/health/ready
+# {"status":"ok","timestamp":"...","database":"up"}
 ```
 
-Then run the smoke test in section 5.
+`/api/health` is liveness for Render. `/api/health/ready` also checks the
+database and returns `503` with `"database":"down"` when it cannot answer. Then
+run the automated and manual smoke tests in section 5.
 
 ### 4.7 Backups and monitoring
 
-1. Enable daily automated PostgreSQL snapshots.
-2. Restore one snapshot into a scratch database and time it.
-3. Add an uptime check on `https://<domain>/api/health` from outside the host.
-4. Add an alert for 5xx rate, restart loops, and failed webhook deliveries.
-5. Keep the last known-good image tag for rollback.
+1. Enable daily automated PostgreSQL snapshots, and point-in-time recovery if the
+   plan supports it. See [`BACKUP-RESTORE.md`](BACKUP-RESTORE.md).
+2. Run the local restore drill (`npm run backup:drill`); it restores every public
+   table into a scratch database and compares row counts.
+3. Restore one production snapshot into a new instance and time it.
+4. Add an external uptime check on `/api/health/ready`; keep `/api/health` as the
+   Render liveness check. See [`MONITORING.md`](MONITORING.md).
+5. Add alerts for 5xx rate, restart loops, database storage/connections, failed
+   Stripe webhooks, mail bounces, and backup failures.
+6. Keep the last known-good image tag for rollback.
 
 ---
 
 ## 5. Launch smoke test
+
+### Automated pre-check
+
+Run this from the deployment host or your laptop against the public origin:
+
+```powershell
+npm run smoke:deploy -- https://<domain>
+
+# Include the authenticated checks with an account you already control:
+$env:SMOKE_EMAIL = 'smoke@<domain>'
+$env:SMOKE_PASSWORD = '<password>'
+npm run smoke:deploy -- https://<domain>
+```
+
+The script is read-only. It checks liveness, database readiness, the SPA, the
+runtime config (including that verification codes are not console-only),
+anonymous rejection on a protected route, `robots.txt`, and the browser
+hardening headers. It never creates an account, sends mail, or writes a row.
+
+### Manual checklist
 
 Run this from a clean browser profile, not your admin session.
 
@@ -234,8 +268,59 @@ Launch only when all of these are true:
 
 - [ ] `npm run check:production-env -- .env.production` prints `PASS`.
 - [ ] The production guard passes without `APP_ALLOW_UNSAFE_PRODUCTION`.
+- [ ] `npm run smoke:deploy -- https://<domain>` prints `PASS`.
 - [ ] A stranger can complete the full smoke test.
-- [ ] Backups exist and a restore has been timed.
+- [ ] `npm run backup:drill` passes, and a production restore has been timed.
+- [ ] An external uptime monitor checks `/api/health/ready` and alerts you.
+- [ ] A keyed sourcing board has its credential, or it is removed from the list.
 - [ ] Uptime and error alerts reach you.
 - [ ] Legal pages have real entity, jurisdiction, contact, and refund details.
 - [ ] You have one real paying customer or a signed pilot.
+
+---
+
+## 8. Day 10 production-readiness pass (2026-11-11)
+
+This pass turned the launch checklist into executable checks.
+
+### Added
+
+- **`HealthController`** — `/api/health` is liveness; `/api/health/ready` runs
+  `select 1` and returns `503` with `"database":"down"` when the database cannot
+  answer. The old static health method was removed from `EvaluationController`,
+  and `SecurityConfig` permits both paths.
+- **`tools/smoke-deploy.mjs`** — a read-only deployment smoke test with optional
+  `SMOKE_EMAIL`/`SMOKE_PASSWORD` checks. `tools/smoke-deploy.test.mjs` covers the
+  healthy, degraded, unprotected-route, and missing-header cases.
+- **`tools/backup-restore.ps1`** — dumps the database, restores into a scratch
+  database, compares every public table's row count, and drops the scratch
+  database. It refuses a non-local host without `-Force`.
+- **`tools/check-production-env.mjs`** — a keyed Adzuna, Jooble, or Careerjet
+  board without its credential is now a blocker; unused credentials are warnings.
+- **`BACKUP-RESTORE.md`** and **`MONITORING.md`** — the restore, retention, and
+  alerting runbooks.
+
+### Verified
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Frontend production build | `npm run build` | Pass |
+| Backend tests | `.\mvnw.cmd test` | 448 pass |
+| Tool tests | `npm run test:tools` | 50 pass |
+| Local restore drill | `npm run backup:drill` | 15 tables, every row count matches, 3.0 s |
+| Local smoke test | `npm run smoke:deploy -- http://localhost:8080` | 14 pass, 1 skipped (auth) |
+| Secret scan | `npm run check:secrets` | Pass |
+| Dependency scan | `npm run check:dependencies` | Pass |
+
+### Still blocked externally
+
+- Domain/host and a managed PostgreSQL database.
+- Real mail delivery with SPF, DKIM, and DMARC.
+- A private `JWT_SECRET`.
+- A live Stripe account, four prices, and a webhook signing secret.
+- A monitoring account, alert routing, and a phone number for P1.
+- Real legal entity, jurisdiction, contact, and refund details (10 placeholders).
+- Real Adzuna, Jooble, and Careerjet keys if those boards are enabled.
+
+Day 10 is 2026-11-16. The application code is ready for the gate; the external
+accounts, credentials, and legal review are not.

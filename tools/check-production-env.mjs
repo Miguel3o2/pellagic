@@ -281,8 +281,39 @@ export function checkEnv(values) {
     }
   }
 
-  if (/^true$/i.test(get('SOURCING_ENABLED')) && !get('SOURCING_BOARDS')) {
+  // The backend defaults sourcing to on, so an unset SOURCING_ENABLED means the
+  // feed runs. A keyed board with no credential is a failed board at refresh
+  // time, which is exactly the kind of deploy-time mistake this file catches.
+  const sourcingEnabled = get('SOURCING_ENABLED') === ''
+    || /^true$/i.test(get('SOURCING_ENABLED'))
+  const sourcingBoards = (get('SOURCING_BOARDS') ?? '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+  const hasBoard = (provider) => sourcingBoards.some((entry) => entry.startsWith(`${provider}:`))
+
+  if (sourcingEnabled && !get('SOURCING_BOARDS')) {
     warn('SOURCING_ENABLED is true but SOURCING_BOARDS is empty; the feed will have nothing to read.')
+  }
+  if (sourcingEnabled) {
+    if (hasBoard('adzuna') && (!get('SOURCING_ADZUNA_APP_ID') || !get('SOURCING_ADZUNA_APP_KEY'))) {
+      fail('SOURCING_BOARDS includes an adzuna board but SOURCING_ADZUNA_APP_ID and SOURCING_ADZUNA_APP_KEY are not both set.')
+    }
+    if (hasBoard('jooble') && !get('SOURCING_JOOBLE_API_KEY')) {
+      fail('SOURCING_BOARDS includes a jooble board but SOURCING_JOOBLE_API_KEY is not set.')
+    }
+    if (hasBoard('careerjet') && !get('SOURCING_CAREERJET_AFFID')) {
+      fail('SOURCING_BOARDS includes a careerjet board but SOURCING_CAREERJET_AFFID is not set.')
+    }
+  }
+  if (!hasBoard('adzuna') && (get('SOURCING_ADZUNA_APP_ID') || get('SOURCING_ADZUNA_APP_KEY'))) {
+    warn('Adzuna credentials are set but no adzuna board is configured; they are unused.')
+  }
+  if (!hasBoard('jooble') && get('SOURCING_JOOBLE_API_KEY')) {
+    warn('SOURCING_JOOBLE_API_KEY is set but no jooble board is configured; it is unused.')
+  }
+  if (!hasBoard('careerjet') && get('SOURCING_CAREERJET_AFFID')) {
+    warn('SOURCING_CAREERJET_AFFID is set but no careerjet board is configured; it is unused.')
   }
 
   const apiUrl = get('VITE_API_URL')

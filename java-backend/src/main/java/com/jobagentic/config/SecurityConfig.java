@@ -124,7 +124,7 @@ public class SecurityConfig {
                 // over the raw body instead.
                 .requestMatchers("/api/billing/webhook").permitAll()
                 .requestMatchers(SECURED_ENDPOINTS).authenticated()
-                .requestMatchers("/api/auth/**", "/api/config", "/api/health").permitAll()
+                .requestMatchers("/api/auth/**", "/api/config", "/api/health", "/api/health/**").permitAll()
                 .anyRequest().permitAll()
             )
             .exceptionHandling(ex -> ex.authenticationEntryPoint(this::writeUnauthorized))

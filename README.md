@@ -715,6 +715,21 @@ The image starts with `SPRING_PROFILES_ACTIVE=prod`, so the checks below run
 before it will accept traffic. It also declares a `HEALTHCHECK` against
 `/api/health`, which most platforms pick up on their own.
 
+`/api/health` is liveness. `/api/health/ready` also checks the database and
+returns `503` when it is unreachable. Use the liveness path for the platform
+health check and the readiness path for an external uptime monitor.
+
+After a deploy, run the read-only smoke test:
+
+```powershell
+npm run smoke:deploy -- https://<domain>
+```
+
+Set `SMOKE_EMAIL` and `SMOKE_PASSWORD` to include the authenticated checks. The
+full runbooks are in [`PRODUCTION-READINESS.md`](PRODUCTION-READINESS.md),
+[`BACKUP-RESTORE.md`](BACKUP-RESTORE.md), and
+[`MONITORING.md`](MONITORING.md).
+
 The same thing with Compose, database included:
 
 ```powershell
@@ -829,10 +844,13 @@ that stack deliberately has no mail server.
 - [ ] `SPRING_DATASOURCE_*` pointed at PostgreSQL, not the H2 file
 - [ ] `MAIL_PROVIDER` with SendGrid/Postmark credentials, or `SPRING_MAIL_*` configured - see [Email delivery](#email-delivery-required-in-production) - or accept that nobody can verify
 - [ ] `SIGNUP_ALLOWED_DOMAINS` left Gmail-only, or widened deliberately
-- [ ] `SOURCING_BOARDS` reviewed for the employers you actually want; the refresh scheduler is single-instance
+- [ ] `SOURCING_BOARDS` reviewed for the employers you actually want; a keyed Adzuna, Jooble, or Careerjet board has its matching credential; the refresh scheduler is single-instance
 - [ ] `APP_FRONTEND_URL` and `APP_ALLOWED_ORIGINS` set to the real domain
 - [ ] Served over HTTPS (`server.forward-headers-strategy` is already set)
-- [ ] `/api/health` answers from the deployed host
+- [ ] `/api/health` answers from the deployed host, and `/api/health/ready` reports `"database":"up"`
+- [ ] `npm run smoke:deploy -- https://<domain>` prints `PASS`
+- [ ] `npm run backup:drill` passes locally, and a production restore has been timed
+- [ ] An external uptime monitor checks `/api/health/ready` and alerts you
 
 ---
 

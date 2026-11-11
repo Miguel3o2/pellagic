@@ -254,3 +254,50 @@ test('a composer key with the composer off is a warning, not a blocker', () => {
   assert.deepEqual(failures, [])
   assert.ok(warnings.some((warning) => warning.includes('APP_COMPOSER_API_KEY')))
 })
+
+test('a keyed Adzuna board without credentials is refused', () => {
+  const { failures } = checkEnv(valid({
+    SOURCING_BOARDS: 'adzuna:gb:software-engineer:london',
+  }))
+  assert.ok(failures.some((failure) => failure.includes('SOURCING_ADZUNA_APP_ID')))
+})
+
+test('a keyed Adzuna board with credentials is accepted', () => {
+  const { failures } = checkEnv(valid({
+    SOURCING_BOARDS: 'adzuna:gb:software-engineer:london',
+    SOURCING_ADZUNA_APP_ID: 'adzuna-app-id',
+    SOURCING_ADZUNA_APP_KEY: 'adzuna-app-key',
+  }))
+  assert.deepEqual(failures, [])
+})
+
+test('a keyed Jooble board without a key is refused', () => {
+  const { failures } = checkEnv(valid({
+    SOURCING_BOARDS: 'jooble:software-engineer:london',
+  }))
+  assert.ok(failures.some((failure) => failure.includes('SOURCING_JOOBLE_API_KEY')))
+})
+
+test('a keyed Careerjet board without an affid is refused', () => {
+  const { failures } = checkEnv(valid({
+    SOURCING_BOARDS: 'careerjet:en_GB:software-engineer:london',
+  }))
+  assert.ok(failures.some((failure) => failure.includes('SOURCING_CAREERJET_AFFID')))
+})
+
+test('keyed-board credentials without a board are a warning', () => {
+  const { failures, warnings } = checkEnv(valid({
+    SOURCING_BOARDS: 'remoteok:all',
+    SOURCING_JOOBLE_API_KEY: 'jooble-key',
+  }))
+  assert.deepEqual(failures, [])
+  assert.ok(warnings.some((warning) => warning.includes('SOURCING_JOOBLE_API_KEY')))
+})
+
+test('keyed-board credentials are not required when sourcing is disabled', () => {
+  const { failures } = checkEnv(valid({
+    SOURCING_ENABLED: 'false',
+    SOURCING_BOARDS: 'adzuna:gb:software-engineer:london',
+  }))
+  assert.deepEqual(failures, [])
+})

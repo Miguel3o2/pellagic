@@ -128,6 +128,30 @@ feature-complete demo.
       unblocked work is the deployment smoke test, backup/restore drill,
       monitoring configuration, and the production secrets/legal details.
 
+### 2026-11-11 — Day 10 track: readiness, smoke test, and restore drill
+
+- [x] Split health into liveness (`/api/health`) and database readiness
+      (`/api/health/ready`). Readiness runs `select 1` and returns `503` with
+      `"database":"down"` when the database cannot answer. Render should keep
+      the liveness path; the external uptime monitor should watch readiness.
+- [x] Added a read-only deployment smoke test (`npm run smoke:deploy`) with
+      optional `SMOKE_EMAIL`/`SMOKE_PASSWORD` checks. The local run passed 14
+      checks with the authenticated checks skipped.
+- [x] Added a backup/restore drill (`npm run backup:drill`): dump, restore into
+      a scratch database, compare every public table's row count, drop the
+      scratch database. Local result: 15 tables, every row count matches, 3.0 s.
+- [x] The production preflight now refuses a keyed Adzuna, Jooble, or Careerjet
+      board without its credential, and warns about unused credentials.
+- [x] Wrote `BACKUP-RESTORE.md` and `MONITORING.md`; updated
+      `PRODUCTION-READINESS.md`, `DEPLOY-RENDER.md`, and `README.md`.
+- [x] Tests: 448 backend, 50 tool tests; `npm run build`, `check:secrets`, and
+      `check:dependencies` pass.
+- [ ] Day 10 (2026-11-16) is still blocked by external accounts and legal
+      details: domain/host, managed PostgreSQL, real mail with SPF/DKIM/DMARC,
+      a private JWT secret, live Stripe, monitoring/alert routing, and the 10
+      legal placeholders. The code-side gate is now executable; the external
+      gate is not.
+
 ---
 
 ## 0. Assumptions (confirmed 2026-11-06)

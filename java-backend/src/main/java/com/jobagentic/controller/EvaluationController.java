@@ -105,12 +105,6 @@ public class EvaluationController {
         this.validator = validator;
     }
 
-    @GetMapping("/health")
-    public ResponseEntity<?> healthCheck() {
-        return ResponseEntity.ok()
-            .body(new HealthResponse("ok", java.time.Instant.now().toString()));
-    }
-
     @PostMapping("/evaluate")
     public ResponseEntity<?> evaluateResume(@Valid @RequestBody EvaluationRequest request,
                                             Authentication authentication) {
@@ -742,16 +736,4 @@ public class EvaluationController {
                 .build());
     }
 
-    private static class HealthResponse {
-        private final String status;
-        private final String timestamp;
-
-        public HealthResponse(String status, String timestamp) {
-            this.status = status;
-            this.timestamp = timestamp;
-        }
-
-        public String getStatus() { return status; }
-        public String getTimestamp() { return timestamp; }
-    }
 }
