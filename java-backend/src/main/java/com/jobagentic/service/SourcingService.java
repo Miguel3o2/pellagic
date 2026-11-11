@@ -76,8 +76,28 @@ public class SourcingService {
 
     private static final Logger logger = LoggerFactory.getLogger(SourcingService.class);
 
-    private static final List<String> PROVIDER_NAMES = List.of("ashby", "greenhouse", "lever");
+    private static final List<String> PROVIDER_NAMES = List.of(
+        "ashby", "greenhouse", "lever",
+        "remoteok", "remotive", "arbeitnow",
+        "adzuna", "jooble", "careerjet");
     private static final Set<String> PROVIDERS = Set.copyOf(PROVIDER_NAMES);
+
+    /**
+     * Search APIs rather than whole boards. Their tokens may contain colons so
+     * a configured entry can carry a query and a place.
+     */
+    private static final Set<String> QUERY_PROVIDERS = Set.of("adzuna", "jooble", "careerjet");
+
+    private static final Map<String, String> FEED_LABELS = Map.of(
+        "remoteok", "Remote OK",
+        "remotive", "Remotive",
+        "arbeitnow", "Arbeitnow"
+    );
+
+    private static final java.util.regex.Pattern SIMPLE_TOKEN =
+        java.util.regex.Pattern.compile("[A-Za-z0-9_-]{1,100}");
+    private static final java.util.regex.Pattern QUERY_TOKEN =
+        java.util.regex.Pattern.compile("[A-Za-z0-9_.:-]{1,200}");
 
     private static final Map<String, String> DISPLAY_NAMES = Map.ofEntries(
         Map.entry("airbnb", "Airbnb"),
@@ -687,15 +707,16 @@ public class SourcingService {
                     + "\" names an unknown provider. Expected one of: "
                     + String.join(", ", PROVIDER_NAMES) + ".");
             }
-            if (!token.matches("[A-Za-z0-9_-]{1,100}")) {
+            java.util.regex.Pattern allowed =
+                QUERY_PROVIDERS.contains(provider) ? QUERY_TOKEN : SIMPLE_TOKEN;
+            if (!allowed.matcher(token).matches()) {
                 throw new IllegalStateException(
                     "Sourcing board \"" + value + "\" has an invalid token.");
             }
             if (!seen.add(provider + ":" + token.toLowerCase(Locale.ROOT))) {
                 continue;
             }
-            result.add(new Board(provider, token,
-                DISPLAY_NAMES.getOrDefault(token.toLowerCase(Locale.ROOT), titleCase(token))));
+            result.add(new Board(provider, token, boardCompany(provider, token)));
         }
         return List.copyOf(result);
     }
@@ -781,8 +802,21 @@ public class SourcingService {
         return value.length() <= max ? value : value.substring(0, max);
     }
 
+    private static String boardCompany(String provider, String token) {
+        String display = DISPLAY_NAMES.get(token.toLowerCase(Locale.ROOT));
+        if (display != null) {
+            return display;
+        }
+        String feed = FEED_LABELS.get(provider);
+        if (feed != null) {
+            return feed;
+        }
+        return titleCase(token);
+    }
+
     private static String titleCase(String token) {
-        String[] parts = token.replace('-', ' ').replace('_', ' ').split("\\s+");
+        String[] parts = token.replace('-', ' ').replace('_', ' ')
+            .replace(':', ' ').replace('.', ' ').split("\\s+");
         StringBuilder result = new StringBuilder();
         for (String part : parts) {
             if (part.isEmpty()) {

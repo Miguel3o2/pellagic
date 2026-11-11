@@ -200,14 +200,20 @@ Keep the defaults from `.env.production.example` for the first deploy:
 
 ```text
 SOURCING_ENABLED=true
-SOURCING_BOARDS=greenhouse:stripe,greenhouse:datadog,greenhouse:figma,ashby:linear,ashby:posthog,lever:spotify
+SOURCING_BOARDS=greenhouse:stripe,greenhouse:datadog,greenhouse:figma,ashby:linear,ashby:posthog,lever:spotify,remoteok:all,remotive:all,arbeitnow:all
 AUTOMATION_SCHEDULER_ENABLED=true
 AUTOMATION_DAILY_LIMIT=22
 RATE_LIMIT_ENABLED=true
 ```
 
-Change `SOURCING_BOARDS` to the employers you actually want. The sourcing feed
-reads public postings; it does not send the user's identity to the boards.
+Change `SOURCING_BOARDS` to the employers and feeds you actually want. Remote OK,
+Remotive and Arbeitnow are public feeds and need no key. Adzuna, Jooble and
+Careerjet are keyed search APIs: add a saved search such as
+`adzuna:gb:software-engineer:london`, then set the matching
+`SOURCING_ADZUNA_APP_ID`/`SOURCING_ADZUNA_APP_KEY`, `SOURCING_JOOBLE_API_KEY`, or
+`SOURCING_CAREERJET_AFFID`. A keyed board without its key is reported as a failed
+board and does not stop the rest of the refresh. The sourcing feed reads public
+postings; it does not send the user's identity to the boards.
 
 ---
 

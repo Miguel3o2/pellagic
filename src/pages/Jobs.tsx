@@ -29,6 +29,12 @@ const PROVIDERS: Array<{ value: SourcingProvider | ''; label: string }> = [
   { value: 'greenhouse', label: 'Greenhouse' },
   { value: 'lever', label: 'Lever' },
   { value: 'ashby', label: 'Ashby' },
+  { value: 'remoteok', label: 'Remote OK' },
+  { value: 'remotive', label: 'Remotive' },
+  { value: 'arbeitnow', label: 'Arbeitnow' },
+  { value: 'adzuna', label: 'Adzuna' },
+  { value: 'jooble', label: 'Jooble' },
+  { value: 'careerjet', label: 'Careerjet' },
 ]
 
 const WORK_MODES: Array<{ value: SourcingWorkMode | ''; label: string }> = [
@@ -381,10 +387,10 @@ export default function Jobs() {
         <p className="eyebrow">Job search</p>
         <h1>Find roles worth your time.</h1>
         <p className="lede">
-          Search live postings from employers' public applicant tracking systems, or import a list
-          from LinkedIn, Indeed, Glassdoor, or JobStreet. Score the roles against the resume on your
-          account, and send the ones you want to pursue straight to your tracker. Nothing here
-          applies for you, and Pelagic does not scrape those job boards.
+          Search live postings from employers' public applicant tracking systems and public job
+          feeds, or import a list from LinkedIn, Indeed, Glassdoor, or JobStreet. Score the roles
+          against the resume on your account, and send the ones you want to pursue straight to your
+          tracker. Nothing here applies for you, and Pelagic does not scrape those job boards.
         </p>
         <div className="row jobs-head-actions">
           <Link className="btn ghost" to="/tracker">
@@ -404,8 +410,9 @@ export default function Jobs() {
 
       {sourcingStatus && sourcingStatus.enabled && sourcingStatus.boards.length === 0 && (
         <p className="note mb-1">
-          No job boards are configured yet. Ask whoever runs this service to add the employers you
-          want; the feed supports Greenhouse, Lever and Ashby.
+          No job boards are configured yet. Ask whoever runs this service to add the employers and
+          feeds you want; the feed supports Greenhouse, Lever, Ashby, Remote OK, Remotive, Arbeitnow,
+          Adzuna, Jooble and Careerjet.
         </p>
       )}
 

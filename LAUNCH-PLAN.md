@@ -99,6 +99,35 @@ feature-complete demo.
 - [x] Tests: 427 backend, 21 extension, 38 tool tests; frontend build passes;
       `check:secrets` and `check:dependencies` are clean.
 
+### 2026-11-11 — Day 5: direct job search, import/capture, and more live sources
+
+- [x] `/jobs` is the authenticated job-search destination; `/tracker` is the
+      pipeline with list/board views, search, stats, applied dates, notes, and
+      status changes. The old demo library moved to `/role-library`, and
+      `/sourcing` redirects to `/jobs`.
+- [x] CSV/JSON import and user-initiated page capture from LinkedIn, Indeed,
+      Glassdoor, JobStreet, and other sites. Imported rows use the same tracker
+      save path, so the 500-role cap and URL deduplication apply; an existing
+      `APPLIED`/`INTERVIEWING` row is not reset to `SAVED`. Committed as
+      `4a98125`.
+- [x] Added public feeds Remote OK, Remotive, and Arbeitnow. They need no key,
+      are enabled by default, and refresh on the existing schedule.
+- [x] Added keyed saved-search adapters for Adzuna, Jooble, and Careerjet behind
+      `SOURCING_ADZUNA_*`, `SOURCING_JOOBLE_*`, and `SOURCING_CAREERJET_*`.
+      A keyed board without its key is reported as a failed board and does not
+      stop the rest of the refresh. Jooble and Careerjet return snippets rather
+      than full postings; the stored text is exactly what the provider supplied.
+- [x] Live scheduled refresh verified: 9/9 boards succeeded, 0 errors, 362
+      created, 767 updated, 0 deactivated. PostgreSQL holds 250 Arbeitnow, 99
+      Remote OK, and 13 Remotive postings; no new row is missing its title,
+      company, URL, description, or posted date.
+- [x] Tests: 445 backend, 38 tool tests; frontend build passes; `check:secrets`
+      and `check:dependencies` are clean. The keyed adapters are fixture-tested
+      until real Adzuna/Jooble/Careerjet keys are available.
+- [ ] Day 10 gate remains at risk because nothing is deployed. The next
+      unblocked work is the deployment smoke test, backup/restore drill,
+      monitoring configuration, and the production secrets/legal details.
+
 ---
 
 ## 0. Assumptions (confirmed 2026-11-06)

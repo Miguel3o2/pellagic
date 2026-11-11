@@ -3,12 +3,18 @@ package com.jobagentic.service.sourcing;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.web.util.HtmlUtils;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
+import java.util.HexFormat;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -22,15 +28,22 @@ import java.util.Map;
  */
 public final class SourcingFields {
 
-    private static final Map<String, String> EMPLOYMENT_TYPES = Map.of(
-        "fulltime", "Full-time",
-        "full-time", "Full-time",
-        "parttime", "Part-time",
-        "part-time", "Part-time",
-        "contract", "Contract",
-        "intern", "Internship",
-        "internship", "Internship",
-        "temporary", "Temporary"
+    private static final Map<String, String> EMPLOYMENT_TYPES = Map.ofEntries(
+        Map.entry("fulltime", "Full-time"),
+        Map.entry("full-time", "Full-time"),
+        Map.entry("full_time", "Full-time"),
+        Map.entry("full time", "Full-time"),
+        Map.entry("parttime", "Part-time"),
+        Map.entry("part-time", "Part-time"),
+        Map.entry("part_time", "Part-time"),
+        Map.entry("part time", "Part-time"),
+        Map.entry("contract", "Contract"),
+        Map.entry("contractor", "Contract"),
+        Map.entry("intern", "Internship"),
+        Map.entry("internship", "Internship"),
+        Map.entry("temporary", "Temporary"),
+        Map.entry("freelance", "Freelance"),
+        Map.entry("permanent", "Permanent")
     );
 
     private SourcingFields() {
@@ -89,6 +102,12 @@ public final class SourcingFields {
         try {
             return LocalDateTime.parse(candidate).truncatedTo(ChronoUnit.MICROS);
         } catch (DateTimeParseException ignored) {
+            // Careerjet and some feeds return a bare date. It is still a real
+            // posted date, so keep it rather than dropping the ordering clue.
+        }
+        try {
+            return LocalDate.parse(candidate).atStartOfDay();
+        } catch (DateTimeParseException ignored) {
             return null;
         }
     }
@@ -98,6 +117,15 @@ public final class SourcingFields {
             return null;
         }
         return LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneOffset.UTC)
+            .truncatedTo(ChronoUnit.MICROS);
+    }
+
+    /** Arbeitnow's {@code created_at} is seconds, not milliseconds. */
+    public static LocalDateTime parseEpochSeconds(long seconds) {
+        if (seconds <= 0) {
+            return null;
+        }
+        return LocalDateTime.ofInstant(Instant.ofEpochSecond(seconds), ZoneOffset.UTC)
             .truncatedTo(ChronoUnit.MICROS);
     }
 
@@ -115,7 +143,50 @@ public final class SourcingFields {
         if (value == null) {
             return null;
         }
-        return EMPLOYMENT_TYPES.getOrDefault(value.toLowerCase(), value);
+        return EMPLOYMENT_TYPES.getOrDefault(value.toLowerCase(Locale.ROOT), value);
+    }
+
+    /**
+     * A known employment type, or null when the value is just a tag.
+     *
+     * <p>Remote OK mixes tags such as "python" and "full-time" in one array.
+     * This only accepts values the map recognises, so a skill tag can never
+     * become an employment type.
+     */
+    public static String knownEmploymentType(String raw) {
+        String value = trimToNull(raw);
+        if (value == null) {
+            return null;
+        }
+        return EMPLOYMENT_TYPES.get(value.toLowerCase(Locale.ROOT));
+    }
+
+    /** The first recognised employment type in a provider's tag array. */
+    public static String employmentTypeFromArray(JsonNode array) {
+        if (array == null || !array.isArray()) {
+            return null;
+        }
+        for (JsonNode item : array) {
+            String mapped = knownEmploymentType(item.asText(""));
+            if (mapped != null) {
+                return mapped;
+            }
+        }
+        return null;
+    }
+
+    /** The first non-blank string in an array, or null. */
+    public static String firstArrayText(JsonNode array) {
+        if (array == null || !array.isArray() || array.isEmpty()) {
+            return null;
+        }
+        for (JsonNode item : array) {
+            String value = trimToNull(item.asText(""));
+            if (value != null) {
+                return value;
+            }
+        }
+        return null;
     }
 
     /**
@@ -131,6 +202,48 @@ public final class SourcingFields {
             return null;
         }
         return "remote".equalsIgnoreCase(value);
+    }
+
+    /**
+     * Reads a remote signal from a free-text location such as "Remote (EU)",
+     * "Worldwide" or "Hybrid - London". Unknown text stays null: the feed must
+     * not guess a work mode it was not told.
+     */
+    public static Boolean remoteFromText(String value) {
+        String text = trimToNull(value);
+        if (text == null) {
+            return null;
+        }
+        String lower = text.toLowerCase(Locale.ROOT);
+        if (lower.contains("remote") || lower.contains("anywhere") || lower.contains("worldwide")) {
+            return true;
+        }
+        if (lower.contains("hybrid")) {
+            return false;
+        }
+        if (lower.contains("on-site") || lower.contains("onsite") || lower.contains("on site")) {
+            return false;
+        }
+        return null;
+    }
+
+    /**
+     * A stable, bounded id for a provider that does not supply one. Careerjet
+     * returns only a URL; a 64-character SHA-256 keeps the unique key honest
+     * without storing a URL that can exceed the id column.
+     */
+    public static String stableId(String value) {
+        String text = trimToNull(value);
+        if (text == null) {
+            return null;
+        }
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                .digest(text.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is required but not available.", e);
+        }
     }
 
     /**

@@ -319,7 +319,7 @@ The backend ships with safe local defaults; production must set the secrets.
 | `RATE_LIMIT_WORK_REQUESTS` | `60` | Scoring and feedback requests allowed per window, per endpoint |
 | `RATE_LIMIT_WORK_WINDOW_SECONDS` | `3600` | Length of that window |
 | `SOURCING_ENABLED` | `true` | Turn the public-board feed and its routes on or off |
-| `SOURCING_BOARDS` | Stripe, Datadog, Figma, Linear, PostHog, Spotify | Comma-separated `provider:token` boards; providers are `greenhouse`, `lever`, `ashby` |
+| `SOURCING_BOARDS` | Stripe, Datadog, Figma, Linear, PostHog, Spotify, Remote OK, Remotive, Arbeitnow | Comma-separated `provider:token` boards; providers are `greenhouse`, `lever`, `ashby`, `remoteok`, `remotive`, `arbeitnow`, `adzuna`, `jooble`, `careerjet` |
 | `SOURCING_SCHEDULER_ENABLED` | `true` | Run the background refresh; a manual refresh still works when this is off |
 | `SOURCING_REFRESH_MS` | `21600000` | Scheduled refresh interval (six hours) |
 | `SOURCING_INITIAL_DELAY_MS` | `60000` | Wait before the first scheduled refresh |
@@ -327,6 +327,13 @@ The backend ships with safe local defaults; production must set the secrets.
 | `SOURCING_MAX_DESCRIPTION_CHARS` | `60000` | Description truncation limit |
 | `SOURCING_MIN_REFRESH_INTERVAL_MS` | `300000` | Manual-refresh cooldown (five minutes) |
 | `SOURCING_GREENHOUSE_BASE_URL` / `_LEVER_` / `_ASHBY_` | official hosts | Point a client at a fixture or a mirror in tests |
+| `SOURCING_REMOTEOK_BASE_URL` / `_REMOTIVE_` / `_ARBEITNOW_` | official hosts | Public feeds; no key is required |
+| `SOURCING_ADZUNA_APP_ID` / `_APP_KEY` | *(unset)* | Adzuna credentials. A configured `adzuna:` board is reported as failed without them |
+| `SOURCING_ADZUNA_WHAT` / `_WHERE` | *(empty)* | Default query and place for an `adzuna:<country>` saved search |
+| `SOURCING_JOOBLE_API_KEY` | *(unset)* | Jooble key. A configured `jooble:` board is reported as failed without it |
+| `SOURCING_JOOBLE_LOCATION` | *(empty)* | Default place for a `jooble:<keywords>` saved search |
+| `SOURCING_CAREERJET_AFFID` | *(unset)* | Careerjet affiliate id. A configured `careerjet:` board is reported as failed without it |
+| `SOURCING_CAREERJET_LOCALE` / `_KEYWORDS` / `_LOCATION` | `en_GB` / *(empty)* / *(empty)* | Defaults for a `careerjet:<locale>` saved search |
 | `AUTOMATION_DAILY_LIMIT` | `22` | Per-day send ceiling. Pro is 600/month because 22 × 28 = 616, enough for the shortest month |
 | `AUTOMATION_MIN_OVERALL` | `70` | Only roles scored at or above this enter the automation queue |
 | `AUTOMATION_TICK_MS` | `60000` | Sweep interval |
@@ -1254,10 +1261,23 @@ date still behaves sensibly. Each summary also carries the derived `workMode` so
 the UI does not have to repeat that logic.
 
 The providers are Greenhouse (`boards-api.greenhouse.io`), Lever
-(`api.lever.co`) and Ashby (`api.ashbyhq.com`). These are public board APIs, not
-job-board accounts: no password, cookie or API key is stored, and nothing here
-submits an application. Boards are `provider:token` pairs such as
-`greenhouse:stripe`; the defaults are a starting set, not a recommendation.
+(`api.lever.co`) and Ashby (`api.ashbyhq.com`), plus the public feeds Remote OK,
+Remotive and Arbeitnow. These are public board APIs, not job-board accounts: no
+password or cookie is stored, and nothing here submits an application. Boards
+are `provider:token` pairs such as `greenhouse:stripe` or `remoteok:all`; the
+defaults are a starting set, not a recommendation.
+
+Adzuna, Jooble and Careerjet are keyed search APIs rather than whole boards, so
+each configured entry is a saved search. The token carries the search after the
+provider: `adzuna:gb:software-engineer:london`,
+`jooble:software-engineer:london`, or
+`careerjet:en_GB:software-engineer:london`. Hyphens stand in for spaces. The
+matching `SOURCING_ADZUNA_*`, `SOURCING_JOOBLE_*` or `SOURCING_CAREERJET_*`
+values supply the credentials and can supply defaults when the token names only
+a country or locale. Jooble and Careerjet return a snippet rather than the full
+posting; that text is stored exactly as returned, so the score is only as
+complete as the provider made it. A keyed board with no key is reported as a
+failed board and does not stop the other boards in the refresh.
 
 A refresh reads the providers first, then applies each board in its own
 transaction. One board failing does not roll back the others, and the response
@@ -1650,7 +1670,7 @@ java-backend/
   src/main/java/com/jobagentic/
     controller/           REST endpoints (evaluation, auth, tracker, sourcing, runtime config)
     service/              Evaluation, resume editing, tracker, sourcing, writing, auth, JWT, PDF/DOCX
-    service/sourcing/     Greenhouse, Lever and Ashby clients; board parsing and normalization
+    service/sourcing/     Greenhouse, Lever, Ashby, public-feed and keyed-search clients; board parsing and normalization
     repository/           Spring Data JPA repositories
     model/                JPA entities and the report shape
     config/               Security, JWT filter, OAuth2 success handler

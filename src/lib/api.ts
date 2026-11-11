@@ -1181,7 +1181,16 @@ export function deleteResume(id: number) {
    reaches the tracker with a real report rather than an unlabelled number.
    ------------------------------------------------------------------------- */
 
-export type SourcingProvider = 'greenhouse' | 'lever' | 'ashby'
+export type SourcingProvider =
+  | 'greenhouse'
+  | 'lever'
+  | 'ashby'
+  | 'remoteok'
+  | 'remotive'
+  | 'arbeitnow'
+  | 'adzuna'
+  | 'jooble'
+  | 'careerjet'
 export type SourcingWorkMode = 'REMOTE' | 'HYBRID' | 'ONSITE'
 
 export interface SourcedJob {

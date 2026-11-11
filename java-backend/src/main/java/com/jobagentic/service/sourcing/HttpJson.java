@@ -47,7 +47,26 @@ public final class HttpJson {
             .header("User-Agent", "Pelagic/1.0")
             .GET()
             .build();
+        return send(client, request, uri, maxBytes);
+    }
 
+    /** Jooble's search API takes a JSON body, so the same ceiling applies to a POST. */
+    public static String postJson(HttpClient client, URI uri, String json) {
+        return postJson(client, uri, json, DEFAULT_MAX_BYTES);
+    }
+
+    public static String postJson(HttpClient client, URI uri, String json, int maxBytes) {
+        HttpRequest request = HttpRequest.newBuilder(uri)
+            .timeout(REQUEST_TIMEOUT)
+            .header("Accept", "application/json")
+            .header("Content-Type", "application/json")
+            .header("User-Agent", "Pelagic/1.0")
+            .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
+            .build();
+        return send(client, request, uri, maxBytes);
+    }
+
+    private static String send(HttpClient client, HttpRequest request, URI uri, int maxBytes) {
         try {
             HttpResponse<InputStream> response =
                 client.send(request, HttpResponse.BodyHandlers.ofInputStream());
