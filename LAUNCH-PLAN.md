@@ -209,7 +209,8 @@ feature-complete demo.
       wedge is working.
 - [x] Tests: backend targeted suite (automation, billing, Stripe webhook) passes;
       frontend build passes; dashboard e2e updated for the review lock and trust
-      summary. Full backend/e2e/secret checks run before push.
+      summary. Full backend/e2e/secret checks run before push. Committed as
+      `749c5ba`.
 - [ ] Live Stripe cancellation still needs a test-mode checkout and webhook
       verification. The endpoint and state are unit-tested; the network path is
       not.
