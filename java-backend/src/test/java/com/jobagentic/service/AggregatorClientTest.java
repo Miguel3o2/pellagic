@@ -20,6 +20,7 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.util.Base64;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -130,6 +131,15 @@ class AggregatorClientTest {
         }
         """;
 
+    private static final String CAREERJET_LOCATIONS = """
+        {
+          "type": "LOCATIONS",
+          "message": "multiple locations found",
+          "locations": ["London, UK", "London, Canada"],
+          "response_time": 0.1
+        }
+        """;
+
     private static final String JOOBLE = """
         {
           "totalCount": 1,
@@ -152,6 +162,9 @@ class AggregatorClientTest {
 
     private HttpServer server;
     private String baseUrl;
+    private volatile String careerjetAuthorization;
+    private volatile String careerjetReferer;
+    private volatile String careerjetQuery;
 
     @BeforeEach
     void startServer() throws IOException {
@@ -169,8 +182,13 @@ class AggregatorClientTest {
                 body = REMOTEOK;
             } else if (path.startsWith("/v1/api/jobs/")) {
                 body = ADZUNA;
-            } else if (path.equals("/search")) {
-                body = CAREERJET;
+            } else if (path.equals("/v4/query")) {
+                careerjetAuthorization = exchange.getRequestHeaders().getFirst("Authorization");
+                careerjetReferer = exchange.getRequestHeaders().getFirst("Referer");
+                careerjetQuery = exchange.getRequestURI().getRawQuery();
+                body = careerjetQuery != null && careerjetQuery.contains("location=Nowhere")
+                    ? CAREERJET_LOCATIONS
+                    : CAREERJET;
             } else if (path.equals("/test-key")) {
                 body = JOOBLE;
             } else {
@@ -268,8 +286,7 @@ class AggregatorClientTest {
 
     @Test
     void careerjetUsesAStableIdWhenTheProviderHasNone() {
-        CareerjetClient client = new CareerjetClient(
-            objectMapper, baseUrl, "affid", "en_GB", "", "");
+        CareerjetClient client = careerjetClient("test-key");
         List<RawJob> jobs = client.fetch(new Board(
             "careerjet", "en_GB:software-engineer:london", "Careerjet"));
 
@@ -283,6 +300,45 @@ class AggregatorClientTest {
         assertNull(job.remote(), "a London posting is not guessed to be remote");
         assertEquals(LocalDateTime.parse("2026-11-07T00:00"), job.postedAt());
         assertEquals("Run Kubernetes and Terraform.", job.description());
+    }
+
+    @Test
+    void careerjetUsesV4BasicAuthAndTheRegisteredReferer() {
+        CareerjetClient client = careerjetClient("test-key");
+        client.fetch(new Board("careerjet", "en_GB:software-engineer:london", "Careerjet"));
+
+        String expected = "Basic " + Base64.getEncoder()
+            .encodeToString("test-key:".getBytes(StandardCharsets.UTF_8));
+        assertEquals(expected, careerjetAuthorization);
+        assertEquals("https://example.com/jobs", careerjetReferer);
+        assertTrue(careerjetQuery.contains("locale_code=en_GB"));
+        assertTrue(careerjetQuery.contains("user_ip=203.0.113.7"));
+        assertTrue(careerjetQuery.contains("user_agent=Pelagic%2F1.0"));
+        assertTrue(careerjetQuery.contains("location=london"));
+    }
+
+    @Test
+    void careerjetExplainsAnUnresolvedLocationInsteadOfReturningAnEmptyBoard() {
+        CareerjetClient client = careerjetClient("test-key");
+        BoardFetchException failure = assertThrows(BoardFetchException.class,
+            () -> client.fetch(new Board(
+                "careerjet", "en_GB:software-engineer:Nowhere", "Careerjet")));
+
+        assertTrue(failure.getMessage().contains("could not resolve the location"));
+        assertTrue(failure.getMessage().contains("multiple locations found"));
+    }
+
+    private CareerjetClient careerjetClient(String apiKey) {
+        return new CareerjetClient(
+            objectMapper,
+            baseUrl,
+            apiKey,
+            "203.0.113.7",
+            "Pelagic/1.0",
+            "https://example.com/jobs",
+            "en_GB",
+            "",
+            "");
     }
 
     @Test
@@ -312,7 +368,16 @@ class AggregatorClientTest {
             () -> new JoobleClient(objectMapper, baseUrl, "", "")
                 .fetch(new Board("jooble", "software-engineer", "Jooble")));
         assertThrows(BoardFetchException.class,
-            () -> new CareerjetClient(objectMapper, baseUrl, "", "en_GB", "", "")
+            () -> new CareerjetClient(objectMapper, baseUrl, "", "203.0.113.7",
+                "Pelagic/1.0", "https://example.com/jobs", "en_GB", "", "")
+                .fetch(new Board("careerjet", "en_GB", "Careerjet")));
+        assertThrows(BoardFetchException.class,
+            () -> new CareerjetClient(objectMapper, baseUrl, "test-key", "",
+                "Pelagic/1.0", "https://example.com/jobs", "en_GB", "", "")
+                .fetch(new Board("careerjet", "en_GB", "Careerjet")));
+        assertThrows(BoardFetchException.class,
+            () -> new CareerjetClient(objectMapper, baseUrl, "test-key", "203.0.113.7",
+                "Pelagic/1.0", "", "en_GB", "", "")
                 .fetch(new Board("careerjet", "en_GB", "Careerjet")));
     }
 

@@ -8,6 +8,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Map;
 
 /**
  * The narrow HTTP contract the board clients need: GET a JSON document, with a
@@ -41,13 +42,37 @@ public final class HttpJson {
     }
 
     public static String get(HttpClient client, URI uri, int maxBytes) {
-        HttpRequest request = HttpRequest.newBuilder(uri)
+        return get(client, uri, Map.of(), maxBytes);
+    }
+
+    public static String get(HttpClient client, URI uri, Map<String, String> headers) {
+        return get(client, uri, headers, DEFAULT_MAX_BYTES);
+    }
+
+    /**
+     * A GET with caller-supplied headers. Careerjet authenticates with Basic
+     * auth and requires a Referer naming the registered publisher page, so the
+     * shared client must be able to carry both without each caller rebuilding
+     * the request.
+     */
+    public static String get(HttpClient client, URI uri, Map<String, String> headers, int maxBytes) {
+        HttpRequest.Builder builder = HttpRequest.newBuilder(uri)
             .timeout(REQUEST_TIMEOUT)
             .header("Accept", "application/json")
-            .header("User-Agent", "Pelagic/1.0")
-            .GET()
-            .build();
-        return send(client, request, uri, maxBytes);
+            .GET();
+        boolean hasUserAgent = false;
+        if (headers != null) {
+            for (Map.Entry<String, String> header : headers.entrySet()) {
+                if ("User-Agent".equalsIgnoreCase(header.getKey())) {
+                    hasUserAgent = true;
+                }
+                builder.header(header.getKey(), header.getValue());
+            }
+        }
+        if (!hasUserAgent) {
+            builder.header("User-Agent", "Pelagic/1.0");
+        }
+        return send(client, builder.build(), uri, maxBytes);
     }
 
     /** Jooble's search API takes a JSON body, so the same ceiling applies to a POST. */

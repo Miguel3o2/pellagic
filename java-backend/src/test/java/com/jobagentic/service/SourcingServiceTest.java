@@ -10,7 +10,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.time.LocalDateTime;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -94,5 +96,56 @@ class SourcingServiceTest {
         assertEquals(1, outcome.created());
         assertEquals(0, outcome.updated());
         assertEquals(1, sourcedJobRepository.findByProviderAndBoard("lever", token).size());
+    }
+
+    @Test
+    void overlappingSavedSearchesUpdateOneRowInsteadOfFailingTheBoard() {
+        String firstToken = "test-" + UUID.randomUUID();
+        String secondToken = "test-" + UUID.randomUUID();
+        Board softwareSearch = new Board("jooble", firstToken, "Jooble");
+        Board dataSearch = new Board("jooble", secondToken, "Jooble");
+        String externalId = "shared-" + UUID.randomUUID();
+        RawJob shared = new RawJob(externalId, "Acme", "ML Engineer",
+            "United Kingdom", "https://example.com/jobs/" + externalId, "Ranking and Python.",
+            "Engineering", "Full-time", null, null);
+
+        SourcingService.IngestOutcome first =
+            sourcingService.applyBoard(softwareSearch, List.of(shared));
+        assertEquals(1, first.created());
+
+        // The same posting comes back from a second saved search for the same
+        // provider. It must update the row, not insert a duplicate the unique
+        // index would reject - that failure used to fail the whole board.
+        SourcingService.IngestOutcome second =
+            sourcingService.applyBoard(dataSearch, List.of(shared));
+        assertEquals(0, second.created(), "the second search must not insert a duplicate");
+        assertEquals(1, second.updated());
+        SourcedJob stored = sourcedJobRepository
+            .findByProviderAndExternalId("jooble", externalId).orElseThrow();
+        assertEquals(firstToken, stored.getBoard(), "ownership stays with the search that first stored it");
+    }
+
+    @Test
+    void oneSearchDoesNotDeactivateAPostingAnotherSearchStillReturns() {
+        String firstToken = "test-" + UUID.randomUUID();
+        String secondToken = "test-" + UUID.randomUUID();
+        Board firstSearch = new Board("jooble", firstToken, "Jooble");
+        Board secondSearch = new Board("jooble", secondToken, "Jooble");
+        String externalId = "shared-" + UUID.randomUUID();
+        RawJob job = new RawJob(externalId, "Acme", "ML Engineer",
+            "United Kingdom", "https://example.com/jobs/" + externalId, "Ranking and Python.",
+            "Engineering", "Full-time", null, null);
+
+        Set<String> seenThisRefresh = new HashSet<>();
+        sourcingService.applyBoard(firstSearch, List.of(job), seenThisRefresh);
+        sourcingService.applyBoard(secondSearch, List.of(job), seenThisRefresh);
+
+        // The owning search no longer returns it, but another search does.
+        SourcingService.IngestOutcome outcome =
+            sourcingService.applyBoard(firstSearch, List.of(), seenThisRefresh);
+
+        assertEquals(0, outcome.deactivated(), "another saved search still returns it");
+        assertTrue(sourcedJobRepository.findByProviderAndExternalId("jooble", externalId)
+            .orElseThrow().isActive());
     }
 }

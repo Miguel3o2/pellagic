@@ -228,6 +228,12 @@ public class SourcingService {
             int updated = 0;
             int deactivated = 0;
             List<String> errors = new ArrayList<>();
+            // Saved searches can overlap: a Jooble software-engineer search and a
+            // data-engineer search both return the same posting. Remembering
+            // every posting seen in this run lets a board update what an earlier
+            // board inserted, and stops the earlier board from deactivating a
+            // posting that another search still returns.
+            Set<String> seenThisRefresh = new HashSet<>();
 
             for (Board board : boards) {
                 attempted++;
@@ -238,7 +244,7 @@ public class SourcingService {
                 }
                 try {
                     List<RawJob> raw = client.fetch(board);
-                    IngestOutcome outcome = applyBoard(board, raw);
+                    IngestOutcome outcome = applyBoard(board, raw, seenThisRefresh);
                     succeeded++;
                     seen += outcome.seen();
                     created += outcome.created();
@@ -284,14 +290,31 @@ public class SourcingService {
      * provider.
      */
     IngestOutcome applyBoard(Board board, List<RawJob> raw) {
+        return applyBoard(board, raw, new HashSet<>());
+    }
+
+    /**
+     * Applies one board's postings, treating postings another saved search
+     * already returned in this same refresh as seen.
+     *
+     * <p>A posting's identity is {@code provider + externalId}, which is what
+     * the unique index enforces. Two saved searches for the same provider can
+     * legitimately return the same posting, so the second search must update the
+     * row the first inserted instead of inserting it again and failing the whole
+     * board. Ownership stays with the board that first stored the row, and
+     * {@code seenByOtherBoards} stops that board from deactivating a posting
+     * another search still returns.
+     */
+    IngestOutcome applyBoard(Board board, List<RawJob> raw, Set<String> seenByOtherBoards) {
         List<RawJob> capped = cap(raw);
         boolean truncated = capped.size() < raw.size();
 
         return transactions.execute(status -> {
-            Map<String, SourcedJob> existing = new HashMap<>();
+            Map<String, SourcedJob> owned = new HashMap<>();
             for (SourcedJob row : sourcedJobs.findByProviderAndBoard(board.provider(), board.token())) {
-                existing.put(row.getExternalId(), row);
+                owned.put(row.getExternalId(), row);
             }
+            Map<String, SourcedJob> resolved = new HashMap<>(owned);
 
             LocalDateTime now = Timestamps.now();
             Set<String> seen = new HashSet<>();
@@ -310,7 +333,16 @@ public class SourcingService {
                     continue;
                 }
 
-                SourcedJob row = existing.get(externalId);
+                SourcedJob row = resolved.get(externalId);
+                if (row == null) {
+                    // Another saved search for this provider may already own the
+                    // posting. Update it rather than inserting a duplicate that
+                    // the unique index would reject.
+                    row = sourcedJobs.findByProviderAndExternalId(board.provider(), externalId).orElse(null);
+                    if (row != null) {
+                        resolved.put(externalId, row);
+                    }
+                }
                 if (row == null) {
                     row = SourcedJob.builder()
                         .provider(board.provider())
@@ -318,6 +350,7 @@ public class SourcingService {
                         .externalId(externalId)
                         .firstSeenAt(now)
                         .build();
+                    resolved.put(externalId, row);
                     created++;
                 } else {
                     updated++;
@@ -345,12 +378,15 @@ public class SourcingService {
                 row.setLastSeenAt(now);
                 row.setActive(true);
                 sourcedJobs.save(row);
+                seenByOtherBoards.add(refreshKey(board.provider(), externalId));
             }
 
             int deactivated = 0;
             if (!truncated) {
-                for (SourcedJob row : existing.values()) {
-                    if (row.isActive() && !seen.contains(row.getExternalId())) {
+                for (SourcedJob row : owned.values()) {
+                    if (row.isActive()
+                            && !seen.contains(row.getExternalId())
+                            && !seenByOtherBoards.contains(refreshKey(board.provider(), row.getExternalId()))) {
                         row.setActive(false);
                         sourcedJobs.save(row);
                         deactivated++;
@@ -360,6 +396,11 @@ public class SourcingService {
 
             return new IngestOutcome(raw.size(), capped.size(), truncated, created, updated, deactivated);
         });
+    }
+
+    /** One posting's identity across every saved search for a provider. */
+    private static String refreshKey(String provider, String externalId) {
+        return provider + "\u0000" + externalId;
     }
 
     @Transactional(readOnly = true)

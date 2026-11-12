@@ -332,7 +332,10 @@ The backend ships with safe local defaults; production must set the secrets.
 | `SOURCING_ADZUNA_WHAT` / `_WHERE` | *(empty)* | Default query and place for an `adzuna:<country>` saved search |
 | `SOURCING_JOOBLE_API_KEY` | *(unset)* | Jooble key. A configured `jooble:` board is reported as failed without it |
 | `SOURCING_JOOBLE_LOCATION` | *(empty)* | Default place for a `jooble:<keywords>` saved search |
-| `SOURCING_CAREERJET_AFFID` | *(unset)* | Careerjet affiliate id. A configured `careerjet:` board is reported as failed without it |
+| `SOURCING_CAREERJET_API_KEY` | *(unset)* | Careerjet v4 publisher key, used as the Basic-auth username. `SOURCING_CAREERJET_AFFID` is accepted as a fallback |
+| `SOURCING_CAREERJET_USER_IP` | *(unset)* | The egress IP allowlisted in the Careerjet publisher account. Careerjet rejects calls from an unlisted IP with `403` |
+| `SOURCING_CAREERJET_USER_AGENT` | `Pelagic/1.0 (+https://pelagic.app)` | User agent sent with each Careerjet call |
+| `SOURCING_CAREERJET_REFERER` | *(unset)* | The publisher page URL registered with Careerjet, sent as the `Referer` header |
 | `SOURCING_CAREERJET_LOCALE` / `_KEYWORDS` / `_LOCATION` | `en_GB` / *(empty)* / *(empty)* | Defaults for a `careerjet:<locale>` saved search |
 | `AUTOMATION_DAILY_LIMIT` | `22` | Per-day send ceiling. Pro is 600/month because 22 × 28 = 616, enough for the shortest month |
 | `AUTOMATION_MIN_OVERALL` | `70` | Only roles scored at or above this enter the automation queue |
@@ -1297,6 +1300,21 @@ a country or locale. Jooble and Careerjet return a snippet rather than the full
 posting; that text is stored exactly as returned, so the score is only as
 complete as the provider made it. A keyed board with no key is reported as a
 failed board and does not stop the other boards in the refresh.
+
+Jooble matches a place name literally, so `london` can return London, Kentucky.
+Use the country when the city is ambiguous: `jooble:software-engineer:United-Kingdom`
+is safer than `jooble:software-engineer:london`. Jooble returns one page (up to
+20 postings) per saved search, so several saved searches are normal.
+
+Careerjet's current API is v4 at `https://search.api.careerjet.net/v4/query`,
+not the legacy `affid` endpoint. It authenticates with HTTP Basic (the API key is
+the username and the password is empty), authorises the caller by IP, and
+requires `user_ip`, `user_agent` and a `Referer` naming the registered publisher
+page. Three settings are therefore mandatory before a Careerjet board can work:
+the key, the allowlisted egress IP, and the registered referer. An unlisted IP
+returns `403`; the board is reported as failed and the other boards still
+refresh. Add the IP in the Careerjet publisher account, and use a stable egress
+IP in production rather than a home connection that changes.
 
 A refresh reads the providers first, then applies each board in its own
 transaction. One board failing does not roll back the others, and the response
