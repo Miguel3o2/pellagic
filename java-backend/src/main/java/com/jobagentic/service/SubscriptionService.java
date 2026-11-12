@@ -1,6 +1,7 @@
 package com.jobagentic.service;
 
 import com.jobagentic.dto.SubscriptionResponse;
+import com.jobagentic.exception.ConflictException;
 import com.jobagentic.model.ApplicationTaskState;
 import com.jobagentic.model.Subscription;
 import com.jobagentic.model.SubscriptionPlan;
@@ -40,6 +41,9 @@ public class SubscriptionService {
     @Value("${app.automation.daily-limit:22}")
     private int dailyLimit;
 
+    @Value("${app.automation.allow-unattended:false}")
+    private boolean unattendedAllowed;
+
     public SubscriptionService(SubscriptionRepository subscriptions,
                                ApplicationUsageRepository usage,
                                ApplicationTaskRepository tasks) {
@@ -74,6 +78,11 @@ public class SubscriptionService {
         Subscription subscription = getOrCreate(userId);
         subscription.setAutomationEnabled(enabled);
         if (requireApproval != null) {
+            if (!requireApproval && !unattendedAllowed) {
+                throw new ConflictException(
+                    "Review is required during launch. Every prepared packet waits for you; "
+                        + "unattended submission is not enabled on this server.");
+            }
             subscription.setRequireApproval(requireApproval);
         }
         return toResponse(entitlementOf(subscriptions.save(subscription)));
@@ -92,6 +101,8 @@ public class SubscriptionService {
             subscription.setPlan(plan.name());
         }
         subscription.setStatus(SubscriptionStatus.ACTIVE.name());
+        subscription.setCancelAtPeriodEnd(false);
+        subscription.setBillingPeriodEnd(null);
         if (customerId != null && !customerId.isBlank()) {
             subscription.setStripeCustomerId(customerId);
         }
@@ -108,7 +119,8 @@ public class SubscriptionService {
      */
     @Transactional
     public void applyStripeSubscription(Long userId, String customerId, String subscriptionId,
-                                        SubscriptionPlan plan, SubscriptionStatus status) {
+                                        SubscriptionPlan plan, SubscriptionStatus status,
+                                        boolean cancelAtPeriodEnd, LocalDateTime billingPeriodEnd) {
         Subscription subscription = getOrCreate(userId);
         if (plan != null) {
             subscription.setPlan(plan.name());
@@ -116,6 +128,8 @@ public class SubscriptionService {
         if (status != null) {
             subscription.setStatus(status.name());
         }
+        subscription.setCancelAtPeriodEnd(cancelAtPeriodEnd);
+        subscription.setBillingPeriodEnd(billingPeriodEnd);
         if (customerId != null && !customerId.isBlank()) {
             subscription.setStripeCustomerId(customerId);
         }
@@ -152,8 +166,25 @@ public class SubscriptionService {
         subscription.setPlan(SubscriptionPlan.FREE.name());
         subscription.setStatus(SubscriptionStatus.ACTIVE.name());
         subscription.setAutomationEnabled(false);
+        subscription.setCancelAtPeriodEnd(false);
+        subscription.setBillingPeriodEnd(null);
         subscription.setStripeSubscriptionId(null);
         subscriptions.save(subscription);
+    }
+
+    /**
+     * Records a cancellation the customer made in-app. Stripe still owns the
+     * renewal, but the page should be able to say "no next charge" immediately
+     * instead of waiting for a webhook to make the customer's own action visible.
+     */
+    @Transactional
+    public SubscriptionResponse markCancellationScheduled(Long userId, LocalDateTime billingPeriodEnd) {
+        Subscription subscription = getOrCreate(userId);
+        subscription.setCancelAtPeriodEnd(true);
+        if (billingPeriodEnd != null) {
+            subscription.setBillingPeriodEnd(billingPeriodEnd);
+        }
+        return toResponse(entitlementOf(subscriptions.save(subscription)));
     }
 
     /** Fallback for an event that names the Stripe customer but not the user. */
@@ -196,7 +227,8 @@ public class SubscriptionService {
             .plan(SubscriptionPlan.FREE.name())
             .status(SubscriptionStatus.ACTIVE.name())
             .automationEnabled(false)
-            .requireApproval(false)
+            .requireApproval(true)
+            .cancelAtPeriodEnd(false)
             .build()));
     }
 
@@ -219,6 +251,9 @@ public class SubscriptionService {
             status,
             subscription.isAutomationEnabled(),
             subscription.isRequireApproval(),
+            unattendedAllowed,
+            subscription.isCancelAtPeriodEnd(),
+            subscription.getBillingPeriodEnd(),
             subscription.getStripeCustomerId() != null && !subscription.getStripeCustomerId().isBlank(),
             used,
             inFlight,
@@ -235,6 +270,11 @@ public class SubscriptionService {
             .status(entitlement.status().name())
             .automationEnabled(entitlement.automationEnabled())
             .approvalRequired(entitlement.approvalRequired())
+            .unattendedAllowed(entitlement.unattendedAllowed())
+            .cancelAtPeriodEnd(entitlement.cancelAtPeriodEnd())
+            .billingPeriodEnd(entitlement.billingPeriodEnd() == null
+                ? null
+                : entitlement.billingPeriodEnd().toString())
             .billingManaged(entitlement.billingManaged())
             .monthlyAllowance(entitlement.plan().monthlyAllowance())
             .used(entitlement.used())
@@ -271,6 +311,9 @@ public class SubscriptionService {
         SubscriptionStatus status,
         boolean automationEnabled,
         boolean approvalRequired,
+        boolean unattendedAllowed,
+        boolean cancelAtPeriodEnd,
+        LocalDateTime billingPeriodEnd,
         boolean billingManaged,
         long used,
         long inFlight,

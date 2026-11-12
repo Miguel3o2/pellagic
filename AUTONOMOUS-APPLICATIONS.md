@@ -55,8 +55,13 @@ auditable.
 | **B. Prepare + auto-submit if safe** | Same as A, but submits when no blocking flag, every sensitive/legal item is explicitly confirmed, the site is allowlisted and the user opted in | Sets the policy once; sees the audit log | After 50+ reviewed packets and legal sign-off |
 | **C. Full unattended** | Prepares and submits without review, except legal attestations, which still need a user action | Watches the audit log and can pause | Not recommended for launch; only after a track record and a kill switch |
 
-**Default:** A. The existing `approvalRequired` flag already supports the
-difference between A and B; do not remove it.
+**Default:** A. The `approvalRequired` flag already supports the difference
+between A and B; do not remove it. At launch it is not merely the default: new
+and existing subscriptions are moved behind the gate by
+`V19__review_gate_default.sql`, and `app.automation.allow-unattended=false`
+makes `PATCH /api/subscription/automation` return `409` for a request that turns
+it off. Review is the product guarantee, not a preference a client can flip.
+Lifting the lock is the explicit Mode B decision below.
 
 ---
 
@@ -440,7 +445,9 @@ Track these from the first design partner:
 
 **Gate for Mode B:** at least 50 reviewed packets, a flag rate below 5%, no
 platform complaint, legal sign-off, and a tested kill switch. Until then, keep
-review on.
+review on. The server enforces this with
+`app.automation.allow-unattended=false`; changing that value is a deliberate
+launch decision, not a customer setting.
 
 ---
 

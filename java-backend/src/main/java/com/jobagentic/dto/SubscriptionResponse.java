@@ -35,6 +35,19 @@ public class SubscriptionResponse {
      */
     private boolean approvalRequired;
 
+    /**
+     * True when this deployment permits the review gate to be turned off. The
+     * launch stance is false: review is a product guarantee, not a preference
+     * hidden in a settings panel.
+     */
+    private boolean unattendedAllowed;
+
+    /** True when Stripe will not renew and the paid period is running out. */
+    private boolean cancelAtPeriodEnd;
+
+    /** The last moment of the paid billing period, ISO-8601, when known. */
+    private String billingPeriodEnd;
+
     /** True when a Stripe customer exists, so the portal can be opened. */
     private boolean billingManaged;
 

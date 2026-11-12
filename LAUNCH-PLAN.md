@@ -184,6 +184,39 @@ feature-complete demo.
       LinkedIn/Indeed/Glassdoor/JobStreet rows in the feed because no compliant
       export or partner API access exists.
 
+### 2026-11-12 — Day 6: trust advantages against auto-apply competitors
+
+- [x] Review is now the enforced launch stance, not a default that a client can
+      flip. `V19__review_gate_default.sql` moves existing rows behind the gate,
+      `getOrCreate` starts new rows there, and
+      `AUTOMATION_ALLOW_UNATTENDED=false` makes a request to turn review off
+      return `409`. The dashboard shows review as required instead of offering a
+      switch that cannot work.
+- [x] Added in-app cancellation at period end. `POST /api/billing/cancel` asks
+      Stripe to stop the next renewal, `V20__billing_cancellation.sql` stores the
+      visible state and paid-period end, and Billing & plan shows the date access
+      ends with a plain "no next charge" statement. A charge after cancellation
+      is documented as a refund bug.
+- [x] Added a trust summary to the frozen-packet drawer: evidence-backed edit
+      count, whether an AI draft was refused, and how many sensitive or legal
+      answers still need confirmation. The drawer already showed the diff and
+      evidence; the summary makes the guarantee visible before release.
+- [x] Added region examples to `/jobs` for the UK, EU, India, Gulf and US, with
+      an explicit note that location is a text match and salary/currency/
+      sponsorship are not converted or promised.
+- [x] Added `TRUST-ADVANTAGES.md`: the four weaknesses, the matching mechanism,
+      the proof, what we must not claim, and the metrics that show whether the
+      wedge is working.
+- [x] Tests: backend targeted suite (automation, billing, Stripe webhook) passes;
+      frontend build passes; dashboard e2e updated for the review lock and trust
+      summary. Full backend/e2e/secret checks run before push.
+- [ ] Live Stripe cancellation still needs a test-mode checkout and webhook
+      verification. The endpoint and state are unit-tested; the network path is
+      not.
+- [ ] No LinkedIn/Indeed/Glassdoor/JobStreet feed exists without a user export,
+      capture, or partner access. The trust wedge does not change that sourcing
+      blocker.
+
 ---
 
 ## 0. Assumptions (confirmed 2026-11-06)

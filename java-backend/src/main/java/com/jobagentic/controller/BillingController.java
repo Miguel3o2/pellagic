@@ -65,7 +65,8 @@ public class BillingController {
             return unavailable();
         }
         if (subscriptions.stripeSubscriptionId(user.getId()).isPresent()) {
-            return conflict("This account already has a subscription. Use the billing portal to change or cancel it.");
+            return conflict("Subscription already exists",
+                "This account already has a subscription. Use the billing portal to change or cancel it.");
         }
 
         String period = "annual".equalsIgnoreCase(request.period().trim()) ? "annual" : "monthly";
@@ -106,6 +107,39 @@ public class BillingController {
         } catch (StripeException e) {
             log.warn("Stripe portal failed for user {}: {}", user.getId(), e.getMessage());
             return upstreamFailure("Stripe could not open the billing portal. Try again in a moment.");
+        } catch (IllegalStateException e) {
+            return unavailable();
+        }
+    }
+
+    /**
+     * Cancels in-app, at the end of the paid period. The customer keeps what
+     * they paid for and Stripe stops the next charge. This exists so the
+     * cancellation promise is a button, not a support email or a hunt through
+     * the portal.
+     */
+    @PostMapping("/cancel")
+    public ResponseEntity<?> cancel(Authentication authentication) {
+        User user = currentUser(authentication);
+        if (user == null) {
+            return sessionGone();
+        }
+        if (!billing.isConfigured()) {
+            return unavailable();
+        }
+
+        String subscriptionId = subscriptions.stripeSubscriptionId(user.getId()).orElse(null);
+        if (subscriptionId == null) {
+            return conflict("No Stripe subscription",
+                "This account has no live Stripe subscription to cancel.");
+        }
+
+        try {
+            java.time.LocalDateTime periodEnd = billing.cancelAtPeriodEnd(subscriptionId);
+            return ResponseEntity.ok(subscriptions.markCancellationScheduled(user.getId(), periodEnd));
+        } catch (StripeException e) {
+            log.warn("Stripe cancellation failed for user {}: {}", user.getId(), e.getMessage());
+            return upstreamFailure("Stripe could not schedule the cancellation. Try again in a moment.");
         } catch (IllegalStateException e) {
             return unavailable();
         }
@@ -157,9 +191,9 @@ public class BillingController {
             .build());
     }
 
-    private ResponseEntity<ErrorResponse> conflict(String message) {
+    private ResponseEntity<ErrorResponse> conflict(String error, String message) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(ErrorResponse.builder()
-            .error("Subscription already exists")
+            .error(error)
             .message(message)
             .status(HttpStatus.CONFLICT.value())
             .build());

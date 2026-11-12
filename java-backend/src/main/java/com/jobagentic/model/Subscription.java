@@ -66,6 +66,19 @@ public class Subscription {
     @Column(name = "require_approval", nullable = false)
     private boolean requireApproval;
 
+    /**
+     * True when the customer has cancelled and the paid period is running out.
+     * Stripe will not renew; the allowance remains usable until
+     * {@code billingPeriodEnd}. This is deliberately separate from the plan so
+     * "cancelled" never looks like "already lost access".
+     */
+    @Column(name = "cancel_at_period_end", nullable = false)
+    private boolean cancelAtPeriodEnd;
+
+    /** The last moment of the paid billing period, when Stripe has told us. */
+    @Column(name = "billing_period_end")
+    private LocalDateTime billingPeriodEnd;
+
     /** Set by Stripe Checkout; null until the account has a billing customer. */
     @Column(name = "stripe_customer_id", length = 255)
     private String stripeCustomerId;

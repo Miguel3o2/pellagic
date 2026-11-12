@@ -52,6 +52,19 @@ const DATE_WINDOWS: Array<{ value: number | ''; label: string }> = [
   { value: 90, label: 'Last 90 days' },
 ]
 
+/**
+ * The feed is not US-only, but a plain location box does not tell a person
+ * where to start outside the US. These are examples, not a taxonomy: the
+ * location filter is still a text match against the employer's own field.
+ */
+const REGIONS: Array<{ name: string; places: string[] }> = [
+  { name: 'United Kingdom', places: ['London', 'Manchester', 'Edinburgh'] },
+  { name: 'European Union', places: ['Berlin', 'Amsterdam', 'Dublin', 'Paris'] },
+  { name: 'India', places: ['Bengaluru', 'Hyderabad', 'Pune', 'Gurugram'] },
+  { name: 'Gulf', places: ['Dubai', 'Abu Dhabi', 'Riyadh', 'Doha'] },
+  { name: 'United States', places: ['New York', 'San Francisco', 'Austin', 'Seattle'] },
+]
+
 function formatStamp(value: string | null) {
   if (!value) return null
   const date = new Date(value.replace(/\.\d+$/, ''))
@@ -204,6 +217,18 @@ export default function Jobs() {
     setAppliedDate(dateDraft)
     setOpenId(null)
     void loadFirst(query, providerDraft, location, workModeDraft, dateDraft)
+  }
+
+  function searchPlace(place: string) {
+    const query = queryDraft.trim()
+    setLocationDraft(place)
+    setAppliedQuery(query)
+    setAppliedProvider(providerDraft)
+    setAppliedLocation(place)
+    setAppliedWorkMode(workModeDraft)
+    setAppliedDate(dateDraft)
+    setOpenId(null)
+    void loadFirst(query, providerDraft, place, workModeDraft, dateDraft)
   }
 
   function clearFilters() {
@@ -504,6 +529,39 @@ export default function Jobs() {
           </div>
         </details>
       </form>
+
+      <section className="region-search" aria-labelledby="region-search-title">
+        <div className="region-search-head">
+          <div>
+            <p className="eyebrow">Search by region</p>
+            <h2 id="region-search-title">The feed is not US-only.</h2>
+          </div>
+          <p className="meta">
+            Pick an example city to search immediately. Location is a text match on the employer's own
+            field, so try a city, a country, or <strong>Remote</strong>. Salaries, currency and work
+            authorisation stay as the employer wrote them; Pelagic does not convert or promise them.
+          </p>
+        </div>
+        <div className="region-grid">
+          {REGIONS.map((region) => (
+            <div className="region" key={region.name}>
+              <p className="region-name">{region.name}</p>
+              <div className="region-places">
+                {region.places.map((place) => (
+                  <button
+                    type="button"
+                    className="region-chip"
+                    key={place}
+                    onClick={() => searchPlace(place)}
+                  >
+                    {place}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
 
       <div className="job-search-bar">
         <p className="meta">

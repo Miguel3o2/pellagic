@@ -83,6 +83,10 @@ const COMPARISON: FeatureGroup[] = [
       { label: 'Evaluations', values: ['Included', 'Included', 'Included'] },
       { label: 'Paste your own posting', values: ['Included', 'Included', 'Included'] },
       { label: 'Job search across public boards', values: ['Included', 'Included', 'Included'] },
+      {
+        label: 'Search UK, EU, India, Gulf and US roles',
+        values: ['Included', 'Included', 'Included'],
+      },
       { label: 'Tracker with the report attached', values: ['Included', 'Included', 'Included'] },
       { label: 'Score history', values: ['Included', 'Included', 'Included'] },
     ],
@@ -143,6 +147,21 @@ const FAQ = [
     question: 'How does billing work?',
     answer:
       'Paid plans use Stripe Checkout when the server has a Stripe secret key, webhook secret and all four monthly/annual price IDs configured. If this page says billing is not connected, no payment provider is configured and an operator grants the plan manually. We do not show a card form that cannot complete, and Stripe handles the card details when checkout is live.',
+  },
+  {
+    question: 'Can I cancel without contacting support?',
+    answer:
+      'Yes. Billing & plan has a Cancel at period end button. It schedules the cancellation with Stripe, stops the next charge, and keeps the plan and remaining allowance usable until the end of the period you already paid for. You do not need to email anyone or hunt through the Stripe portal, though the portal still works if you prefer it.',
+  },
+  {
+    question: 'Will the price change without notice?',
+    answer:
+      'The price shown here is the price Stripe charges. If we change a price, existing subscribers get notice before the change applies to a renewal; we do not rely on a silent increase at checkout. Annual plans are charged once for the year shown, not monthly.',
+  },
+  {
+    question: 'Do you only work for US job searches?',
+    answer:
+      'No. The feed reads public employer boards and public feeds that carry UK, EU, India, Gulf and remote roles, and the search box matches the location text the employer supplied. Job search has quick city examples for London, Berlin, Bengaluru and Dubai. We do not convert salaries or promise visa sponsorship: those stay exactly as the employer wrote them, and a missing detail is shown as missing rather than guessed.',
   },
   {
     question: 'What actually runs today?',
@@ -397,6 +416,63 @@ export default function Pricing() {
             <p>
               Resume versions are stored on your account so job search and automation can use them. They
               are not training data, and model calls happen only when you press an AI action.
+            </p>
+          </div>
+          <div className="point">
+            <span className="num">04</span>
+            <h3>Built for more than one market</h3>
+            <p>
+              The feed carries UK, EU, India, Gulf and remote roles as well as US ones. Location search
+              matches the employer's own text, and salary, currency and sponsorship stay as written
+              rather than being converted or promised.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section className="section" id="billing-promise">
+        <div className="section-head">
+          <div>
+            <p className="eyebrow">Billing promise</p>
+            <h2>No surprise renewal, and no cancellation maze.</h2>
+          </div>
+          <p className="lede">
+            The most common billing complaint in this category is not the price. It is not being able to
+            stop paying. These are the mechanics, not a slogan.
+          </p>
+        </div>
+
+        <div className="points">
+          <div className="point">
+            <span className="num">01</span>
+            <h3>The price is public</h3>
+            <p>
+              The monthly or annual amount on this page is the amount Stripe charges. The annual price is
+              billed once for the year, and the page says which one you are choosing before checkout.
+            </p>
+          </div>
+          <div className="point">
+            <span className="num">02</span>
+            <h3>Cancel from Billing &amp; plan</h3>
+            <p>
+              One button schedules cancellation with Stripe. It stops the next charge and leaves the plan
+              and remaining allowance usable until the end of the period you already paid for.
+            </p>
+          </div>
+          <div className="point">
+            <span className="num">03</span>
+            <h3>A charge after cancellation is a bug</h3>
+            <p>
+              If a renewal happens after you cancelled, report it and we will refund that charge. We would
+              rather fix a billing defect than defend it.
+            </p>
+          </div>
+          <div className="point">
+            <span className="num">04</span>
+            <h3>Notice before a price change</h3>
+            <p>
+              A new price applies to new checkouts first. Existing subscribers get notice before a changed
+              price applies to their renewal; there is no silent increase at the next invoice.
             </p>
           </div>
         </div>

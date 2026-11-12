@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import DashboardNav from '../components/DashboardNav'
 import {
+  cancelSubscriptionAtPeriodEnd,
   getConfig,
   getSubscription,
   openBillingPortal,
@@ -68,6 +69,38 @@ export default function Billing() {
       window.location.href = result.url
     } catch (error) {
       setNote({ tone: 'error', text: error instanceof Error ? error.message : 'Could not open the billing portal' })
+      setBusy(null)
+    }
+  }
+
+  async function cancelPlan() {
+    if (!subscription) return
+    const when = subscription.billingPeriodEnd
+      ? ` on ${formatDate(subscription.billingPeriodEnd)}`
+      : ' at the end of the current paid period'
+    if (
+      !window.confirm(
+        `Schedule cancellation${when}? You keep the plan and allowance until then, and Stripe will not renew it.`
+      )
+    ) {
+      return
+    }
+    setBusy('cancel')
+    setNote(null)
+    try {
+      const updated = await cancelSubscriptionAtPeriodEnd()
+      setSubscription(updated)
+      track('subscription_cancelled', { plan: updated.plan })
+      setNote({
+        tone: 'ok',
+        text: `Cancellation scheduled${when}. You will not be charged again, and the plan stays usable until then.`,
+      })
+    } catch (error) {
+      setNote({
+        tone: 'error',
+        text: error instanceof Error ? error.message : 'Could not schedule the cancellation',
+      })
+    } finally {
       setBusy(null)
     }
   }
@@ -171,9 +204,15 @@ export default function Billing() {
                     <strong>{PLAN_LABEL[subscription.plan]}</strong>
                   </div>
                   <p className="dash-metric-line">
-                    {subscription.status === 'ACTIVE'
-                      ? 'Active. The allowance below is available to the automation engine.'
-                      : 'Paused. The plan is remembered, but the engine will not spend it.'}
+                    {subscription.cancelAtPeriodEnd
+                      ? `Cancellation scheduled. The plan stays usable until ${
+                          subscription.billingPeriodEnd
+                            ? formatDate(subscription.billingPeriodEnd)
+                            : 'the end of the paid period'
+                        }, and there is no next charge.`
+                      : subscription.status === 'ACTIVE'
+                        ? 'Active. The allowance below is available to the automation engine.'
+                        : 'Paused. The plan is remembered, but the engine will not spend it.'}
                   </p>
                   <p className="meta">
                     Quota period {formatDate(subscription.periodStart)} – {formatDate(subscription.periodEnd)}.
@@ -290,8 +329,9 @@ export default function Billing() {
                     <button
                       type="button"
                       className={`btn sm ${subscription.approvalRequired ? 'ghost' : ''}`}
-                      disabled={busy === 'approval'}
+                      disabled={busy === 'approval' || !subscription.unattendedAllowed}
                       onClick={() => void toggleApproval()}
+                      hidden={!subscription.unattendedAllowed}
                     >
                       {busy === 'approval'
                         ? 'Updating…'
@@ -299,6 +339,13 @@ export default function Billing() {
                           ? 'Let packets go straight through'
                           : 'Review each packet first'}
                     </button>
+                    {!subscription.unattendedAllowed && (
+                      <p className="meta">
+                        <strong>Review is required during launch.</strong> Every prepared packet waits
+                        for you. Unattended submission stays off until the review record and a tested
+                        stop control justify turning it on.
+                      </p>
+                    )}
                   </div>
                 </div>
               </section>
@@ -327,7 +374,49 @@ export default function Billing() {
                       {busy === 'billing' ? 'Opening…' : 'Manage billing'}
                     </button>
                   )}
+                  {subscription.billingManaged &&
+                    billingEnabled &&
+                    subscription.plan !== 'FREE' &&
+                    !subscription.cancelAtPeriodEnd && (
+                      <button
+                        type="button"
+                        className="btn quiet"
+                        disabled={busy === 'cancel'}
+                        onClick={() => void cancelPlan()}
+                      >
+                        {busy === 'cancel' ? 'Scheduling…' : 'Cancel at period end'}
+                      </button>
+                    )}
                 </div>
+
+                {subscription.cancelAtPeriodEnd && (
+                  <p className="note" style={{ marginTop: '1rem' }}>
+                    <strong>No next charge.</strong> Cancellation is scheduled
+                    {subscription.billingPeriodEnd
+                      ? ` for ${formatDate(subscription.billingPeriodEnd)}`
+                      : ' for the end of the current paid period'}
+                    . You keep the plan and the remaining allowance until then. You can still open
+                    Stripe to change the card or undo the cancellation before that date.
+                  </p>
+                )}
+
+                {billingEnabled && (
+                  <ul className="billing-promise">
+                    <li>Cancel yourself from this page. No support email, no retention call.</li>
+                    <li>
+                      Cancellation stops the next charge. Access continues to the end of the period you
+                      already paid for.
+                    </li>
+                    <li>
+                      The price on the pricing page is the price Stripe charges. We will tell you before a
+                      price change applies to an existing subscription.
+                    </li>
+                    <li>
+                      A charge after you cancel is a bug, not a policy. Report it and we will refund that
+                      charge.
+                    </li>
+                  </ul>
+                )}
 
                 {!billingEnabled && (
                   <p className="note" style={{ marginTop: '1rem' }}>

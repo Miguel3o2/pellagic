@@ -74,6 +74,22 @@ class BillingControllerTest {
     }
 
     @Test
+    void cancellationRequiresAnAccount() throws Exception {
+        mockMvc.perform(post("/api/billing/cancel"))
+            .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void cancellationIsUnavailableUntilStripeIsConfigured() throws Exception {
+        User user = createUser();
+
+        mockMvc.perform(post("/api/billing/cancel")
+                .header("Authorization", bearer(user)))
+            .andExpect(status().isServiceUnavailable())
+            .andExpect(jsonPath("$.error").value("Billing unavailable"));
+    }
+
+    @Test
     void webhookIsPublicButInertWithoutAWebhookSecret() throws Exception {
         mockMvc.perform(post("/api/billing/webhook")
                 .contentType(MediaType.APPLICATION_JSON)

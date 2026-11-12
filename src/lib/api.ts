@@ -642,6 +642,12 @@ export interface Subscription {
   automationEnabled: boolean
   /** When true, prepared packets wait for a person to release them. */
   approvalRequired: boolean
+  /** True only when this deployment permits turning the review gate off. */
+  unattendedAllowed: boolean
+  /** True when Stripe will not renew and the paid period is running out. */
+  cancelAtPeriodEnd: boolean
+  /** The last moment of the paid billing period, when Stripe reports one. */
+  billingPeriodEnd: string | null
   billingManaged: boolean
   monthlyAllowance: number
   used: number
@@ -924,6 +930,14 @@ export function openBillingPortal() {
     '/api/billing/portal',
     { method: 'POST' },
     'Could not open the billing portal'
+  )
+}
+
+export function cancelSubscriptionAtPeriodEnd() {
+  return authedRequest<Subscription>(
+    '/api/billing/cancel',
+    { method: 'POST' },
+    'Could not schedule the cancellation'
   )
 }
 

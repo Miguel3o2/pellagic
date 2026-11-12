@@ -5,6 +5,9 @@ const subscription = {
   status: 'ACTIVE',
   automationEnabled: true,
   approvalRequired: true,
+  unattendedAllowed: false,
+  cancelAtPeriodEnd: false,
+  billingPeriodEnd: null,
   billingManaged: false,
   monthlyAllowance: 200,
   used: 12,
@@ -178,6 +181,9 @@ test.describe('account control room', () => {
     await expect(drawer).toContainText('I build retrieval systems')
     await expect(drawer).toContainText('Built retrieval systems.')
     await expect(drawer).toContainText('Are you authorised to work in the EU?')
+    await expect(drawer).toContainText('Trust summary')
+    await expect(drawer).toContainText('No resume edits')
+    await expect(drawer).toContainText('No sensitive answers')
 
     await drawer.getByRole('button', { name: 'Approve and queue' }).click()
     await expect(drawer.locator('.queue-pill.queued')).toHaveText('Queued')
@@ -192,6 +198,7 @@ test.describe('account control room', () => {
     await expect(page.locator('h1')).toHaveText('The allowance, and what may spend it.')
     await expect(page.getByText('Starter', { exact: true })).toBeVisible()
     await expect(page.getByText(/Billing is not connected on this server/)).toBeVisible()
+    await expect(page.getByText(/Review is required during launch/)).toBeVisible()
     await expect(page.getByRole('button', { name: 'Manage billing' })).toHaveCount(0)
   })
 })

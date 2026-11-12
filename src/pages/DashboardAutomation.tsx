@@ -470,8 +470,9 @@ export default function DashboardAutomation() {
                     <button
                       type="button"
                       className={`btn sm ${subscription.approvalRequired ? 'ghost' : ''}`}
-                      disabled={busy === 'approval'}
+                      disabled={busy === 'approval' || !subscription.unattendedAllowed}
                       onClick={() => void toggleApproval()}
+                      hidden={!subscription.unattendedAllowed}
                     >
                       {busy === 'approval'
                         ? 'Updating…'
@@ -479,6 +480,13 @@ export default function DashboardAutomation() {
                           ? 'Let packets go straight through'
                           : 'Review each packet first'}
                     </button>
+                    {!subscription.unattendedAllowed && (
+                      <p className="meta">
+                        <strong>Review is required during launch.</strong> Every packet waits for you;
+                        unattended submission is off until the review record and a tested stop control
+                        justify turning it on.
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -681,6 +689,15 @@ function PacketDrawer({
   const pending = answers
     .map((answer, index) => ({ answer, index }))
     .filter(({ answer, index }) => needsConfirmation(answer) && !isConfirmed(answer, index))
+  const sensitiveTotal = answers.filter(needsConfirmation).length
+  const evidenceBacked = changes.filter((change) => Boolean(change.evidence?.trim())).length
+  const aiRefused = packet?.compositionStatus === 'FALLBACK' || violations.length > 0
+  const compositionLabel =
+    packet?.compositionStatus === 'COMPOSED'
+      ? 'AI draft passed the evidence check'
+      : aiRefused
+        ? 'AI draft refused'
+        : 'Deterministic packet'
   const canRelease = canApprove && pending.length === 0
   const toggleConfirmation = (index: number) => {
     setConfirmed((current) => {
@@ -741,6 +758,49 @@ function PacketDrawer({
 
             {packet ? (
               <>
+                <section className="packet-block packet-trust">
+                  <div className="packet-block-head">
+                    <h3>Trust summary</h3>
+                    <span className="meta">what is verified before you release it</span>
+                  </div>
+                  <div className="packet-trust-grid">
+                    <div className="packet-trust-item">
+                      <strong>
+                        {changes.length === 0
+                          ? 'No resume edits'
+                          : `${evidenceBacked}/${changes.length} edits name their evidence`}
+                      </strong>
+                      <p className="meta">
+                        {changes.length === 0
+                          ? 'The resume is sent unchanged.'
+                          : 'Every change shows the before text, the after text, and the line it came from.'}
+                      </p>
+                    </div>
+                    <div className={`packet-trust-item${aiRefused ? ' warn' : ''}`}>
+                      <strong>{compositionLabel}</strong>
+                      <p className="meta">
+                        {violations.length > 0
+                          ? `${violations.length} violation${
+                              violations.length === 1 ? '' : 's'
+                            }; nothing from that draft is in this packet.`
+                          : 'No model-written addition is applied silently.'}
+                      </p>
+                    </div>
+                    <div className={`packet-trust-item${pending.length > 0 ? ' warn' : ''}`}>
+                      <strong>
+                        {sensitiveTotal === 0
+                          ? 'No sensitive answers'
+                          : `${sensitiveTotal - pending.length}/${sensitiveTotal} sensitive or legal answers confirmed`}
+                      </strong>
+                      <p className="meta">
+                        {sensitiveTotal === 0
+                          ? 'Nothing sensitive or legal is drafted for this packet.'
+                          : 'Legal attestations are never auto-checked. Confirm each one here and tick it yourself on the form.'}
+                      </p>
+                    </div>
+                  </div>
+                </section>
+
                 <section className="packet-block">
                   <div className="packet-block-head">
                     <h3>How this packet was made</h3>

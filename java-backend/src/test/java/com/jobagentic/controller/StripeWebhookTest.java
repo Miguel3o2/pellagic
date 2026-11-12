@@ -189,6 +189,45 @@ class StripeWebhookTest {
         assertThat(saved.isAutomationEnabled()).isFalse();
     }
 
+    @Test
+    void aCancellationAtPeriodEndIsVisibleBeforeTheSubscriptionEnds() throws Exception {
+        User user = createUser();
+        String suffix = UUID.randomUUID().toString();
+        String customer = "cus_" + suffix;
+        String subscriptionId = "sub_" + suffix;
+        subscriptionRepository.save(Subscription.builder()
+            .userId(user.getId())
+            .plan("PRO")
+            .status("ACTIVE")
+            .automationEnabled(true)
+            .requireApproval(true)
+            .stripeCustomerId(customer)
+            .stripeSubscriptionId(subscriptionId)
+            .build());
+
+        long now = Instant.now().getEpochSecond();
+        long periodEnd = now + 30L * 24 * 3600;
+        postSigned(event("evt_cancel_scheduled_" + suffix, "customer.subscription.updated", now,
+            subscriptionObject(user, customer, subscriptionId, "active", "PRO", true, periodEnd)))
+            .andExpect(status().isOk());
+
+        Subscription saved = subscriptionRepository.findByUserId(user.getId()).orElseThrow();
+        assertThat(saved.getPlan()).isEqualTo("PRO");
+        assertThat(saved.getStatus()).isEqualTo("ACTIVE");
+        assertThat(saved.isCancelAtPeriodEnd()).isTrue();
+        assertThat(saved.getBillingPeriodEnd()).isNotNull();
+
+        // A customer who resumes the subscription before the period ends must
+        // see the cancellation flag clear; the plan never changed.
+        postSigned(event("evt_cancel_cleared_" + suffix, "customer.subscription.updated", now + 1,
+            subscriptionObject(user, customer, subscriptionId, "active", "PRO", false, periodEnd)))
+            .andExpect(status().isOk());
+
+        Subscription resumed = subscriptionRepository.findByUserId(user.getId()).orElseThrow();
+        assertThat(resumed.getPlan()).isEqualTo("PRO");
+        assertThat(resumed.isCancelAtPeriodEnd()).isFalse();
+    }
+
     private org.springframework.test.web.servlet.ResultActions postSigned(String payload)
         throws Exception {
         return mockMvc.perform(post("/api/billing/webhook")
@@ -222,10 +261,21 @@ class StripeWebhookTest {
 
     private String subscriptionObject(User user, String customer, String subscription,
                                       String status, String plan) {
+        return subscriptionObject(user, customer, subscription, status, plan, false, 0L);
+    }
+
+    private String subscriptionObject(User user, String customer, String subscription,
+                                      String status, String plan, boolean cancelAtPeriodEnd,
+                                      long currentPeriodEnd) {
+        String items = currentPeriodEnd > 0
+            ? ",\"items\":{\"data\":[{\"current_period_end\":" + currentPeriodEnd + "}]}"
+            : "";
         return """
             {"id":"%s","object":"subscription","customer":"%s","status":"%s",
-             "metadata":{"user_id":"%d","plan":"%s"}}
-            """.formatted(subscription, customer, status, user.getId(), plan);
+             "cancel_at_period_end":%s,
+             "metadata":{"user_id":"%d","plan":"%s"}%s}
+            """.formatted(subscription, customer, status, cancelAtPeriodEnd,
+                user.getId(), plan, items);
     }
 
     private User createUser() {

@@ -296,6 +296,8 @@ public class AccountExportService {
         row.put("status", subscription.getStatus());
         row.put("automationEnabled", subscription.isAutomationEnabled());
         row.put("requireApproval", subscription.isRequireApproval());
+        row.put("cancelAtPeriodEnd", subscription.isCancelAtPeriodEnd());
+        row.put("billingPeriodEnd", subscription.getBillingPeriodEnd());
         row.put("createdAt", subscription.getCreatedAt());
         row.put("updatedAt", subscription.getUpdatedAt());
         return row;

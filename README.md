@@ -338,6 +338,7 @@ The backend ships with safe local defaults; production must set the secrets.
 | `AUTOMATION_MIN_OVERALL` | `70` | Only roles scored at or above this enter the automation queue |
 | `AUTOMATION_TICK_MS` | `60000` | Sweep interval |
 | `AUTOMATION_SCHEDULER_ENABLED` | `true` | Run the automation sweep in the background |
+| `AUTOMATION_ALLOW_UNATTENDED` | `false` | Launch stance. While false, every packet waits behind the review gate and the API refuses a request that turns it off |
 | `STRIPE_SECRET_KEY` | *(unset)* | Server-side Stripe key. Never expose it to the browser |
 | `STRIPE_WEBHOOK_SECRET` | *(unset)* | Signing secret for `/api/billing/webhook` |
 | `STRIPE_STARTER_MONTHLY_PRICE_ID` | *(unset)* | Stripe price for Starter monthly |
@@ -1304,6 +1305,13 @@ names the failures. Each board is capped at the newest
 treated as truncated and never deactivates the rows it did not return: absence
 from a partial answer is not evidence that the posting closed.
 
+The search is not US-only. `/jobs` offers region examples for the UK, EU, India,
+Gulf and US, but the filter itself is still a text match against the employer's
+own location field. Salaries, currency and work authorisation are shown as the
+employer wrote them; the product does not convert currency or promise
+sponsorship. Adzuna, Jooble and Careerjet are the keyed paths to broader
+country-level coverage, and a missing key is reported rather than hidden.
+
 Saving a role and matching both require a resume on the account, and both score
 before they write: a tracker row never arrives with an unlabelled number. The API
 match run defaults to 50 postings (capped at 100); the Job search page asks for 25
@@ -1442,6 +1450,15 @@ starting each one. It is three tables and a clear division of labour:
   is counted from rows, never from a counter that can drift, and the rows have
   no foreign key to the role: deleting a tracked role does not refund quota.
 
+**Review is the default, not an option.** `V19__review_gate_default.sql` moves
+new and existing subscription rows behind the review gate. With
+`AUTOMATION_ALLOW_UNATTENDED=false` (the default), a prepared packet stays in
+`PENDING_APPROVAL` until a person releases it, and `PATCH
+/api/subscription/automation` returns `409` if a client asks to turn the gate
+off. This is the product's human-in-the-loop promise expressed as a server rule,
+not a settings toggle. Mode B can lift it deliberately after the review record
+and a tested stop control exist.
+
 The sweep runs every minute (`app.automation.tick-ms`) and is bounded four ways:
 the monthly allowance, `app.automation.daily-limit` (22), a per-tick cap (50),
 and one attempt per role for ever. It only considers roles that are still
@@ -1512,6 +1529,7 @@ The flow is server-side:
 | --- | --- | --- |
 | `POST` | `/api/billing/checkout` | Create a Stripe Checkout Session for `STARTER` or `PRO`, monthly or annual |
 | `POST` | `/api/billing/portal` | Open the Stripe Billing Portal for the account's customer |
+| `POST` | `/api/billing/cancel` | Schedule cancellation at the end of the paid period; returns the updated entitlement |
 | `POST` | `/api/billing/webhook` | Verify the Stripe signature and apply subscription events |
 
 The browser never sends a price or an amount. The server selects the price ID
@@ -1531,7 +1549,16 @@ subscription id are compared with the newest applied event for that
 subscription, so a cancellation that arrives after a later renewal is recorded
 as `STALE` and ignored. `StripeWebhookTest` signs payloads with the same HMAC
 scheme Stripe uses and covers a valid checkout, a bad signature, a duplicate
-delivery, and an out-of-order cancellation.
+delivery, an out-of-order cancellation, and a visible cancel-at-period-end
+state.
+
+`V20__billing_cancellation.sql` adds `cancel_at_period_end` and
+`billing_period_end`. The customer can schedule a cancellation from Billing &
+plan without emailing support or hunting through the portal. The plan and
+remaining allowance stay usable until the paid period ends, Stripe stops the
+next renewal, and the webhook keeps the visible state in step if the customer
+later resumes or changes the subscription in Stripe. A charge after a scheduled
+cancellation is treated as a bug, not a policy position.
 
 Configure all six values, in test mode first:
 

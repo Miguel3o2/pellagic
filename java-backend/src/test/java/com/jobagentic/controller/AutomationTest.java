@@ -310,6 +310,34 @@ class AutomationTest {
     }
 
     @Test
+    void aNewAccountStartsBehindTheReviewGate() throws Exception {
+        User user = createLocalUser("auto-default-review@example.com");
+
+        mockMvc.perform(get("/api/subscription").header("Authorization", bearer(user)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.approvalRequired").value(true))
+            .andExpect(jsonPath("$.unattendedAllowed").value(false));
+    }
+
+    @Test
+    void theReviewGateCannotBeTurnedOffDuringLaunch() throws Exception {
+        User user = createLocalUser("auto-locked-review@example.com");
+        String bearer = bearer(user);
+        subscribe(user, SubscriptionPlan.STARTER, true, true);
+
+        mockMvc.perform(patch("/api/subscription/automation")
+                .header("Authorization", bearer)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"enabled\":true,\"requireApproval\":false}"))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.error").value("Conflict"))
+            .andExpect(jsonPath("$.message").value(containsString("Review is required during launch")));
+
+        mockMvc.perform(get("/api/subscription").header("Authorization", bearer))
+            .andExpect(jsonPath("$.approvalRequired").value(true));
+    }
+
+    @Test
     void theReviewGateCanBeTurnedOnWithoutChangingTheStandingInstruction() throws Exception {
         User user = createLocalUser("auto-review-toggle@example.com");
         String bearer = bearer(user);

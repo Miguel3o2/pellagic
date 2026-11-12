@@ -14,6 +14,7 @@ import com.stripe.model.StripeObject;
 import com.stripe.model.checkout.Session;
 import com.stripe.net.RequestOptions;
 import com.stripe.net.Webhook;
+import com.stripe.param.SubscriptionUpdateParams;
 import com.stripe.param.checkout.SessionCreateParams;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,6 +22,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.Map;
 
 /**
@@ -134,6 +138,28 @@ public class StripeBillingService {
         com.stripe.model.billingportal.Session session =
             com.stripe.model.billingportal.Session.create(params, requestOptions());
         return session.getUrl();
+    }
+
+    /**
+     * Schedules a cancellation at the end of the paid period. The customer keeps
+     * the allowance they already paid for, and Stripe stops the next renewal.
+     * This is deliberately not an immediate cancel: taking access away the
+     * moment someone clicks would be the opposite of the pricing promise.
+     *
+     * @return the last moment of the paid period, when Stripe reports one
+     */
+    public LocalDateTime cancelAtPeriodEnd(String subscriptionId) throws StripeException {
+        requireConfigured();
+        if (!notBlank(subscriptionId)) {
+            throw new IllegalStateException("This account has no Stripe subscription to cancel.");
+        }
+
+        com.stripe.model.Subscription subscription =
+            com.stripe.model.Subscription.retrieve(subscriptionId, requestOptions());
+        com.stripe.model.Subscription updated = subscription.update(
+            SubscriptionUpdateParams.builder().setCancelAtPeriodEnd(true).build(),
+            requestOptions());
+        return currentPeriodEnd(updated);
     }
 
     /**
@@ -253,7 +279,9 @@ public class StripeBillingService {
                 subscription.getCustomer(),
                 subscription.getId(),
                 plan,
-                status);
+                status,
+                Boolean.TRUE.equals(subscription.getCancelAtPeriodEnd()),
+                currentPeriodEnd(subscription));
             return;
         }
 
@@ -261,6 +289,24 @@ public class StripeBillingService {
         // been deleted. The customer id is the next-best key, and a status-only
         // update is still safer than creating a second entitlement row.
         subscriptionService.setStatusByStripeCustomer(subscription.getCustomer(), status);
+    }
+
+    /**
+     * Stripe's newer subscription shape puts the period end on each item rather
+     * than the subscription. Read the first item that has one; a missing value
+     * is honest ("we do not know yet") rather than a guessed date.
+     */
+    private static LocalDateTime currentPeriodEnd(com.stripe.model.Subscription subscription) {
+        if (subscription.getItems() == null || subscription.getItems().getData() == null) {
+            return null;
+        }
+        for (com.stripe.model.SubscriptionItem item : subscription.getItems().getData()) {
+            Long epoch = item.getCurrentPeriodEnd();
+            if (epoch != null) {
+                return LocalDateTime.ofInstant(Instant.ofEpochSecond(epoch), ZoneOffset.UTC);
+            }
+        }
+        return null;
     }
 
     private static String subscriptionIdOf(StripeObject object) {
