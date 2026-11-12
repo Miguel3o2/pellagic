@@ -152,6 +152,38 @@ feature-complete demo.
       legal placeholders. The code-side gate is now executable; the external
       gate is not.
 
+### 2026-11-12 — Day 6: in-page job panel for user-clicked postings
+
+- [x] Added `extension/panel-core.js` and `extension/job-panel.js`. The panel
+      shows title, company, location, source, posted date and the easy-apply
+      label in a shadow-DOM card, and saves with one press.
+- [x] On LinkedIn, Indeed, Glassdoor, JobStreet and common ATS hosts, the full
+      panel opens after a click on a job card. On a single posting it first shows
+      a small **Pelagic** launcher, so the page is not covered before the person
+      asks. The toolbar and the right-click **Show Pelagic job panel** action
+      cover sites outside the built-in list.
+- [x] The panel reuses `PelagicCapture.extract()` and the existing
+      `POST /api/tracker/import` path. It omits `status`, so an existing
+      `APPLIED`/`INTERVIEWING` row is not reset to `SAVED`; the 500-role cap and
+      URL deduplication still apply. Easy apply stays a label; Pelagic does not
+      auto-submit on a third-party board.
+- [x] The declared content scripts are limited to named job boards and common
+      ATS hosts. Every other origin is untouched until the person presses
+      **Show job panel** or uses the context menu. No background crawl, no page
+      collection, and nothing is sent until **Save to tracker** is pressed.
+- [x] Added board-specific visible selectors for LinkedIn, Indeed, Glassdoor and
+      JobStreet as a fallback when a details pane has no schema.org
+      `JobPosting`. JSON-LD still wins when present.
+- [x] Tests: 37 extension tests (11 new panel URL/draft rules), 3 new Playwright
+      panel tests (launcher, card click, save payload, no-JSON-LD fallback), and
+      the full 17-test e2e suite pass. `npm run build` and
+      `npm run check:secrets` pass. Committed as `f9d01a2`.
+- [ ] Real Chrome/Edge unpacked-extension verification on a live LinkedIn or
+      Indeed posting is still pending; the current browser test injects the real
+      content scripts into a LinkedIn-shaped fixture. There are still no
+      LinkedIn/Indeed/Glassdoor/JobStreet rows in the feed because no compliant
+      export or partner API access exists.
+
 ---
 
 ## 0. Assumptions (confirmed 2026-11-06)
