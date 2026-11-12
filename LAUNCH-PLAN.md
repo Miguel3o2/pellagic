@@ -220,6 +220,37 @@ feature-complete demo.
 
 ---
 
+### 2026-11-13 — Day 7: Jooble live, Careerjet v4 wired
+
+- [x] Jooble is live with five saved searches: UK software, UK data, Berlin,
+      Amsterdam and India. Country-qualified locations replaced bare city names
+      because `london` resolved to London, Kentucky and returned US postings.
+      A live refresh produced 82 Jooble postings, all in the UK (37), Germany
+      (20), India (13) and the Netherlands (11).
+- [x] Fixed a real refresh bug the Jooble searches exposed: two saved searches
+      can return the same posting, and the second insert violated the
+      `(provider, external_id)` unique index, failing that board. A provider-wide
+      id lookup now updates the row an earlier search inserted, and a refresh
+      seen-set stops one search deactivating a posting another still returns.
+      Two regression tests cover both directions.
+- [x] Careerjet's current API is v4, not the legacy `affid` endpoint. The client
+      now uses Basic auth (key as username), requires `user_ip`, `user_agent` and
+      the registered `Referer`, and reports an unresolved location instead of an
+      empty board. Ten adapter tests pass.
+- [x] Verified: 457 backend tests, 0 failures; live refresh 14 of 14 boards
+      succeeded with 0 errors. Committed as `b8befe4`.
+- [ ] Careerjet is blocked until the publisher account allowlists the egress IP
+      (`223.123.95.152` for the current connection) and the registered referer is
+      supplied. Use a stable egress IP in production. Careerjet boards stay out of
+      `SOURCING_BOARDS` until then, so the feed does not report permanent
+      failures.
+- [ ] Jooble has no meaningful Gulf engineering coverage: Dubai, UAE, Qatar and
+      Saudi Arabia return 0 or unrelated roles. Gulf stays partial until another
+      licensed source or employer feeds cover it.
+- [ ] Adzuna is still on the waiting list; no Adzuna key is configured.
+
+---
+
 ## 0. Assumptions (confirmed 2026-11-06)
 
 - **Hours:** full-time, 40+ hours/week. The 45-day calendar applies as written.
