@@ -143,6 +143,23 @@ function renderKnown() {
   });
   captureButton.disabled = busy;
   capture.append(captureButton);
+
+  const panelButton = button('Show job panel on this page', 'btn ghost wide', async () => {
+    if (busy) return;
+    busy = true;
+    render();
+    const reply = await send('pelagic:showPanel');
+    busy = false;
+    if (reply.ok) {
+      window.close();
+      return;
+    }
+    notice = { text: reply.error, tone: 'bad' };
+    await refresh();
+  });
+  panelButton.disabled = busy;
+  capture.append(panelButton);
+  capture.append(node('p', 'meta', 'On LinkedIn, Indeed, Glassdoor, JobStreet and common company career sites, the panel opens when you click a job card. Use this button on any other page.'));
   app.append(capture);
 
   if (state.blocked) {

@@ -11,6 +11,88 @@
 
   const EASY_APPLY = /\b(easy apply|easily apply|indeed apply|quick apply)\b/i;
 
+  // The named boards do not always publish schema.org JobPosting on a details
+  // pane. These selectors are the visible fallback; JSON-LD still wins when the
+  // page provides it.
+  const SITE_SELECTORS = {
+    LINKEDIN: {
+      title: [
+        'h1.job-details-jobs-unified-top-card__job-title',
+        '.job-details-jobs-unified-top-card__job-title h1',
+        '.jobs-unified-top-card__job-title',
+      ],
+      company: [
+        '.job-details-jobs-unified-top-card__company-name a',
+        '.job-details-jobs-unified-top-card__company-name',
+        '.jobs-unified-top-card__company-name',
+      ],
+      location: [
+        '.job-details-jobs-unified-top-card__bullet',
+        '.job-details-jobs-unified-top-card__primary-description-container .tvm__text',
+        '.jobs-unified-top-card__bullet',
+      ],
+      description: [
+        '.jobs-description__content',
+        '.jobs-box__html-content',
+        '#job-details',
+      ],
+    },
+    INDEED: {
+      title: [
+        'h1.jobsearch-JobInfoHeader-title',
+        '[data-testid="jobsearch-JobInfoHeader-title"]',
+      ],
+      company: [
+        '[data-testid="inlineHeader-companyName"]',
+        '[data-testid="companyName"]',
+        '.jobsearch-InlineCompanyRating-companyHeader a',
+      ],
+      location: [
+        '[data-testid="inlineHeader-companyLocation"]',
+        '[data-testid="companyLocation"]',
+        '.jobsearch-JobInfoHeader-subtitle .companyLocation',
+      ],
+      description: ['#jobDescriptionText'],
+    },
+    GLASSDOOR: {
+      title: [
+        '[data-test="job-title"]',
+        '[data-test="jobTitle"]',
+      ],
+      company: [
+        '[data-test="employer-name"]',
+        '[data-test="employerName"]',
+      ],
+      location: [
+        '[data-test="location"]',
+        '[data-test="job-location"]',
+      ],
+      description: [
+        '[data-test="jobDescriptionContent"]',
+        '.jobDescriptionContent',
+        '#JobDescriptionContainer',
+      ],
+    },
+    JOBSTREET: {
+      title: [
+        '[data-automation="job-detail-title"]',
+        '[data-automation="jobTitle"]',
+      ],
+      company: [
+        '[data-automation="advertiser-name"]',
+        '[data-automation="company-name"]',
+      ],
+      location: [
+        '[data-automation="job-detail-location"]',
+        '[data-automation="job-location"]',
+      ],
+      description: [
+        '[data-automation="jobAdDetails"]',
+        '[data-automation="job-description"]',
+      ],
+    },
+  };
+
   function sourceForHost(hostname) {
     const host = String(hostname || '').toLowerCase();
     if (host === 'linkedin.com' || host.endsWith('.linkedin.com')) return 'LINKEDIN';
@@ -58,12 +140,17 @@
   }
 
   function firstText(doc, selectors) {
+    let fallback = '';
     for (const selector of selectors) {
-      const element = doc.querySelector(selector);
-      const value = element && (element.innerText || element.textContent || element.getAttribute('content'));
-      if (value && String(value).trim()) return String(value).trim();
+      for (const element of doc.querySelectorAll(selector)) {
+        const value = element && (element.innerText || element.textContent || element.getAttribute('content'));
+        if (!value || !String(value).trim()) continue;
+        const text = String(value).trim();
+        if (!element.getClientRects || element.getClientRects().length > 0) return text;
+        if (!fallback) fallback = text;
+      }
     }
-    return '';
+    return fallback;
   }
 
   function meta(doc, selector) {
@@ -165,25 +252,34 @@
       if (job.jobTitle || job.company) return job;
     }
 
-    const title = firstText(document, ['h1', '[itemprop="title"]'])
+    const source = sourceForHost(page.hostname);
+    const site = SITE_SELECTORS[source] || {};
+    const title = firstText(document, [...(site.title || []), 'h1', '[itemprop="title"]'])
       || meta(document, 'meta[property="og:title"]')
       || document.title;
-    const description = meta(document, 'meta[property="og:description"]')
+    const description = firstText(document, site.description || [])
+      || meta(document, 'meta[property="og:description"]')
       || meta(document, 'meta[name="description"]');
     const postedAt = isoDate(firstAttribute(document, 'time[datetime]', 'datetime'))
       || isoDate(firstText(document, ['[itemprop="datePosted"]']));
 
     return {
       jobTitle: stripHtml(title) || undefined,
-      company: stripHtml(firstText(document, ['[itemprop="hiringOrganization"]', '[itemprop="hiringOrganization"] [itemprop="name"]']))
-        || undefined,
-      location: stripHtml(firstText(document, ['[itemprop="jobLocation"]', '[itemprop="jobLocation"] [itemprop="address"]']))
-        || undefined,
+      company: stripHtml(firstText(document, [
+        ...(site.company || []),
+        '[itemprop="hiringOrganization"]',
+        '[itemprop="hiringOrganization"] [itemprop="name"]',
+      ])) || undefined,
+      location: stripHtml(firstText(document, [
+        ...(site.location || []),
+        '[itemprop="jobLocation"]',
+        '[itemprop="jobLocation"] [itemprop="address"]',
+      ])) || undefined,
       jobUrl: url,
       jobDescription: stripHtml(description) || undefined,
       postedAt,
       easyApply: page.easyApply,
-      source: sourceForHost(page.hostname),
+      source,
     };
   }
 

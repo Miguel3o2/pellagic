@@ -14,7 +14,7 @@
     "smoke:deploy": "node tools/smoke-deploy.mjs",
     "backup:drill": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/backup-restore.ps1",
     "feedback:summary": "node tools/feedback-summary.mjs",
-    "test:extension": "node --test extension/test/filler.test.mjs extension/test/capture.test.mjs",
+    "test:extension": "node --test extension/test/filler.test.mjs extension/test/capture.test.mjs extension/test/panel-core.test.mjs",
     "test:tools": "node --test tools/feedback-summary.test.mjs tools/check-production-env.test.mjs tools/smoke-deploy.test.mjs",
     "test:e2e": "playwright test",
     "ml:generate": "node ml/generate_dataset.mjs",

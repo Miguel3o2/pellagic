@@ -1335,11 +1335,14 @@ risk. The product gets those roles through two customer-initiated paths:
   date), falls back to that column order when there is no header, previews the
   mapped rows, deduplicates on URL or title + company, and sends at most 200 rows
   per request. The page chunks larger files.
-- **Capture this job** in the browser extension reads the posting in the active
-  tab after an explicit click. It prefers schema.org `JobPosting` JSON-LD, then
-  falls back to the visible heading and meta description. It labels the source
+- **Capture this job** and the in-page **job panel** in the browser extension
+  read the posting you are viewing after an explicit click. The panel opens on
+  LinkedIn, Indeed, Glassdoor, JobStreet, common ATS hosts and generic career
+  pages; it prefers schema.org `JobPosting` JSON-LD, then falls back to visible
+  board selectors, the heading and the meta description. It labels the source
   from the host (LinkedIn, Indeed, Glassdoor, JobStreet, or `CAPTURED`) and
-  detects a visible **Easy Apply** control.
+  detects a visible **Easy Apply** control. Nothing is sent until **Save to
+  tracker** or **Capture this job** is pressed.
 
 `V18__tracked_job_imports.sql` adds `easy_apply` and `posted_at` to
 `tracked_jobs`. The tracker shows both, can filter by source and easy apply, and
@@ -1562,12 +1565,23 @@ per role.
 
 ### The browser extension
 
-`extension/` is the executor and the capture surface. It is Manifest V3, uses no
-remote code and no third-party libraries, and has four moving parts: a service
-worker that ticks once a minute and answers the explicit capture request, a
-filler injected into the employer page, a popup, and a small storage area.
-`capture.js` reads one active posting only after **Capture this job** is pressed;
-it never crawls or opens job boards in the background.
+`extension/` is the executor, the in-page job panel, and the capture surface. It
+is Manifest V3, uses no remote code and no third-party libraries, and has six
+moving parts: a service worker that ticks once a minute and answers explicit
+capture and panel requests, content scripts for the named job boards and common
+ATS hosts, a shadow-DOM panel, a filler injected into the employer page, a popup,
+and a small storage area. `capture.js` reads one active posting only after a
+click; the panel never crawls, follows a link, or opens job boards in the
+background.
+
+On a job board, clicking a job card opens the panel with the title, company,
+location, source and easy-apply label. On a single posting the extension shows a
+small **Pelagic** launcher first. The panel's **Save to tracker** action uses the
+same `POST /api/tracker/import` path as the toolbar capture, so the 500-role cap,
+URL deduplication, and existing `APPLIED`/`INTERVIEWING` statuses still apply.
+**Show job panel on this page** in the popup, and the right-click **Show Pelagic
+job panel** action, cover sites outside the built-in list without granting the
+panel automatic access to every origin.
 
 To load it while it is not in a store:
 
@@ -1585,8 +1599,11 @@ To load it while it is not in a store:
 The popup's **Connection** panel changes the API and site addresses. The
 manifest declares `http://localhost:8080/*` and `http://localhost:5173/*` for the
 local build, plus `http://*/*` and `https://*/*` because the employer's form can
-be on any origin. A store build should narrow that to an allowlist or optional
-per-origin grants.
+be on any origin. The declared content scripts are narrower: they run only on
+the named job boards and common ATS hosts. Every other origin is untouched until
+the person presses **Show job panel** or uses the context menu. A store build
+should narrow the broad host permissions to an allowlist or optional per-origin
+grants.
 
 A run is: claim one task under its lease, open the job link in an inactive tab,
 generate the PDF from the frozen packet's resume text, inject `filler.js`, fill
@@ -1610,8 +1627,15 @@ Tests that do not need Chrome:
 
 ```
 npm run test:extension
+npx playwright test e2e/extension-panel.spec.ts
 node tools/mock-ats-server.cjs
 ```
+
+`npm run test:extension` covers the pure URL, card-click and draft rules for the
+panel, in addition to the filler and capture parsing. The Playwright panel spec
+serves a LinkedIn-shaped posting, injects the real content scripts, clicks a job
+card, saves the role, and checks the draft sent to the tracker. It also covers
+the board-selector fallback when a page has no JSON-LD.
 
 `tools/mock-ats-server.cjs` serves a fillable form and a harness that runs the
 real `extension/filler.js` in the page with a sample profile; `?captcha=1`,

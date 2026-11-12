@@ -1,22 +1,28 @@
-# Pelagic runner and capture
+# Pelagic job panel, runner and capture
 
-A Manifest V3 extension for Chrome and Edge. It does two jobs:
+A Manifest V3 extension for Chrome and Edge. It does three jobs:
 
+- **Job panel** appears on the posting you click. It shows the title, company,
+  location, source and easy-apply label, and saves the role to your tracker with
+  one press. On a single posting it shows a small **Pelagic** launcher; the full
+  panel opens from that launcher, from a job-card click, or from the toolbar.
 - **Capture this job** reads the posting you are already viewing and saves it to
   your Pelagic tracker, with its source, posted date, and easy-apply label.
 - **Application runner** claims one prepared application from your Pelagic
   account, fills the employer's real form in your own signed-in browser, and
   reports what happened.
 
-It is not a bot farm or a scraper. Capture runs only when you press the button.
-The server schedules and authorises application work; this extension is the
-only thing that touches an employer's page, and it stops rather than guesses
-whenever the form asks something your profile does not answer.
+It is not a bot farm or a scraper. The panel reads a posting only after you click
+a job card or press **Show job panel**, and it sends nothing until you press
+**Save to tracker**. The server schedules and authorises application work; this
+extension is the only thing that touches an employer's page, and it stops rather
+than guesses whenever the form asks something your profile does not answer.
 
 ## What it will not do
 
-- It does not crawl, scrape, or open job boards in the background. Capture reads
-  the active tab once, after an explicit click.
+- It does not crawl, scrape, or open job boards in the background. The panel
+  reads the active tab once, after you click a job card, the launcher, or the
+  toolbar action.
 - It does not automate an easy apply on LinkedIn, Indeed, Glassdoor, or
   JobStreet. Those roles are labelled and filtered; you apply on the original
   site.
@@ -59,6 +65,28 @@ exact scope.
 The **Connection** panel changes the API address (default
 `http://localhost:8080`) and the site address (default
 `http://localhost:5173`). Both are stored in `chrome.storage.local`.
+
+## Use the job panel
+
+1. Open LinkedIn, Indeed, Glassdoor, JobStreet, or a company career site.
+2. Click a job card. The Pelagic panel appears in the bottom-right corner with
+   the title, company, location, source and easy-apply label.
+3. Press **Save to tracker**. The role uses the same tracker import path as the
+   toolbar capture, so the 500-role cap, URL deduplication, and existing
+   `APPLIED`/`INTERVIEWING` statuses are preserved.
+4. Press **Open tracker** to see the role in Pelagic.
+
+On a single posting the extension first shows a small **Pelagic** launcher
+instead of covering the page. Click the launcher to open the panel. If you are
+on a site that is not in the built-in list, open the extension and press
+**Show job panel on this page**, or right-click the page and choose
+**Show Pelagic job panel**. The same button is the escape hatch for a job board
+that changes its markup.
+
+The panel reads the visible page only after you click a card, the launcher, or
+the toolbar action. It does not walk the site, open links, or collect postings in
+the background. **Save to tracker** is the only action that sends the draft to
+Pelagic.
 
 ## Capture a job
 
@@ -116,12 +144,18 @@ its required fields.
 
 - `storage` — the session token, the last result, the blocked-tab reference, and
   the two addresses.
-- `tabs`, `scripting` — open the employer's page, inject the filler, and read the
-  active tab when you press **Capture this job**.
+- `tabs`, `scripting` — open the employer's page, inject the filler, inject the
+  panel on demand, and read the active tab when you press **Capture this job**
+  or **Show job panel**.
 - `alarms` — the one-minute tick.
+- `contextMenus` — the right-click **Show Pelagic job panel** action for a site
+  outside the built-in list.
 - Host permissions: `http://localhost:8080/*` and `http://localhost:5173/*` for
   the local product, plus `http://*/*` and `https://*/*` because an employer's
   form can be on any origin and a captured posting can be on any job board.
+- The declared content scripts run only on the named job boards and common ATS
+  hosts. Every other origin is untouched until you press **Show job panel** or
+  use the context menu.
 
 There is no remote code, no analytics, and no third-party script. The only
 network calls are to the configured API.
@@ -138,12 +172,13 @@ result and the blocked-tab reference live there too. The two addresses live in
 `chrome.storage.local`.
 
 The extension does not read or store the employer's page beyond what it needs to
-fill fields. Capture is the one time it reads a posting: the draft you asked for
-is sent to the Pelagic API and stored in your tracker. It does not send anything
-else except the claim, the report, and the PDF request. A submitted tab is
-closed. A blocked tab is left open and focused so you can finish it; press
-**Done** in the popup to release the pause. If you close it instead, the next
-tick notices that the form is gone and resumes on its own.
+fill fields. The job panel and **Capture this job** are the only times it reads a
+posting: the draft you asked for is sent to the Pelagic API only when you press
+**Save to tracker** or **Capture this job**. It does not send anything else
+except the claim, the report, and the PDF request. A submitted tab is closed. A
+blocked tab is left open and focused so you can finish it; press **Done** in the
+popup to release the pause. If you close it instead, the next tick notices that
+the form is gone and resumes on its own.
 
 The popup footer links to the configured site's Privacy Policy, Terms of Service
 and Data Processing Addendum. Those pages are drafts until the operator supplies
@@ -177,7 +212,10 @@ npm run test:extension
 ```
 
 The capture tests cover host-to-source mapping, easy-apply detection, HTML
-cleanup, JSON-LD `JobPosting` mapping, and date normalisation.
+cleanup, JSON-LD `JobPosting` mapping, and date normalisation. The panel tests
+cover job-detail URL recognition for each named board and common ATS, card-click
+detection, draft cleaning, and the title/company guard that prevents a blank or
+site-name card.
 
 A real DOM, without an employer:
 
@@ -204,13 +242,16 @@ in sync.
 
 | File | Purpose |
 | --- | --- |
-| `manifest.json` | MV3 manifest, permissions, service worker, popup |
-| `background.js` | tick, claim, tab, PDF, inject, confirm, report, capture, messages |
+| `manifest.json` | MV3 manifest, permissions, content scripts, service worker, popup |
+| `background.js` | tick, claim, tab, PDF, inject, confirm, report, capture, panel messages |
 | `capture.js` | read one active posting; no network access |
+| `panel-core.js` | pure URL, card-click, and draft rules for the panel |
+| `job-panel.js` | shadow-DOM launcher and panel; reads only after a click |
 | `filler.js` | field classification and filling; no network access |
-| `popup.html/.css/.js` | connection, capture, plan, run, blocked form |
+| `popup.html/.css/.js` | connection, capture, panel launcher, plan, run, blocked form |
 | `test/filler.test.mjs` | pure matching tests (`node --test`) |
 | `test/capture.test.mjs` | pure capture parsing tests (`node --test`) |
+| `test/panel-core.test.mjs` | pure panel URL and draft tests (`node --test`) |
 
 `filler.js` is injected into the extension's isolated world. It can read and
 write the page's DOM but is invisible to the page's own scripts.

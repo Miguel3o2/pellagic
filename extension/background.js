@@ -13,6 +13,7 @@
 'use strict';
 
 const ALARM = 'pelagic-tick';
+const CONTEXT_MENU = 'pelagic-show-panel';
 const DEFAULT_API = 'http://localhost:8080';
 const DEFAULT_SITE = 'http://localhost:5173';
 const SUBMISSION_TEXT = /(thank you for applying|application (was |has been )?(submitted|received)|we('| ha)ve received your application|your application (has been|was) (received|submitted))/;
@@ -382,12 +383,63 @@ async function connect() {
 
 /* ---------------------------------------------------------------- capture */
 
-async function captureJob() {
+function cleanCapturedJob(job) {
+  if (!job || typeof job !== 'object') return null;
+  const text = (value, max) => {
+    const clean = String(value == null ? '' : value).replace(/\s+/g, ' ').trim();
+    return clean ? clean.slice(0, max) : '';
+  };
+  const jobTitle = text(job.jobTitle, 255);
+  const company = text(job.company, 255);
+  if (!jobTitle && !company) return null;
+  const postedAt = /^\d{4}-\d{2}-\d{2}$/.test(String(job.postedAt || ''))
+    ? String(job.postedAt)
+    : undefined;
+  return {
+    jobTitle: jobTitle || undefined,
+    company: company || undefined,
+    location: text(job.location, 255) || undefined,
+    jobUrl: text(job.jobUrl, 1024) || undefined,
+    jobDescription: text(job.jobDescription, 100000) || undefined,
+    source: text(job.source, 32) || 'CAPTURED',
+    easyApply: Boolean(job.easyApply),
+    postedAt,
+  };
+}
+
+async function saveCapturedJob(job) {
   const authToken = await token();
   if (!authToken) {
     throw new Error('Connect this browser first.');
   }
+  const clean = cleanCapturedJob(job);
+  if (!clean) {
+    throw new Error('Could not find a job title or company on this page. Open the posting itself and try again.');
+  }
 
+  const result = await api('/api/tracker/import', authToken, {
+    method: 'POST',
+    body: JSON.stringify({
+      source: clean.source || 'CAPTURED',
+      jobs: [clean],
+    }),
+  });
+  if (!result.created && !result.updated) {
+    const reason = (result.errors && result.errors[0]) || 'The role could not be saved.';
+    throw new Error(reason);
+  }
+
+  await setStatus({
+    kind: 'captured',
+    text: `Saved ${clean.jobTitle || clean.company} to the tracker.`,
+  });
+  return { ...result, job: clean };
+}
+
+async function captureJob() {
+  if (!(await token())) {
+    throw new Error('Connect this browser first.');
+  }
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab || !tab.id || !/^https?:/i.test(tab.url || '')) {
     throw new Error('Open a job posting in this tab first.');
@@ -398,28 +450,51 @@ async function captureJob() {
     target: { tabId: tab.id },
     func: () => globalThis.PelagicCapture.extract(),
   });
-  const job = injected.result || {};
-  if (!job.jobTitle && !job.company) {
-    throw new Error('Could not find a job title or company on this page. Open the posting itself and try again.');
-  }
+  return saveCapturedJob(injected.result || {});
+}
 
-  const result = await api('/api/tracker/import', authToken, {
-    method: 'POST',
-    body: JSON.stringify({
-      source: job.source || 'CAPTURED',
-      jobs: [job],
-    }),
-  });
-  if (!result.created && !result.updated) {
-    const reason = (result.errors && result.errors[0]) || 'The role could not be saved.';
-    throw new Error(reason);
-  }
+/* -------------------------------------------------------------- job panel */
 
-  await setStatus({
-    kind: 'captured',
-    text: `Saved ${job.jobTitle || job.company} to the tracker.`,
+async function panelState() {
+  const { siteUrl } = await config();
+  return { connected: Boolean(await token()), siteUrl };
+}
+
+async function openPath(path) {
+  const { siteUrl } = await config();
+  const value = String(path || '');
+  if (!value.startsWith('/') || value.startsWith('//')) {
+    throw new Error('That is not a Pelagic page.');
+  }
+  const tab = await chrome.tabs.create({ url: siteUrl.replace(/\/$/, '') + value, active: true });
+  return { tabId: tab.id, url: tab.url };
+}
+
+async function ensurePanelScripts(tabId) {
+  try {
+    const reply = await chrome.tabs.sendMessage(tabId, { type: 'pelagic:pingPanel' });
+    if (reply && reply.ok) return;
+  } catch {
+    // No panel yet on this page; inject the content scripts on demand.
+  }
+  await chrome.scripting.executeScript({
+    target: { tabId },
+    files: ['capture.js', 'panel-core.js', 'job-panel.js'],
   });
-  return { ...result, job };
+}
+
+async function showPanelInTab(tabId) {
+  await ensurePanelScripts(tabId);
+  await chrome.tabs.sendMessage(tabId, { type: 'pelagic:showPanel' });
+  return true;
+}
+
+async function showPanel() {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab || !tab.id || !/^https?:/i.test(tab.url || '')) {
+    throw new Error('Open a job posting in this tab first.');
+  }
+  return showPanelInTab(tab.id);
 }
 
 /* --------------------------------------------------------------- snapshot */
@@ -480,6 +555,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return reply(tick().then(() => snapshot()));
     case 'pelagic:capture':
       return reply(captureJob());
+    case 'pelagic:saveCapturedJob':
+      return reply(saveCapturedJob(message.job));
+    case 'pelagic:panelState':
+      return reply(panelState());
+    case 'pelagic:openPath':
+      return reply(openPath(message.path));
+    case 'pelagic:showPanel':
+      return reply(showPanel());
     case 'pelagic:toggle':
       return reply((async () => {
         const authToken = await token();
@@ -534,8 +617,31 @@ function ensureAlarm() {
   });
 }
 
-chrome.runtime.onInstalled.addListener(ensureAlarm);
-chrome.runtime.onStartup.addListener(ensureAlarm);
+function ensureContextMenu() {
+  chrome.contextMenus.create({
+    id: CONTEXT_MENU,
+    title: 'Show Pelagic job panel',
+    contexts: ['page', 'link'],
+  }, () => {
+    // The menu already exists after an update; reading lastError clears it.
+    void chrome.runtime.lastError;
+  });
+}
+
+chrome.runtime.onInstalled.addListener(() => {
+  ensureAlarm();
+  ensureContextMenu();
+});
+chrome.runtime.onStartup.addListener(() => {
+  ensureAlarm();
+  ensureContextMenu();
+});
+chrome.contextMenus.onClicked.addListener((info, tab) => {
+  if (info.menuItemId !== CONTEXT_MENU || !tab || !tab.id) return;
+  showPanelInTab(tab.id).catch((error) => {
+    void setStatus({ kind: 'error', text: error.message });
+  });
+});
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === ALARM) {
     void tick();
