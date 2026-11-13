@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom'
 import App from './App'
 import ErrorBoundary from './components/ErrorBoundary'
 import { initAnalytics } from './lib/analytics'
+import './fonts.css'
 import './index.css'
 
 initAnalytics()

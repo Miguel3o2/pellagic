@@ -1,0 +1,1 @@
+// static asset cache probe

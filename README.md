@@ -695,6 +695,25 @@ Run the packaged backend:
 java -jar java-backend\target\job-agentic-backend-1.0.0.jar
 ```
 
+### Page weight
+
+The first visit downloads only the shell: React and the router in one
+fingerprinted vendor chunk, and the home page in the entry chunk. Every other
+route is a separate chunk fetched when it is opened, so the account and
+automation pages no longer sit in the critical path of the home page. When you
+add a page, import it with `lazy(() => import(...))` in `src/App.tsx` rather than
+a static import, and add a route-level test if it has a hash link.
+
+Fonts are self-hosted from `public/fonts` and declared in `src/fonts.css`
+(Latin and Latin-ext only, SIL Open Font License). There is no request to
+Google Fonts: the old stylesheet was render-blocking and added two origins to
+first paint. `Source Sans 3` is a variable font, so one file covers 200-900.
+
+The API serves `/assets/**` with a one-year immutable cache because Vite
+fingerprints those names (`StaticAssetCacheConfig`). `index.html` and stable
+font names get shorter or no caching, so a deploy still reaches a returning
+browser.
+
 ## Deploy
 
 There is a `Dockerfile` that builds the site and the API into a single image and

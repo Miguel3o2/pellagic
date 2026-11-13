@@ -18,12 +18,13 @@
     />
     <meta property="og:image" content="/images/cfe1591b1db68bfda905998882f79894.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Source+Sans+3:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
+    <link rel="preload" href="/fonts/source-sans-3-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <!--
+      Fonts are self-hosted (public/fonts, declared in src/fonts.css). The old
+      Google Fonts stylesheet was render-blocking and cost two extra origins on
+      first paint; a same-origin @font-face with font-display: swap renders text
+      immediately and fetches the face in parallel.
+    -->
     <title>Pelagic — Resume–role evaluation</title>
   </head>
   <body>

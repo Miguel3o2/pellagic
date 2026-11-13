@@ -13,6 +13,18 @@ const proxy = {
 export default defineConfig({
   plugins: [react()],
   assetsInclude: ['**/*.pdf'],
+  build: {
+    rollupOptions: {
+      output: {
+        // React and the router change far less often than the pages. Keeping
+        // them in a stable chunk means a deploy only invalidates the page
+        // chunks a visitor has not cached, instead of the whole 581 kB bundle.
+        manualChunks: {
+          react: ['react', 'react-dom', 'react-dom/client', 'react-router-dom'],
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
     proxy: {
