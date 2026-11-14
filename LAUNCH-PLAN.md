@@ -333,6 +333,43 @@ feature-complete demo.
 
 ---
 
+### 2026-11-14 — Day 8: duplicate postings and reported-closed roles
+
+- [x] The feed now recognises the same posting arriving from two providers.
+      `V23__sourcing_dedupe_and_reports.sql` adds `canonical_url` to
+      `sourced_jobs` and a `sourced_job_reports` table. The feed offers one row
+      per exact canonical URL, keeping the first-stored active row; the second
+      copy stays in the table so its provider's refresh still updates it.
+      Company-and-title matching is deliberately not used: 126 same-title pairs
+      already exist inside one provider, and they are different locations, not
+      duplicates.
+- [x] The first canonical rule was wrong, and the live data caught it. Stripe's
+      Greenhouse board publishes every posting as
+      `https://stripe.com/jobs/search?gh_jid=...`, so stripping the whole query
+      string merged 481 distinct Stripe roles into one feed row.
+      `V24__canonical_url_keep_identity_params.sql` resets the column to a value
+      that cannot merge anything, and the runtime rule now drops only tracking
+      parameters (`utm_*`, `ref`, `gh_src`, and similar), sorts the rest,
+      lowercases the host, and drops the fragment and trailing slashes. A missed
+      duplicate is better than a hidden live role.
+- [x] A posting can be reported as closed from its detail panel. The report is
+      account-scoped: it hides the posting from that account's feed and from
+      scoring, and the panel offers an undo. It does not close the posting for
+      everyone; one person following a stale link is not evidence, and the
+      provider's own refresh remains the authority.
+- [x] Live check after `V24` and a full refresh: 14 of 14 boards, 0 errors,
+      5 created, 1,214 updated, 2 deactivated. 481 Stripe rows carry 481
+      distinct canonical URLs, 0 rows have a null canonical URL, and 0 active
+      canonical groups remain (there are no exact cross-provider duplicates in
+      the current feed).
+- [x] Verified: 485 backend tests across 67 classes, 22/22 e2e (1 new report
+      test), 37/37 extension tests, `npm run check` and `check:secrets`.
+      Committed as `2085bb7`.
+- [ ] The next gaps in the agreed order: a company snapshot panel, then an
+      interview log with outcome analytics.
+
+---
+
 ## 0. Assumptions (confirmed 2026-11-06)
 
 - **Hours:** full-time, 40+ hours/week. The 45-day calendar applies as written.
