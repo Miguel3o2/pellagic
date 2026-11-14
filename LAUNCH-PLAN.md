@@ -251,6 +251,47 @@ feature-complete demo.
 
 ---
 
+### 2026-11-14 — Day 8: faster first load, stated pay in the feed
+
+- [x] Cut first-load weight without changing the product. Every route is now
+      lazy-loaded (Home and Layout stay eager), React is split into a vendor
+      chunk, and the render-blocking Google Fonts request is gone: Source Sans 3
+      is self-hosted from `public/fonts` as one variable file. `/assets/**` is
+      served with a one-year immutable cache and fonts for 30 days, while
+      `index.html` stays uncached. Measured: initial JS 581 kB → 47 kB shell +
+      255 kB vendor; FCP ~190 ms locally; no third-party font requests.
+      Committed as `66aed6b`.
+- [x] The feed now shows the pay a provider actually stated, and can filter by
+      it. `V21__sourcing_salary.sql` adds the provider's wording, the stated
+      range, its currency and period, and an annualised copy for comparison.
+      Adzuna, Careerjet, Jooble, Lever, Remotive and Ashby map their own fields;
+      Ashby is asked for compensation explicitly. A number is only stored when
+      the provider names a currency and a pay period, and a minimum-salary filter
+      requires an explicit currency. There is no currency conversion: hourly is
+      multiplied by 2,080, monthly by 12, weekly by 52, daily by 260, and a GBP
+      row is only compared with a GBP filter. `/jobs` shows a pay chip, a
+      pay-currency and minimum-pay filter, and an "only roles that state pay"
+      toggle.
+- [x] Deliberately not used: Remote OK's `salary_min`/`salary_max` carry no
+      currency or period and mix scales (`21`, `114000000`, `380000`), so they
+      stay out. Greenhouse's list endpoint omits pay, and per-job
+      `pay_transparency` calls were judged too expensive for the value.
+- [x] Live check after the schema change: 14 of 14 boards refreshed (115 created,
+      1,104 updated, 7 deactivated, 0 errors). 51 active postings carry pay
+      wording; 17 name a currency (13 Ashby in USD, 4 Jooble in GBP); 37
+      annualised. Jooble and Remotive rows whose text says only "$" stay
+      display-only, which is the intended conservative outcome.
+- [x] Verified: 469 backend tests across 65 classes, 17/17 e2e, 37/37 extension,
+      and `npm run check` (build, secrets, dependency advisories). Committed as
+      `5db4f8b`.
+- [ ] Lever's Spotify board publishes no `salaryRange`, so the current Lever rows
+      carry no pay; this is the employer's setting, not a parsing gap.
+- [ ] Remaining Glassdoor gaps, in the agreed order: saved searches plus an email
+      digest, cross-provider URL dedupe with report-expired, a company snapshot,
+      and an interview log with outcome analytics.
+
+---
+
 ## 0. Assumptions (confirmed 2026-11-06)
 
 - **Hours:** full-time, 40+ hours/week. The 45-day calendar applies as written.
