@@ -26,4 +26,10 @@ public class SourcedJobDetailResponse {
 
     /** False once the board stops listing it; the row is kept as history. */
     private boolean active;
+
+    /**
+     * True when this account reported the posting as closed. The feed already
+     * hides it; the flag lets the detail panel say why and offer an undo.
+     */
+    private boolean reportedExpired;
 }

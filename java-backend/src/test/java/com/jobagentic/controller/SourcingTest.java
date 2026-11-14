@@ -33,6 +33,7 @@ import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -377,6 +378,62 @@ class SourcingTest {
     }
 
     /** A posting with a stated annual range, so the salary filter has a fact to read. */
+    @Test
+    void reportingAPostingHidesItForThatAccountOnlyAndUndoRestoresIt() throws Exception {
+        User reporter = createLocalUser("sourcing.report.one@example.com");
+        User other = createLocalUser("sourcing.report.two@example.com");
+        String title = "Report Probe " + UUID.randomUUID();
+        SourcedJob job = insertJob("greenhouse", title, STRONG_DESCRIPTION, LocalDateTime.now());
+
+        // Both accounts see it to begin with.
+        mockMvc.perform(get("/api/sourcing/jobs")
+                .param("q", title)
+                .header("Authorization", bearer(reporter)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(1));
+
+        mockMvc.perform(post("/api/sourcing/jobs/" + job.getId() + "/report-expired")
+                .header("Authorization", bearer(reporter)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.ok").value(true));
+
+        mockMvc.perform(get("/api/sourcing/jobs")
+                .param("q", title)
+                .header("Authorization", bearer(reporter)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(0));
+
+        // The other account's feed is untouched: one report is not evidence
+        // that a posting closed for everyone.
+        mockMvc.perform(get("/api/sourcing/jobs")
+                .param("q", title)
+                .header("Authorization", bearer(other)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(1));
+
+        mockMvc.perform(get("/api/sourcing/jobs/" + job.getId())
+                .header("Authorization", bearer(reporter)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.reportedExpired").value(true));
+
+        mockMvc.perform(delete("/api/sourcing/jobs/" + job.getId() + "/report-expired")
+                .header("Authorization", bearer(reporter)))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/sourcing/jobs")
+                .param("q", title)
+                .header("Authorization", bearer(reporter)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(1));
+
+        mockMvc.perform(post("/api/sourcing/jobs/999999999/report-expired")
+                .header("Authorization", bearer(reporter)))
+            .andExpect(status().isNotFound());
+
+        mockMvc.perform(post("/api/sourcing/jobs/" + job.getId() + "/report-expired"))
+            .andExpect(status().isUnauthorized());
+    }
+
     private SourcedJob insertPaidJob(String provider,
                                      String title,
                                      String currency,

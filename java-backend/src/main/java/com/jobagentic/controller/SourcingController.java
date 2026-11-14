@@ -15,6 +15,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -133,6 +135,36 @@ public class SourcingController {
         }
         SourcingStatusResponse body = sourcingService.status(user.getId());
         return ResponseEntity.ok(body);
+    }
+
+    /**
+     * Hides one posting from this account's feed because the person says it has
+     * closed. Account-scoped on purpose: one report does not close a posting for
+     * everyone. Idempotent, so a double click is not an error.
+     */
+    @PostMapping("/jobs/{id}/report-expired")
+    public ResponseEntity<?> reportExpired(Authentication authentication, @PathVariable Long id) {
+        User user = currentUser(authentication);
+        if (user == null) {
+            return sessionGone();
+        }
+        if (!sourcingService.reportExpired(user.getId(), id)) {
+            return notFound(id);
+        }
+        return ResponseEntity.ok(Map.of("ok", true));
+    }
+
+    /** Undoes the account's report, so a mistaken click is recoverable. */
+    @DeleteMapping("/jobs/{id}/report-expired")
+    public ResponseEntity<?> clearExpiredReport(Authentication authentication, @PathVariable Long id) {
+        User user = currentUser(authentication);
+        if (user == null) {
+            return sessionGone();
+        }
+        if (!sourcingService.clearExpiredReport(user.getId(), id)) {
+            return notFound(id);
+        }
+        return ResponseEntity.ok(Map.of("ok", true));
     }
 
     private User currentUser(Authentication authentication) {

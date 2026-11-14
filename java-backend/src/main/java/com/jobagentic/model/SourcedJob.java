@@ -72,6 +72,19 @@ public class SourcedJob {
     @Column(name = "job_url", nullable = false, length = 1024)
     private String jobUrl;
 
+    /**
+     * The URL reduced to a conservative identity: lowercased, without the
+     * fragment, query string, scheme, leading "www." or trailing slash.
+     *
+     * <p>It exists only to recognise the same posting arriving from a second
+     * provider. It is never shown; {@code jobUrl} is what the person opens. A
+     * company-and-title match would be wrong, because two openings with the
+     * same title at the same employer are often different roles in different
+     * places.
+     */
+    @Column(name = "canonical_url", length = 1024)
+    private String canonicalUrl;
+
     /** Plain text, HTML stripped before it is stored. */
     @Column(name = "description", length = 60000)
     private String description;

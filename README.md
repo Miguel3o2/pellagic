@@ -1371,6 +1371,26 @@ of the deployment; a fleet would need a shared lock before every replica could
 run it. And the third-party boards can be slow, rate-limited or briefly
 unavailable, so a partial refresh is still a partial answer rather than a failure.
 
+### Duplicate postings and closed roles
+
+The same role can arrive twice, once from an employer's own board and again
+through a search API that indexes it. Each posting is stored under its provider
+and provider id, and it also carries a `canonical_url`: the URL with its fragment
+and known tracking parameters (`utm_*`, `ref`, `gh_src`, and similar) removed,
+its host lowercased, its remaining parameters sorted, and trailing slashes
+dropped. Identity-bearing parameters are kept — Stripe's Greenhouse URLs put the
+posting id in `gh_jid`, so dropping the whole query would merge hundreds of
+roles. The feed offers one row per exact canonical URL, keeping the first row it
+stored. This is deliberately not a company-and-title match, because two openings
+with the same title at one employer are often different roles in different
+cities. The second copy is kept in the table, not deleted, so its provider's next
+refresh still updates it.
+
+A posting can also be reported as closed from its detail panel. The report is
+account-scoped: it hides that posting from the reporter's feed and scoring, and
+undoing it restores both. One report does not close a posting for everyone — the
+provider's own refresh remains the authority on whether a role is still listed.
+
 ### Saved searches and the email digest
 
 `/jobs` can save the filters currently in the form under a name. A saved search

@@ -9,7 +9,9 @@ import {
   listSourcedJobs,
   matchSourcedJobs,
   refreshSourcing,
+  reportSourcedJobExpired,
   saveSourcedJob,
+  undoSourcedJobExpired,
   updateSavedSearch,
   type SavedSearch,
   type SourcedJob,
@@ -284,6 +286,7 @@ export default function Jobs() {
   const [details, setDetails] = useState<Record<number, SourcedJobDetail>>({})
   const [detailBusy, setDetailBusy] = useState<number | null>(null)
   const [detailErrors, setDetailErrors] = useState<Record<number, string>>({})
+  const [reportBusy, setReportBusy] = useState<number | null>(null)
 
   useEffect(() => {
     void loadFirst(EMPTY_FILTERS)
@@ -652,6 +655,41 @@ export default function Jobs() {
       }))
     } finally {
       setDetailBusy(null)
+    }
+  }
+
+  /**
+   * A report is account-scoped, so the card stays where it is until the next
+   * read and says what happened. Removing it from the list mid-click would make
+   * an undo impossible to reach.
+   */
+  async function setExpiredReport(job: SourcedJob, reported: boolean) {
+    setReportBusy(job.id)
+    try {
+      if (reported) {
+        await reportSourcedJobExpired(job.id)
+      } else {
+        await undoSourcedJobExpired(job.id)
+      }
+      setDetails((current) => {
+        const existing = current[job.id]
+        return existing
+          ? { ...current, [job.id]: { ...existing, reportedExpired: reported } }
+          : current
+      })
+      setStatus({
+        tone: 'ok',
+        text: reported
+          ? 'Hidden from your feed and from scoring. The posting is not closed for anyone else.'
+          : 'The posting is back in your feed.',
+      })
+    } catch (error) {
+      setStatus({
+        tone: 'error',
+        text: error instanceof Error ? error.message : 'Could not change that report',
+      })
+    } finally {
+      setReportBusy(null)
     }
   }
 
@@ -1109,6 +1147,9 @@ export default function Jobs() {
                       ) : (
                         <span className="tag">Not scored</span>
                       )}
+                      {detail?.reportedExpired && (
+                        <span className="pill archived">Reported closed</span>
+                      )}
                     </div>
 
                     <div className="track-actions sourcing-actions">
@@ -1181,6 +1222,42 @@ export default function Jobs() {
                                 This posting is no longer listed by its board. It is kept here as
                                 history, not offered to automation.
                               </p>
+                            )}
+                            {detail.active && (
+                              <div className="sourcing-report">
+                                {detail.reportedExpired ? (
+                                  <>
+                                    <p className="meta">
+                                      You reported this posting as closed. It is hidden from your
+                                      feed and from scoring until you undo it.
+                                    </p>
+                                    <button
+                                      type="button"
+                                      className="btn quiet sm"
+                                      disabled={reportBusy === job.id}
+                                      onClick={() => void setExpiredReport(job, false)}
+                                    >
+                                      {reportBusy === job.id ? 'Undoing...' : 'Undo report'}
+                                    </button>
+                                  </>
+                                ) : (
+                                  <>
+                                    <p className="meta">
+                                      If the posting has closed, report it. This hides it from your
+                                      feed only; Pelagic does not close a posting for anyone else
+                                      from one report.
+                                    </p>
+                                    <button
+                                      type="button"
+                                      className="btn quiet sm"
+                                      disabled={reportBusy === job.id}
+                                      onClick={() => void setExpiredReport(job, true)}
+                                    >
+                                      {reportBusy === job.id ? 'Reporting...' : 'Report as closed'}
+                                    </button>
+                                  </>
+                                )}
+                              </div>
                             )}
                           </>
                         )}

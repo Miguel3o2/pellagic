@@ -56,9 +56,17 @@ public interface SourcedJobRepository extends JpaRepository<SourcedJob, Long> {
           and (:minSalary is null
                or (j.salaryCurrency = :salaryCurrency
                    and coalesce(j.salaryAnnualMax, j.salaryAnnualMin) >= :minSalary))
+          and (j.canonicalUrl is null
+               or j.id = (select min(k.id) from SourcedJob k
+                          where k.canonicalUrl = j.canonicalUrl
+                            and k.active = true))
+          and not exists (
+              select r from SourcedJobReport r
+              where r.sourcedJobId = j.id and r.userId = :userId)
         order by coalesce(j.postedAt, j.firstSeenAt) desc, j.id desc
         """)
-    List<SourcedJob> search(@Param("provider") String provider,
+    List<SourcedJob> search(@Param("userId") Long userId,
+                            @Param("provider") String provider,
                             @Param("q") String q,
                             @Param("location") String location,
                             @Param("workMode") String workMode,
@@ -90,8 +98,16 @@ public interface SourcedJobRepository extends JpaRepository<SourcedJob, Long> {
           and (:minSalary is null
                or (j.salaryCurrency = :salaryCurrency
                    and coalesce(j.salaryAnnualMax, j.salaryAnnualMin) >= :minSalary))
+          and (j.canonicalUrl is null
+               or j.id = (select min(k.id) from SourcedJob k
+                          where k.canonicalUrl = j.canonicalUrl
+                            and k.active = true))
+          and not exists (
+              select r from SourcedJobReport r
+              where r.sourcedJobId = j.id and r.userId = :userId)
         """)
-    long countSearch(@Param("provider") String provider,
+    long countSearch(@Param("userId") Long userId,
+                     @Param("provider") String provider,
                      @Param("q") String q,
                      @Param("location") String location,
                      @Param("workMode") String workMode,
@@ -103,15 +119,22 @@ public interface SourcedJobRepository extends JpaRepository<SourcedJob, Long> {
     /**
      * Active postings this account has never made a decision about. A decision
      * is what removes a row from this list, whether it was SAVED or SKIPPED, so
-     * a re-run spends its limited scoring budget on new leads.
+     * a re-run spends its limited scoring budget on new leads. A posting the
+     * account reported as closed is not scored either.
      */
     @Query("""
         select j from SourcedJob j
         where j.active = true
           and not exists (
               select m from SourcedJobMatch m
-              where m.sourcedJobId = j.id and m.userId = :userId
-          )
+              where m.sourcedJobId = j.id and m.userId = :userId)
+          and not exists (
+              select r from SourcedJobReport r
+              where r.sourcedJobId = j.id and r.userId = :userId)
+          and (j.canonicalUrl is null
+               or j.id = (select min(k.id) from SourcedJob k
+                          where k.canonicalUrl = j.canonicalUrl
+                            and k.active = true))
         order by coalesce(j.postedAt, j.firstSeenAt) desc, j.id desc
         """)
     List<SourcedJob> findUnmatched(@Param("userId") Long userId, Pageable pageable);
@@ -121,8 +144,14 @@ public interface SourcedJobRepository extends JpaRepository<SourcedJob, Long> {
         where j.active = true
           and not exists (
               select m from SourcedJobMatch m
-              where m.sourcedJobId = j.id and m.userId = :userId
-          )
+              where m.sourcedJobId = j.id and m.userId = :userId)
+          and not exists (
+              select r from SourcedJobReport r
+              where r.sourcedJobId = j.id and r.userId = :userId)
+          and (j.canonicalUrl is null
+               or j.id = (select min(k.id) from SourcedJob k
+                          where k.canonicalUrl = j.canonicalUrl
+                            and k.active = true))
         """)
     long countUnmatched(@Param("userId") Long userId);
 }

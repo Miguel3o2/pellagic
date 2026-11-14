@@ -1255,6 +1255,8 @@ export interface SourcedJobDetail {
   description: string | null
   matchReason: string | null
   active: boolean
+  /** True when this account reported the posting as closed. */
+  reportedExpired: boolean
 }
 
 export interface SourcedJobPage {
@@ -1355,6 +1357,29 @@ export function saveSourcedJob(id: number) {
     `/api/sourcing/jobs/${id}/save`,
     { method: 'POST' },
     'Could not save that posting'
+  )
+}
+
+/**
+ * Says a posting looks closed.
+ *
+ * <p>The report is account-scoped: it hides the posting from this account's
+ * feed and scoring, but it does not close it for everyone. The board's own
+ * refresh is what deactivates a posting that has really gone.
+ */
+export function reportSourcedJobExpired(id: number) {
+  return authedRequest<{ ok: boolean }>(
+    `/api/sourcing/jobs/${id}/report-expired`,
+    { method: 'POST' },
+    'Could not report that posting'
+  )
+}
+
+export function undoSourcedJobExpired(id: number) {
+  return authedRequest<{ ok: boolean }>(
+    `/api/sourcing/jobs/${id}/report-expired`,
+    { method: 'DELETE' },
+    'Could not undo that report'
   )
 }
 

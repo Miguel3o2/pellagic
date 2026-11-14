@@ -2922,6 +2922,17 @@ button.pill.on {
   white-space: pre-wrap;
 }
 
+.sourcing-report {
+  margin-top: 0.75rem;
+  padding-top: 0.65rem;
+  border-top: 1px dashed var(--line-2);
+}
+
+.sourcing-report .meta {
+  margin: 0 0 0.45rem;
+  max-width: 44rem;
+}
+
 .sourcing-more {
   margin-top: 1rem;
 }

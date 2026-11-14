@@ -17,8 +17,10 @@ import com.jobagentic.model.EvaluationReport;
 import com.jobagentic.model.JobPosting;
 import com.jobagentic.model.SourcedJob;
 import com.jobagentic.model.SourcedJobMatch;
+import com.jobagentic.model.SourcedJobReport;
 import com.jobagentic.model.TrackedJob;
 import com.jobagentic.repository.SourcedJobMatchRepository;
+import com.jobagentic.repository.SourcedJobReportRepository;
 import com.jobagentic.repository.SourcedJobRepository;
 import com.jobagentic.repository.TrackedJobRepository;
 import com.jobagentic.service.sourcing.Board;
@@ -132,6 +134,7 @@ public class SourcingService {
 
     private final SourcedJobRepository sourcedJobs;
     private final SourcedJobMatchRepository matches;
+    private final SourcedJobReportRepository reports;
     private final TrackedJobRepository trackedJobs;
     private final TrackedJobService trackedJobService;
     private final ResumeService resumes;
@@ -165,6 +168,7 @@ public class SourcingService {
 
     public SourcingService(SourcedJobRepository sourcedJobs,
                            SourcedJobMatchRepository matches,
+                           SourcedJobReportRepository reports,
                            TrackedJobRepository trackedJobs,
                            TrackedJobService trackedJobService,
                            ResumeService resumes,
@@ -174,6 +178,7 @@ public class SourcingService {
                            PlatformTransactionManager transactionManager) {
         this.sourcedJobs = sourcedJobs;
         this.matches = matches;
+        this.reports = reports;
         this.trackedJobs = trackedJobs;
         this.trackedJobService = trackedJobService;
         this.resumes = resumes;
@@ -361,6 +366,7 @@ public class SourcingService {
                 row.setCompany(limit(SourcingFields.firstNonBlank(item.company(), board.company()), 255));
                 row.setTitle(limit(title, 255));
                 row.setJobUrl(limit(jobUrl, 1024));
+                row.setCanonicalUrl(canonicalUrl(jobUrl));
                 row.setDescription(limit(description, Math.max(1, maxDescriptionChars)));
                 if (item.location() != null) {
                     row.setLocation(limit(item.location(), 255));
@@ -457,11 +463,11 @@ public class SourcingService {
         BigDecimal salaryFloor = normalizeSalaryFloor(minSalary);
 
         List<SourcedJob> rows = sourcedJobs.search(
-            providerFilter, needle, locationFilter, workModeFilter, since,
+            userId, providerFilter, needle, locationFilter, workModeFilter, since,
             salaryOnly, salaryFloor, currencyFilter,
             PageRequest.of(pageNumber, size));
         long total = sourcedJobs.countSearch(
-            providerFilter, needle, locationFilter, workModeFilter, since,
+            userId, providerFilter, needle, locationFilter, workModeFilter, since,
             salaryOnly, salaryFloor, currencyFilter);
         Map<Long, SourcedJobMatch> decisions = decisionsFor(userId, rows);
         Map<String, Long> trackedByUrl = trackedByUrl(userId, rows);
@@ -487,7 +493,46 @@ public class SourcingService {
         }
         SourcedJobMatch match = matches.findByUserIdAndSourcedJobId(userId, id).orElse(null);
         Map<String, Long> trackedByUrl = trackedByUrl(userId, List.of(job));
-        return Optional.of(detail(job, match, trackedId(job, match, trackedByUrl)));
+        boolean reported = reports.existsBySourcedJobIdAndUserId(id, userId);
+        return Optional.of(detail(job, match, trackedId(job, match, trackedByUrl), reported));
+    }
+
+    /**
+     * Hides one posting from this account's feed because the person says it has
+     * closed.
+     *
+     * <p>The report is account-scoped. One person following a stale link is not
+     * evidence that a role is gone for everyone; the board's own refresh stays
+     * the authority, and a posting that leaves its board is deactivated by that
+     * refresh rather than by a report. What the report does is stop a dead link
+     * from wasting the reporter's time and scoring budget.
+     *
+     * <p>Returns false when the posting does not exist, so the route can answer
+     * 404 rather than silently accepting an id that names nothing.
+     */
+    @Transactional
+    public boolean reportExpired(Long userId, Long sourcedJobId) {
+        if (!sourcedJobs.existsById(sourcedJobId)) {
+            return false;
+        }
+        if (!reports.existsBySourcedJobIdAndUserId(sourcedJobId, userId)) {
+            reports.save(SourcedJobReport.builder()
+                .sourcedJobId(sourcedJobId)
+                .userId(userId)
+                .reason("EXPIRED")
+                .build());
+        }
+        return true;
+    }
+
+    /** Undoes a report, so a mistaken click does not hide a live role for good. */
+    @Transactional
+    public boolean clearExpiredReport(Long userId, Long sourcedJobId) {
+        if (!sourcedJobs.existsById(sourcedJobId)) {
+            return false;
+        }
+        reports.deleteBySourcedJobIdAndUserId(sourcedJobId, userId);
+        return true;
     }
 
     /**
@@ -760,12 +805,16 @@ public class SourcingService {
             .build();
     }
 
-    private static SourcedJobDetailResponse detail(SourcedJob job, SourcedJobMatch match, Long trackedJobId) {
+    private static SourcedJobDetailResponse detail(SourcedJob job,
+                                                   SourcedJobMatch match,
+                                                   Long trackedJobId,
+                                                   boolean reportedExpired) {
         return SourcedJobDetailResponse.builder()
             .job(summary(job, match, trackedJobId))
             .description(job.getDescription())
             .matchReason(match == null ? null : match.getReason())
             .active(job.isActive())
+            .reportedExpired(reportedExpired)
             .build();
     }
 
@@ -935,6 +984,90 @@ public class SourcingService {
 
     private static int clamp(int value, int min, int max) {
         return Math.max(min, Math.min(max, value));
+    }
+
+    /**
+     * A conservative identity for a posting's URL: the fragment and known
+     * tracking parameters are removed, the host is lowercased, and trailing
+     * slashes are dropped.
+     *
+     * <p>The whole query string is deliberately kept otherwise. Some boards put
+     * the posting id in a parameter — Stripe's Greenhouse URLs are all
+     * {@code https://stripe.com/jobs/search?gh_jid=...} — so dropping every
+     * parameter would merge hundreds of different roles into one. A
+     * company-and-title match is not used either, because two openings with the
+     * same title at one employer are often different roles in different cities.
+     */
+    static String canonicalUrl(String rawUrl) {
+        String value = SourcingFields.trimToNull(rawUrl);
+        if (value == null) {
+            return null;
+        }
+        int hash = value.indexOf('#');
+        if (hash >= 0) {
+            value = value.substring(0, hash);
+        }
+        String query = null;
+        int question = value.indexOf('?');
+        if (question >= 0) {
+            query = value.substring(question + 1);
+            value = value.substring(0, question);
+        }
+        value = value.replaceFirst("(?i)^https?://", "");
+        int slash = value.indexOf('/');
+        String host = (slash < 0 ? value : value.substring(0, slash)).toLowerCase(Locale.ROOT);
+        String path = slash < 0 ? "" : value.substring(slash);
+        if (host.startsWith("www.")) {
+            host = host.substring(4);
+        }
+        while (path.endsWith("/")) {
+            path = path.substring(0, path.length() - 1);
+        }
+        if (host.isEmpty()) {
+            return null;
+        }
+        String params = filterTrackingParams(query);
+        return params.isEmpty() ? host + path : host + path + "?" + params;
+    }
+
+    /**
+     * Drops the parameters that only describe how someone arrived at a posting,
+     * and sorts what remains so two orders of the same parameters compare equal.
+     * Everything else is identity and stays.
+     */
+    private static String filterTrackingParams(String query) {
+        if (query == null || query.isBlank()) {
+            return "";
+        }
+        List<String> kept = new ArrayList<>();
+        for (String pair : query.split("&")) {
+            String trimmed = pair.trim();
+            if (!trimmed.isEmpty() && !isTrackingParam(trimmed)) {
+                kept.add(trimmed);
+            }
+        }
+        kept.sort(String::compareTo);
+        return String.join("&", kept);
+    }
+
+    private static boolean isTrackingParam(String pair) {
+        int equals = pair.indexOf('=');
+        String key = (equals < 0 ? pair : pair.substring(0, equals)).toLowerCase(Locale.ROOT);
+        return key.startsWith("utm_")
+            || key.equals("ref")
+            || key.equals("referrer")
+            || key.equals("referer")
+            || key.equals("source")
+            || key.equals("src")
+            || key.equals("campaign")
+            || key.equals("medium")
+            || key.equals("fbclid")
+            || key.equals("gclid")
+            || key.equals("mc_cid")
+            || key.equals("mc_eid")
+            || key.equals("lever-source")
+            || key.equals("lever-origin")
+            || key.equals("gh_src");
     }
 
     private static String limit(String value, int max) {
