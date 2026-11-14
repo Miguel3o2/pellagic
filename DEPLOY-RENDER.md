@@ -204,7 +204,13 @@ SOURCING_BOARDS=greenhouse:stripe,greenhouse:datadog,greenhouse:figma,ashby:line
 AUTOMATION_SCHEDULER_ENABLED=true
 AUTOMATION_DAILY_LIMIT=22
 RATE_LIMIT_ENABLED=true
+SAVED_SEARCH_DIGEST_ENABLED=true
 ```
+
+`SAVED_SEARCH_DIGEST_ENABLED` sends at most one saved-search email per account
+per day, only to verified addresses and only when a search has new roles. Leave
+it `false` until the mail domain has SPF, DKIM and DMARC, because a digest that
+lands in spam teaches people to distrust the sender. The schedule is UTC.
 
 Change `SOURCING_BOARDS` to the employers and feeds you actually want. Remote OK,
 Remotive and Arbeitnow are public feeds and need no key. Adzuna, Jooble and

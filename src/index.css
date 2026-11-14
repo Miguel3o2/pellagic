@@ -7778,6 +7778,90 @@ button.pill.on {
   max-width: 46rem;
 }
 
+/* Saved searches: the filters kept for another day. */
+.saved-searches {
+  margin: 0.9rem 0 0;
+  padding: 1rem 1.15rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--paper);
+}
+
+.saved-searches-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  margin-bottom: 0.8rem;
+}
+
+.saved-searches-head h2 {
+  margin: 0.1rem 0 0;
+  font-size: 1rem;
+}
+
+.saved-searches-head .meta {
+  max-width: 34rem;
+  margin: 0;
+}
+
+.saved-search-save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--line);
+}
+
+.saved-search-save .field {
+  flex: 1 1 16rem;
+}
+
+.saved-search-save .btn {
+  min-height: 2.35rem;
+}
+
+.saved-search-note {
+  margin: 0.5rem 0 0;
+}
+
+.saved-search-list {
+  list-style: none;
+  margin: 0.9rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.saved-search-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: #f9fafb;
+}
+
+.saved-search-body p {
+  margin: 0.1rem 0;
+}
+
+.saved-search-name {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.saved-search-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
 .region-search {
   margin: 0.9rem 0 0;
   padding: 1rem 1.15rem;

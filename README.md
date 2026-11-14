@@ -337,6 +337,8 @@ The backend ships with safe local defaults; production must set the secrets.
 | `SOURCING_CAREERJET_USER_AGENT` | `Pelagic/1.0 (+https://pelagic.app)` | User agent sent with each Careerjet call |
 | `SOURCING_CAREERJET_REFERER` | *(unset)* | The publisher page URL registered with Careerjet, sent as the `Referer` header |
 | `SOURCING_CAREERJET_LOCALE` / `_KEYWORDS` / `_LOCATION` | `en_GB` / *(empty)* / *(empty)* | Defaults for a `careerjet:<locale>` saved search |
+| `SAVED_SEARCH_DIGEST_ENABLED` | `false` | Run the daily saved-search email. Off by default so a local checkout pointed at real SMTP cannot email people |
+| `SAVED_SEARCH_DIGEST_CRON` | `0 30 7 * * *` | Digest schedule in UTC. One email per account, and only when a search has new roles |
 | `AUTOMATION_DAILY_LIMIT` | `22` | Per-day send ceiling. Pro is 600/month because 22 × 28 = 616, enough for the shortest month |
 | `AUTOMATION_MIN_OVERALL` | `70` | Only roles scored at or above this enter the automation queue |
 | `AUTOMATION_TICK_MS` | `60000` | Sweep interval |
@@ -1368,6 +1370,26 @@ lock and a five-minute cooldown, so the scheduler is single-instance like the re
 of the deployment; a fleet would need a shared lock before every replica could
 run it. And the third-party boards can be slow, rate-limited or briefly
 unavailable, so a partial refresh is still a partial answer rather than a failure.
+
+### Saved searches and the email digest
+
+`/jobs` can save the filters currently in the form under a name. A saved search
+stores the values, not the results, and reuses the feed's own normalisers, so it
+cannot hold a work mode or a salary currency the feed would reject. An account
+can keep 20.
+
+When `SAVED_SEARCH_DIGEST_ENABLED=true`, one daily run (UTC, default 07:30)
+groups every enabled search by account and sends at most one plain-text email per
+account, and only when at least one search has postings newer than that search's
+`lastDigestAt`. The window starts at the search's creation for a new search, and
+`lastDigestAt` moves only after the message is handed to the mail channel, so a
+failed send retries the same window. Only verified addresses receive it.
+
+Each email carries a per-search unsubscribe link to `/digest/unsubscribe`. The
+link's random token is the capability: the page performs a POST when the person
+clicks, so a mail scanner that prefetches links cannot turn the email off. It
+turns off that search's email and keeps the search. The scheduler is off by
+default because a local checkout can point at real SMTP.
 
 ### Importing and capturing roles
 

@@ -155,11 +155,25 @@ public class OneTimeCodeService {
         send(address, subject, body, null);
     }
 
-    private void send(String address, String subject, String body, String codeForConsole) {
+    /**
+     * Sends a no-code message and reports whether the channel accepted it.
+     *
+     * <p>The saved-search digest needs the answer: it moves each search's
+     * "last emailed" clock only after a successful send, so a failed message is
+     * retried next run instead of silently skipping that window. A console
+     * fallback counts as delivered, because with no mail server configured the
+     * console is the channel.
+     */
+    public boolean deliverNoticeReported(String address, String subject, String body) {
+        return send(address, subject, body, null);
+    }
+
+    private boolean send(String address, String subject, String body, String codeForConsole) {
         if (providerMail != null && providerMail.isConfigured()) {
             try {
                 providerMail.send(address, subject, body);
                 logger.info("Emailed \"{}\" to {} via {}", subject, address, providerMail.providerName());
+                return true;
             } catch (TransactionalMailService.MailDeliveryException ex) {
                 // Same rule as SMTP: a failed send is not a reason to print a live
                 // code. The caller can ask for another code, and the provider's
@@ -168,15 +182,15 @@ public class OneTimeCodeService {
                     + "and is deliberately not written to the log.",
                     subject, address, providerMail.providerName(), ex.getMessage(),
                     codeForConsole == null ? "message" : "code");
+                return false;
             }
-            return;
         }
 
         JavaMailSender sender = mailSender.getIfAvailable();
 
         if (sender == null) {
             logLocally(address, subject, codeForConsole);
-            return;
+            return true;
         }
 
         SimpleMailMessage message = new SimpleMailMessage();
@@ -188,6 +202,7 @@ public class OneTimeCodeService {
         try {
             sender.send(message);
             logger.info("Emailed \"{}\" to {}", subject, address);
+            return true;
         } catch (MailException ex) {
             // Deliberately no fallback to the log here.
             //
@@ -205,6 +220,7 @@ public class OneTimeCodeService {
             logger.warn("Could not email \"{}\" to {} ({}). The {} was NOT delivered and is "
                 + "deliberately not written to the log; the person can ask for another.",
                 subject, address, ex.getMessage(), codeForConsole == null ? "message" : "code");
+            return false;
         }
     }
 

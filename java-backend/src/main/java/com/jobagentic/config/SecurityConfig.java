@@ -69,7 +69,11 @@ public class SecurityConfig {
         "/api/application-profile", "/api/application-profile/**",
         // The postings are public, but the feed is this deployment's cache and
         // the decisions about it are personal. The whole subtree is private.
-        "/api/sourcing", "/api/sourcing/**"
+        "/api/sourcing", "/api/sourcing/**",
+        // Saved views are the account's own. The digest's unsubscribe link is
+        // matched as public above because it arrives from a mail client and
+        // carries a random capability token instead of a session.
+        "/api/saved-searches", "/api/saved-searches/**"
     };
 
     private final OAuth2LoginSuccessHandler oAuth2LoginSuccessHandler;
@@ -123,6 +127,10 @@ public class SecurityConfig {
                 // Stripe cannot carry a JWT; this route verifies its signature
                 // over the raw body instead.
                 .requestMatchers("/api/billing/webhook").permitAll()
+                // The digest's unsubscribe link is clicked in a mail client, which
+                // has no session. Its random token is the capability, and the route
+                // can only stop one saved search's email.
+                .requestMatchers("/api/saved-searches/digest/unsubscribe").permitAll()
                 .requestMatchers(SECURED_ENDPOINTS).authenticated()
                 .requestMatchers("/api/auth/**", "/api/config", "/api/health", "/api/health/**").permitAll()
                 .anyRequest().permitAll()

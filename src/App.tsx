@@ -29,6 +29,7 @@ const Billing = lazy(() => import('./pages/Billing'))
 const DashboardAutomation = lazy(() => import('./pages/DashboardAutomation'))
 const DashboardAudit = lazy(() => import('./pages/DashboardAudit'))
 const Account = lazy(() => import('./pages/Account'))
+const DigestUnsubscribe = lazy(() => import('./pages/DigestUnsubscribe'))
 const Login = lazy(() => import('./pages/Login'))
 const Verify = lazy(() => import('./pages/Verify'))
 const Reset = lazy(() => import('./pages/Reset'))
@@ -218,6 +219,7 @@ export default function App() {
             <Route path="/privacy" element={<Privacy />} />
             <Route path="/terms" element={<Terms />} />
             <Route path="/dpa" element={<DPA />} />
+            <Route path="/digest/unsubscribe" element={<DigestUnsubscribe />} />
             <Route path="*" element={<NotFound />} />
           </Route>
         </Routes>

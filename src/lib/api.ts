@@ -1387,6 +1387,107 @@ export function getSourcingStatus() {
 }
 
 /* -------------------------------------------------------------------------
+   Saved searches and the email digest
+   A saved search is the feed query the person is looking at, given a name.
+   The digest is one email per account, and only for searches that found
+   something new. These calls mirror the feed's parameters so the two paths
+   cannot drift.
+   ------------------------------------------------------------------------- */
+
+export interface SavedSearch {
+  id: number
+  name: string
+  /** The words as typed, not the server's LIKE pattern. */
+  query: string | null
+  provider: SourcingProvider | null
+  location: string | null
+  workMode: SourcingWorkMode | null
+  postedWithinDays: number | null
+  salaryOnly: boolean
+  minSalary: number | null
+  salaryCurrency: string | null
+  /** False keeps the view and stops the email. */
+  digestEnabled: boolean
+  /** When this search was last included in a delivered email. */
+  lastDigestAt: string | null
+  createdAt: string
+}
+
+export interface SaveSavedSearchInput {
+  name: string
+  query?: string
+  provider?: SourcingProvider | ''
+  location?: string
+  workMode?: SourcingWorkMode | ''
+  postedWithinDays?: number | ''
+  salaryOnly?: boolean
+  minSalary?: number | ''
+  salaryCurrency?: string
+  digestEnabled?: boolean
+}
+
+export function listSavedSearches() {
+  return authedRequest<SavedSearch[]>(
+    '/api/saved-searches',
+    {},
+    'Could not load your saved searches'
+  )
+}
+
+export function createSavedSearch(input: SaveSavedSearchInput) {
+  return authedRequest<SavedSearch>(
+    '/api/saved-searches',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    },
+    'Could not save that search'
+  )
+}
+
+export function updateSavedSearch(id: number, input: SaveSavedSearchInput) {
+  return authedRequest<SavedSearch>(
+    `/api/saved-searches/${id}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    },
+    'Could not update that saved search'
+  )
+}
+
+export async function deleteSavedSearch(id: number) {
+  await authedRequest<unknown>(
+    `/api/saved-searches/${id}`,
+    { method: 'DELETE' },
+    'Could not delete that saved search'
+  )
+}
+
+/**
+ * Turns one saved search's email off from the link in a digest.
+ *
+ * <p>This is the only saved-search call with no account token: the random
+ * token in the URL is the capability. It is a POST so a mail scanner that
+ * prefetches links cannot disable the email by itself; the page named in the
+ * email calls it when the person clicks.
+ */
+export async function unsubscribeFromDigest(token: string) {
+  const params = new URLSearchParams({ token })
+  const response = await safeFetch(
+    `${API_BASE_URL}/api/saved-searches/digest/unsubscribe?${params.toString()}`,
+    { method: 'POST' }
+  )
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    throw new Error(data.message || data.error || 'Could not turn off that email')
+  }
+  return data as { ok?: boolean }
+}
+
+/* -------------------------------------------------------------------------
    Writing from a report
    A cover letter and an interview sheet, both derived from a finished
    evaluation. Neither is written by a model: every claim they make is a line

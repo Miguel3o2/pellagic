@@ -426,13 +426,33 @@ public class SourcingService {
                                        boolean salaryOnly,
                                        int page,
                                        int limit) {
+        return readSince(userId, query, provider, location, workMode,
+            postedSince(postedWithinDays), minSalary, salaryCurrency, salaryOnly, page, limit);
+    }
+
+    /**
+     * The same feed read, bounded by an explicit moment instead of "the last N
+     * days". The saved-search digest uses this so "new since the last email"
+     * stays exact even when a scheduler run is late or skipped; the public feed
+     * keeps its day-based filter.
+     */
+    SourcedJobPageResponse readSince(Long userId,
+                                     String query,
+                                     String provider,
+                                     String location,
+                                     String workMode,
+                                     LocalDateTime since,
+                                     BigDecimal minSalary,
+                                     String salaryCurrency,
+                                     boolean salaryOnly,
+                                     int page,
+                                     int limit) {
         int size = clamp(limit, 1, MAX_PAGE_SIZE);
         int pageNumber = Math.max(page, 0);
         String providerFilter = normalizeProvider(provider);
         String needle = normalizeQuery(query);
         String locationFilter = normalizeLocation(location);
         String workModeFilter = normalizeWorkMode(workMode);
-        LocalDateTime since = postedSince(postedWithinDays);
         String currencyFilter = normalizeSalaryCurrency(salaryCurrency, minSalary);
         BigDecimal salaryFloor = normalizeSalaryFloor(minSalary);
 
@@ -787,7 +807,7 @@ public class SourcingService {
         return List.copyOf(result);
     }
 
-    private static String normalizeProvider(String provider) {
+    static String normalizeProvider(String provider) {
         String value = SourcingFields.trimToNull(provider);
         if (value == null) {
             return null;
@@ -800,7 +820,7 @@ public class SourcingService {
         return lower;
     }
 
-    private static String normalizeQuery(String query) {
+    static String normalizeQuery(String query) {
         String value = SourcingFields.trimToNull(query);
         if (value == null) {
             return null;
@@ -811,7 +831,7 @@ public class SourcingService {
         return "%" + value.toLowerCase(Locale.ROOT) + "%";
     }
 
-    private static String normalizeLocation(String location) {
+    static String normalizeLocation(String location) {
         String value = SourcingFields.trimToNull(location);
         if (value == null) {
             return null;
@@ -822,7 +842,7 @@ public class SourcingService {
         return "%" + value.toLowerCase(Locale.ROOT) + "%";
     }
 
-    private static String normalizeWorkMode(String workMode) {
+    static String normalizeWorkMode(String workMode) {
         String value = SourcingFields.trimToNull(workMode);
         if (value == null) {
             return null;
@@ -840,7 +860,7 @@ public class SourcingService {
      * one would silently invent an exchange rate, which this product does not
      * do, so a floor without a currency is a client error rather than a guess.
      */
-    private static String normalizeSalaryCurrency(String currency, BigDecimal minSalary) {
+    static String normalizeSalaryCurrency(String currency, BigDecimal minSalary) {
         String value = SourcingFields.trimToNull(currency);
         if (value == null) {
             if (minSalary != null && minSalary.signum() > 0) {
@@ -858,7 +878,7 @@ public class SourcingService {
         return upper;
     }
 
-    private static BigDecimal normalizeSalaryFloor(BigDecimal minSalary) {
+    static BigDecimal normalizeSalaryFloor(BigDecimal minSalary) {
         if (minSalary == null || minSalary.signum() <= 0) {
             return null;
         }
@@ -973,3 +993,4 @@ public class SourcingService {
                          int created, int updated, int deactivated) {
     }
 }
+

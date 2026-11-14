@@ -129,6 +129,11 @@ const PAGE_META: Record<string, PageMeta> = {
     description: 'Your Pelagic profile, resume versions, and application answers.',
     noindex: true,
   },
+  '/digest/unsubscribe': {
+    title: 'Unsubscribe from a saved search — Pelagic',
+    description: 'Turn off the new-role email for one saved search. The search itself stays.',
+    noindex: true,
+  },
 }
 
 function setMeta(selector: string, attributes: Record<string, string>) {

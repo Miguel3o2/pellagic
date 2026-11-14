@@ -1,12 +1,17 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import {
+  createSavedSearch,
+  deleteSavedSearch,
   getSourcedJob,
   getSourcingStatus,
+  listSavedSearches,
   listSourcedJobs,
   matchSourcedJobs,
   refreshSourcing,
   saveSourcedJob,
+  updateSavedSearch,
+  type SavedSearch,
   type SourcedJob,
   type SourcedJobDetail,
   type SourcingProvider,
@@ -144,6 +149,62 @@ function formatSalary(job: SourcedJob) {
   return job.salaryText
 }
 
+/** A saved row back into the filter shape the form and the feed use. */
+function savedFilters(search: SavedSearch): FeedFilters {
+  return {
+    query: search.query ?? '',
+    provider: (search.provider ?? '') as SourcingProvider | '',
+    location: search.location ?? '',
+    workMode: (search.workMode ?? '') as SourcingWorkMode | '',
+    postedWithinDays: search.postedWithinDays ?? '',
+    salaryOnly: search.salaryOnly,
+    minSalary: search.minSalary ?? '',
+    salaryCurrency: search.salaryCurrency ?? '',
+  }
+}
+
+/**
+ * The whole row, because an update replaces every filter rather than patching
+ * one field. Sending only the name and the digest switch would quietly clear
+ * the filters the person saved.
+ */
+function savedSearchInput(search: SavedSearch, digestEnabled: boolean) {
+  const filters = savedFilters(search)
+  return {
+    name: search.name,
+    query: filters.query,
+    provider: filters.provider,
+    location: filters.location,
+    workMode: filters.workMode,
+    postedWithinDays: filters.postedWithinDays,
+    salaryOnly: filters.salaryOnly,
+    minSalary: filters.minSalary,
+    salaryCurrency: filters.salaryCurrency,
+    digestEnabled,
+  }
+}
+
+/** A one-line reminder of what a saved search narrows, in the form's words. */
+function describeSavedSearch(search: SavedSearch) {
+  const parts: string[] = []
+  if (search.query) parts.push(`“${search.query}”`)
+  if (search.location) parts.push(search.location)
+  if (search.provider) {
+    parts.push(PROVIDERS.find((provider) => provider.value === search.provider)?.label ?? search.provider)
+  }
+  if (search.workMode) {
+    parts.push(WORK_MODES.find((mode) => mode.value === search.workMode)?.label ?? search.workMode)
+  }
+  if (search.postedWithinDays) parts.push(`posted in ${search.postedWithinDays} days`)
+  if (search.salaryOnly) parts.push('states pay')
+  if (search.minSalary) {
+    parts.push(
+      `${search.salaryCurrency ?? ''} ${search.minSalary.toLocaleString()} or more a year`.trim()
+    )
+  }
+  return parts.length > 0 ? parts.join(' · ') : 'The whole feed'
+}
+
 /**
  * The feed is not US-only, but a plain location box does not tell a person
  * where to start outside the US. These are examples, not a taxonomy: the
@@ -213,6 +274,12 @@ export default function Jobs() {
   const [rescoreSkipped, setRescoreSkipped] = useState(false)
   const [busyId, setBusyId] = useState<number | null>(null)
 
+  const [savedSearches, setSavedSearches] = useState<SavedSearch[]>([])
+  const [savedSearchName, setSavedSearchName] = useState('')
+  const [savedSearchDigest, setSavedSearchDigest] = useState(true)
+  const [savedSearchBusy, setSavedSearchBusy] = useState(false)
+  const [savedSearchError, setSavedSearchError] = useState('')
+
   const [openId, setOpenId] = useState<number | null>(null)
   const [details, setDetails] = useState<Record<number, SourcedJobDetail>>({})
   const [detailBusy, setDetailBusy] = useState<number | null>(null)
@@ -221,6 +288,7 @@ export default function Jobs() {
   useEffect(() => {
     void loadFirst(EMPTY_FILTERS)
     void loadStatus()
+    void loadSavedSearches()
     // The first read is the page load. Later reads are explicit filters or a
     // refresh from a button.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -294,6 +362,102 @@ export default function Jobs() {
         tone: 'error',
         text: error instanceof Error ? error.message : 'Could not load job search status',
       })
+    }
+  }
+
+  async function loadSavedSearches() {
+    try {
+      setSavedSearches(await listSavedSearches())
+      setSavedSearchError('')
+    } catch (error) {
+      setSavedSearchError(
+        error instanceof Error ? error.message : 'Could not load your saved searches'
+      )
+    }
+  }
+
+  /**
+   * Saves what the form currently shows, then applies it. Saving the last
+   * submitted query instead would be a different search from the one on screen
+   * whenever someone edits a field and clicks save without searching first.
+   */
+  async function saveCurrentSearch(event: FormEvent) {
+    event.preventDefault()
+    const name = savedSearchName.trim()
+    if (!name) {
+      setSavedSearchError('Give the search a name so you can recognise it later.')
+      return
+    }
+    const filters = draftFilters()
+    setSavedSearchBusy(true)
+    setSavedSearchError('')
+    try {
+      const created = await createSavedSearch({
+        name,
+        query: filters.query,
+        provider: filters.provider,
+        location: filters.location,
+        workMode: filters.workMode,
+        postedWithinDays: filters.postedWithinDays,
+        salaryOnly: filters.salaryOnly,
+        minSalary: filters.minSalary,
+        salaryCurrency: filters.salaryCurrency,
+        digestEnabled: savedSearchDigest,
+      })
+      setSavedSearches((current) => [created, ...current])
+      setSavedSearchName('')
+      setStatus({ tone: 'ok', text: `Saved “${created.name}”.` })
+      runSearch(filters)
+    } catch (error) {
+      setSavedSearchError(error instanceof Error ? error.message : 'Could not save that search')
+    } finally {
+      setSavedSearchBusy(false)
+    }
+  }
+
+  function applySavedSearch(search: SavedSearch) {
+    const filters = savedFilters(search)
+    setQueryDraft(filters.query)
+    setProviderDraft(filters.provider)
+    setLocationDraft(filters.location)
+    setWorkModeDraft(filters.workMode)
+    setDateDraft(filters.postedWithinDays)
+    setSalaryOnlyDraft(filters.salaryOnly)
+    setMinSalaryDraft(filters.minSalary)
+    setCurrencyDraft(filters.salaryCurrency)
+    runSearch(filters)
+  }
+
+  async function toggleSavedSearchDigest(search: SavedSearch) {
+    setSavedSearchBusy(true)
+    setSavedSearchError('')
+    try {
+      const updated = await updateSavedSearch(
+        search.id,
+        savedSearchInput(search, !search.digestEnabled)
+      )
+      setSavedSearches((current) => current.map((row) => (row.id === updated.id ? updated : row)))
+    } catch (error) {
+      setSavedSearchError(
+        error instanceof Error ? error.message : 'Could not change that email setting'
+      )
+    } finally {
+      setSavedSearchBusy(false)
+    }
+  }
+
+  async function removeSavedSearch(search: SavedSearch) {
+    setSavedSearchBusy(true)
+    setSavedSearchError('')
+    try {
+      await deleteSavedSearch(search.id)
+      setSavedSearches((current) => current.filter((row) => row.id !== search.id))
+    } catch (error) {
+      setSavedSearchError(
+        error instanceof Error ? error.message : 'Could not delete that saved search'
+      )
+    } finally {
+      setSavedSearchBusy(false)
     }
   }
 
@@ -729,6 +893,101 @@ export default function Jobs() {
             </div>
           ))}
         </div>
+      </section>
+
+      <section className="saved-searches" aria-labelledby="saved-searches-title">
+        <div className="saved-searches-head">
+          <div>
+            <p className="eyebrow">Saved searches</p>
+            <h2 id="saved-searches-title">Keep the searches worth repeating.</h2>
+          </div>
+          <p className="meta">
+            A saved search keeps the filters, not the results. When the email digest is enabled for
+            this deployment, Pelagic sends one email per account and only when a saved search has new
+            roles; the search itself stays either way.
+          </p>
+        </div>
+
+        <form className="saved-search-save" onSubmit={(event) => void saveCurrentSearch(event)}>
+          <label className="field">
+            <span>Name this search</span>
+            <input
+              value={savedSearchName}
+              maxLength={80}
+              placeholder={narrowed ? 'e.g. UK backend roles' : 'e.g. Everything new'}
+              onChange={(event) => setSavedSearchName(event.target.value)}
+            />
+          </label>
+          <label className="sourcing-check">
+            <input
+              type="checkbox"
+              checked={savedSearchDigest}
+              onChange={(event) => setSavedSearchDigest(event.target.checked)}
+            />
+            <span>Email me new roles</span>
+          </label>
+          <button
+            type="submit"
+            className="btn ghost"
+            disabled={savedSearchBusy || salaryFloorMissingCurrency}
+          >
+            {savedSearchBusy ? 'Saving...' : 'Save this search'}
+          </button>
+        </form>
+        <p className="meta saved-search-note">
+          Saving stores what the form currently shows and applies it to the feed.
+        </p>
+
+        {savedSearchError && (
+          <p className="status error" role="status">
+            <span>{savedSearchError}</span>
+          </p>
+        )}
+
+        {savedSearches.length > 0 && (
+          <ul className="saved-search-list">
+            {savedSearches.map((search) => (
+              <li key={search.id} className="saved-search-row">
+                <div className="saved-search-body">
+                  <p className="saved-search-name">{search.name}</p>
+                  <p className="meta">{describeSavedSearch(search)}</p>
+                  <p className="meta">
+                    {search.digestEnabled
+                      ? search.lastDigestAt
+                        ? `Email on · last sent ${formatStamp(search.lastDigestAt)}`
+                        : 'Email on · nothing sent yet'
+                      : 'Email off · the search is kept'}
+                  </p>
+                </div>
+                <div className="saved-search-actions">
+                  <button
+                    type="button"
+                    className="btn quiet sm"
+                    onClick={() => applySavedSearch(search)}
+                  >
+                    Apply
+                  </button>
+                  <button
+                    type="button"
+                    className="btn quiet sm"
+                    disabled={savedSearchBusy}
+                    onClick={() => void toggleSavedSearchDigest(search)}
+                  >
+                    {search.digestEnabled ? 'Turn email off' : 'Turn email on'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn quiet sm"
+                    disabled={savedSearchBusy}
+                    onClick={() => void removeSavedSearch(search)}
+                  >
+                    Delete
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <div className="job-search-bar">
