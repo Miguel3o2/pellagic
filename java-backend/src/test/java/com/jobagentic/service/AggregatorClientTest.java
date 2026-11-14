@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.math.BigDecimal;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
@@ -70,6 +71,7 @@ class AggregatorClientTest {
               "description": "<p>Own the warehouse.</p>",
               "category": "Data",
               "job_type": "full_time",
+              "salary": "€60,000 - €80,000 per year",
               "publication_date": "2026-11-09T08:30:00Z"
             }
           ]
@@ -107,7 +109,24 @@ class AggregatorClientTest {
               "redirect_url": "https://www.adzuna.co.uk/jobs/details/adz-1",
               "created": "2026-11-08T10:00:00Z",
               "contract_time": "full_time",
-              "category": {"label": "IT Jobs"}
+              "category": {"label": "IT Jobs"},
+              "salary_min": 65000,
+              "salary_max": 85000,
+              "salary_is_predicted": "0"
+            },
+            {
+              "id": "adz-2",
+              "title": "Platform Engineer",
+              "company": {"display_name": "Atlas"},
+              "location": {"display_name": "London"},
+              "description": "<p>Own the platform.</p>",
+              "redirect_url": "https://www.adzuna.co.uk/jobs/details/adz-2",
+              "created": "2026-11-07T10:00:00Z",
+              "contract_time": "full_time",
+              "category": {"label": "IT Jobs"},
+              "salary_min": 90000,
+              "salary_max": 110000,
+              "salary_is_predicted": "1"
             }
           ]
         }
@@ -125,7 +144,12 @@ class AggregatorClientTest {
               "description": "Run Kubernetes and Terraform.",
               "url": "https://www.careerjet.co.uk/jobad/abc123",
               "date": "2026-11-07",
-              "type": "full_time"
+              "type": "full_time",
+              "salary": "GBP 55,000 - 70,000 per year",
+              "salary_currency_code": "GBP",
+              "salary_min": 55000,
+              "salary_max": 70000,
+              "salary_type": "Y"
             }
           ]
         }
@@ -152,6 +176,7 @@ class AggregatorClientTest {
               "type": "Full-time",
               "link": "https://example.com/jobs/joob-1",
               "company": "Pulse",
+              "salary": "£50,000 - £60,000 per year",
               "updated": "2026-11-06T09:00:00Z"
             }
           ]
@@ -246,6 +271,11 @@ class AggregatorClientTest {
         assertEquals(Boolean.TRUE, job.remote());
         assertEquals(LocalDateTime.parse("2026-11-09T08:30"), job.postedAt());
         assertEquals("Own the warehouse.", job.description());
+        assertEquals("€60,000 - €80,000 per year", job.salaryText());
+        assertEquals(new BigDecimal("60000.00"), job.salaryMin());
+        assertEquals(new BigDecimal("80000.00"), job.salaryMax());
+        assertEquals("EUR", job.salaryCurrency());
+        assertEquals("YEAR", job.salaryPeriod());
     }
 
     @Test
@@ -271,7 +301,7 @@ class AggregatorClientTest {
         AdzunaClient client = new AdzunaClient(objectMapper, baseUrl, "app-id", "app-key", "", "");
         List<RawJob> jobs = client.fetch(new Board("adzuna", "gb:software-engineer:london", "Adzuna"));
 
-        assertEquals(1, jobs.size());
+        assertEquals(2, jobs.size());
         RawJob job = jobs.get(0);
         assertEquals("adz-1", job.externalId());
         assertEquals("Backend Engineer", job.title());
@@ -282,6 +312,16 @@ class AggregatorClientTest {
         assertEquals(Boolean.TRUE, job.remote());
         assertEquals(LocalDateTime.parse("2026-11-08T10:00"), job.postedAt());
         assertEquals("Build APIs with Java.", job.description());
+        assertEquals(new BigDecimal("65000.00"), job.salaryMin());
+        assertEquals(new BigDecimal("85000.00"), job.salaryMax());
+        assertEquals("GBP", job.salaryCurrency());
+        assertEquals("YEAR", job.salaryPeriod());
+
+        RawJob predicted = jobs.get(1);
+        assertEquals("adz-2", predicted.externalId());
+        assertNull(predicted.salaryMin(), "a modelled salary is not an advertised fact");
+        assertNull(predicted.salaryMax());
+        assertNull(predicted.salaryPeriod());
     }
 
     @Test
@@ -300,6 +340,11 @@ class AggregatorClientTest {
         assertNull(job.remote(), "a London posting is not guessed to be remote");
         assertEquals(LocalDateTime.parse("2026-11-07T00:00"), job.postedAt());
         assertEquals("Run Kubernetes and Terraform.", job.description());
+        assertEquals("GBP 55,000 - 70,000 per year", job.salaryText());
+        assertEquals(new BigDecimal("55000.00"), job.salaryMin());
+        assertEquals(new BigDecimal("70000.00"), job.salaryMax());
+        assertEquals("GBP", job.salaryCurrency());
+        assertEquals("YEAR", job.salaryPeriod());
     }
 
     @Test
@@ -357,6 +402,11 @@ class AggregatorClientTest {
         assertEquals(Boolean.TRUE, job.remote());
         assertEquals(LocalDateTime.parse("2026-11-06T09:00"), job.postedAt());
         assertEquals("Keep the platform reliable with Kubernetes.", job.description());
+        assertEquals("£50,000 - £60,000 per year", job.salaryText());
+        assertEquals(new BigDecimal("50000.00"), job.salaryMin());
+        assertEquals(new BigDecimal("60000.00"), job.salaryMax());
+        assertEquals("GBP", job.salaryCurrency());
+        assertEquals("YEAR", job.salaryPeriod());
     }
 
     @Test

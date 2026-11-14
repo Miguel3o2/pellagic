@@ -21,6 +21,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -332,6 +333,38 @@ class SourcingTest {
     }
 
     @Test
+    void theFeedFiltersByStatedSalaryWithinOneCurrency() throws Exception {
+        User user = createLocalUser("sourcing.salary@example.com");
+        String bearer = bearer(user);
+        insertPaidJob("greenhouse", "Paid Ranking Engineer", "GBP",
+            new BigDecimal("60000"), new BigDecimal("60000"));
+        insertPaidJob("lever", "Euro Ranking Engineer", "EUR",
+            new BigDecimal("60000"), new BigDecimal("60000"));
+        insertJob("ashby", "Unpriced Ranking Engineer", "Ranking.");
+
+        mockMvc.perform(get("/api/sourcing/jobs")
+                .header("Authorization", bearer)
+                .param("minSalary", "55000")
+                .param("salaryCurrency", "GBP"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(1))
+            .andExpect(jsonPath("$.items[0].title").value("Paid Ranking Engineer"))
+            .andExpect(jsonPath("$.items[0].salaryCurrency").value("GBP"))
+            .andExpect(jsonPath("$.items[0].salaryAnnualMin").value(60000.0));
+
+        mockMvc.perform(get("/api/sourcing/jobs")
+                .header("Authorization", bearer)
+                .param("salaryOnly", "true"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(2));
+
+        mockMvc.perform(get("/api/sourcing/jobs")
+                .header("Authorization", bearer)
+                .param("minSalary", "55000"))
+            .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void aMissingPostingIsNotFoundRatherThanSilentlyEmpty() throws Exception {
         User user = createLocalUser("sourcing.missing@example.com");
         mockMvc.perform(get("/api/sourcing/jobs/999999")
@@ -341,6 +374,39 @@ class SourcingTest {
 
     private SourcedJob insertJob(String provider, String title, String description) {
         return insertJob(provider, title, description, LocalDateTime.now());
+    }
+
+    /** A posting with a stated annual range, so the salary filter has a fact to read. */
+    private SourcedJob insertPaidJob(String provider,
+                                     String title,
+                                     String currency,
+                                     BigDecimal min,
+                                     BigDecimal max) {
+        LocalDateTime now = LocalDateTime.now();
+        String externalId = UUID.randomUUID().toString();
+        return sourcedJobRepository.save(SourcedJob.builder()
+            .provider(provider)
+            .externalId(externalId)
+            .board("test-board")
+            .company("Acme")
+            .title(title)
+            .location("Remote")
+            .jobUrl("https://example.com/jobs/" + externalId)
+            .description("Ranking.")
+            .department("Engineering")
+            .employmentType("Full-time")
+            .remote(true)
+            .salaryMin(min)
+            .salaryMax(max)
+            .salaryCurrency(currency)
+            .salaryPeriod("YEAR")
+            .salaryAnnualMin(min)
+            .salaryAnnualMax(max)
+            .postedAt(now)
+            .firstSeenAt(now)
+            .lastSeenAt(now)
+            .active(true)
+            .build());
     }
 
     private SourcedJob insertJob(String provider, String title, String description, LocalDateTime postedAt) {

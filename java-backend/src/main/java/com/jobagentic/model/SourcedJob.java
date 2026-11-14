@@ -16,6 +16,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 /**
@@ -80,6 +81,38 @@ public class SourcedJob {
 
     @Column(name = "employment_type", length = 64)
     private String employmentType;
+
+    /**
+     * The provider's own salary sentence, kept verbatim for display. A posting
+     * that says "Competitive" keeps that word rather than a made-up number.
+     */
+    @Column(name = "salary_text", length = 255)
+    private String salaryText;
+
+    /** Amounts in the currency and period the provider stated. */
+    @Column(name = "salary_min", precision = 12, scale = 2)
+    private BigDecimal salaryMin;
+
+    @Column(name = "salary_max", precision = 12, scale = 2)
+    private BigDecimal salaryMax;
+
+    @Column(name = "salary_currency", length = 3)
+    private String salaryCurrency;
+
+    /** YEAR, MONTH, WEEK, DAY or HOUR; null when the board did not say. */
+    @Column(name = "salary_period", length = 16)
+    private String salaryPeriod;
+
+    /**
+     * The stated range converted to a year for comparison only. It is null when
+     * the period is unknown, and it is never a currency conversion: a GBP row
+     * is only compared with a GBP filter.
+     */
+    @Column(name = "salary_annual_min", precision = 14, scale = 2)
+    private BigDecimal salaryAnnualMin;
+
+    @Column(name = "salary_annual_max", precision = 14, scale = 2)
+    private BigDecimal salaryAnnualMax;
 
     /** Null when the board does not say; false is a real "on-site" answer. */
     @Column(name = "remote")

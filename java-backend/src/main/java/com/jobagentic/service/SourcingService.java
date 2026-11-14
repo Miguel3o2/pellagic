@@ -37,6 +37,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -375,6 +377,15 @@ public class SourcingService {
                 if (item.postedAt() != null) {
                     row.setPostedAt(item.postedAt());
                 }
+                // Salary is a fact from the latest read, so a board that stops
+                // publishing pay clears it rather than leaving a stale range.
+                row.setSalaryText(limit(item.salaryText(), 255));
+                row.setSalaryMin(item.salaryMin());
+                row.setSalaryMax(item.salaryMax());
+                row.setSalaryCurrency(limit(item.salaryCurrency(), 3));
+                row.setSalaryPeriod(limit(item.salaryPeriod(), 16));
+                row.setSalaryAnnualMin(annualize(item.salaryMin(), item.salaryPeriod()));
+                row.setSalaryAnnualMax(annualize(item.salaryMax(), item.salaryPeriod()));
                 row.setLastSeenAt(now);
                 row.setActive(true);
                 sourcedJobs.save(row);
@@ -410,6 +421,9 @@ public class SourcingService {
                                        String location,
                                        String workMode,
                                        Integer postedWithinDays,
+                                       BigDecimal minSalary,
+                                       String salaryCurrency,
+                                       boolean salaryOnly,
                                        int page,
                                        int limit) {
         int size = clamp(limit, 1, MAX_PAGE_SIZE);
@@ -419,12 +433,16 @@ public class SourcingService {
         String locationFilter = normalizeLocation(location);
         String workModeFilter = normalizeWorkMode(workMode);
         LocalDateTime since = postedSince(postedWithinDays);
+        String currencyFilter = normalizeSalaryCurrency(salaryCurrency, minSalary);
+        BigDecimal salaryFloor = normalizeSalaryFloor(minSalary);
 
         List<SourcedJob> rows = sourcedJobs.search(
             providerFilter, needle, locationFilter, workModeFilter, since,
+            salaryOnly, salaryFloor, currencyFilter,
             PageRequest.of(pageNumber, size));
         long total = sourcedJobs.countSearch(
-            providerFilter, needle, locationFilter, workModeFilter, since);
+            providerFilter, needle, locationFilter, workModeFilter, since,
+            salaryOnly, salaryFloor, currencyFilter);
         Map<Long, SourcedJobMatch> decisions = decisionsFor(userId, rows);
         Map<String, Long> trackedByUrl = trackedByUrl(userId, rows);
 
@@ -705,6 +723,13 @@ public class SourcingService {
             .employmentType(job.getEmploymentType())
             .remote(job.getRemote())
             .workMode(workMode(job))
+            .salaryText(job.getSalaryText())
+            .salaryMin(job.getSalaryMin())
+            .salaryMax(job.getSalaryMax())
+            .salaryCurrency(job.getSalaryCurrency())
+            .salaryPeriod(job.getSalaryPeriod())
+            .salaryAnnualMin(job.getSalaryAnnualMin())
+            .salaryAnnualMax(job.getSalaryAnnualMax())
             .postedAt(iso(job.getPostedAt()))
             .firstSeenAt(iso(job.getFirstSeenAt()))
             .lastSeenAt(iso(job.getLastSeenAt()))
@@ -808,6 +833,62 @@ public class SourcingService {
                 + "\". Expected REMOTE, HYBRID or ONSITE.");
         }
         return upper;
+    }
+
+    /**
+     * A salary filter must name its currency. Comparing a GBP figure with a EUR
+     * one would silently invent an exchange rate, which this product does not
+     * do, so a floor without a currency is a client error rather than a guess.
+     */
+    private static String normalizeSalaryCurrency(String currency, BigDecimal minSalary) {
+        String value = SourcingFields.trimToNull(currency);
+        if (value == null) {
+            if (minSalary != null && minSalary.signum() > 0) {
+                throw new IllegalArgumentException(
+                    "Choose a currency for the minimum salary filter; Pelagic does not convert pay "
+                        + "between currencies.");
+            }
+            return null;
+        }
+        String upper = value.toUpperCase(Locale.ROOT);
+        if (!upper.matches("[A-Z]{3}")) {
+            throw new IllegalArgumentException("Unknown salary currency \"" + value
+                + "\". Use a three-letter ISO code such as GBP or EUR.");
+        }
+        return upper;
+    }
+
+    private static BigDecimal normalizeSalaryFloor(BigDecimal minSalary) {
+        if (minSalary == null || minSalary.signum() <= 0) {
+            return null;
+        }
+        if (minSalary.compareTo(new BigDecimal("100000000")) > 0) {
+            throw new IllegalArgumentException("Minimum salary is too large.");
+        }
+        return minSalary.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    /**
+     * The stated amount as a yearly figure, for comparison only. The factors
+     * are the conventional full-time year, not a claim about a particular
+     * contract: 12 months, 52 weeks, 260 days or 2,080 hours.
+     */
+    private static BigDecimal annualize(BigDecimal amount, String period) {
+        if (amount == null || period == null) {
+            return null;
+        }
+        BigDecimal multiplier = switch (period) {
+            case "YEAR" -> BigDecimal.ONE;
+            case "MONTH" -> BigDecimal.valueOf(12);
+            case "WEEK" -> BigDecimal.valueOf(52);
+            case "DAY" -> BigDecimal.valueOf(260);
+            case "HOUR" -> BigDecimal.valueOf(2080);
+            default -> null;
+        };
+        if (multiplier == null) {
+            return null;
+        }
+        return amount.multiply(multiplier).setScale(2, RoundingMode.HALF_UP);
     }
 
     private static LocalDateTime postedSince(Integer postedWithinDays) {

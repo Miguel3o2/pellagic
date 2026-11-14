@@ -107,6 +107,9 @@ public class JoobleClient implements BoardClient {
             Boolean remote = SourcingFields.remoteFromText(jobLocation);
             LocalDateTime postedAt = SourcingFields.parseDate(SourcingFields.text(job, "updated"));
 
+            String salaryText = SourcingFields.trimToNull(SourcingFields.text(job, "salary"));
+            SourcingFields.Salary salary = SourcingFields.parseSalaryText(salaryText);
+
             jobs.add(new RawJob(
                 externalId,
                 company,
@@ -117,7 +120,12 @@ public class JoobleClient implements BoardClient {
                 null,
                 employmentType,
                 remote,
-                postedAt
+                postedAt,
+                salaryText,
+                salary.min(),
+                salary.max(),
+                salary.currency(),
+                salary.period()
             ));
         }
         return jobs;

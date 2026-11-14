@@ -1,5 +1,6 @@
 package com.jobagentic.service;
 
+import com.jobagentic.dto.SourcedJobPageResponse;
 import com.jobagentic.model.SourcedJob;
 import com.jobagentic.repository.SourcedJobRepository;
 import com.jobagentic.service.sourcing.Board;
@@ -9,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
@@ -17,6 +19,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -147,5 +150,49 @@ class SourcingServiceTest {
         assertEquals(0, outcome.deactivated(), "another saved search still returns it");
         assertTrue(sourcedJobRepository.findByProviderAndExternalId("jooble", externalId)
             .orElseThrow().isActive());
+    }
+
+    @Test
+    void salaryIsAnnualisedFromTheStatedPeriodAndFilteredOnlyWithinItsCurrency() {
+        String token = "test-" + UUID.randomUUID();
+        Board board = new Board("lever", token, "Acme");
+        String externalId = "salary-" + UUID.randomUUID();
+        String title = "Salary Probe " + token;
+        RawJob job = new RawJob(externalId, "Acme", title,
+            "London", "https://example.com/jobs/" + externalId, "Ranking and Python.",
+            "Engineering", "Full-time", false, null,
+            "£4,000 per month",
+            new BigDecimal("4000.00"), new BigDecimal("4000.00"), "GBP", "MONTH");
+
+        sourcingService.applyBoard(board, List.of(job));
+
+        SourcedJob stored = sourcedJobRepository
+            .findByProviderAndExternalId("lever", externalId).orElseThrow();
+        assertEquals("GBP", stored.getSalaryCurrency());
+        assertEquals("MONTH", stored.getSalaryPeriod());
+        assertEquals(new BigDecimal("48000.00"), stored.getSalaryAnnualMin(),
+            "a monthly range is multiplied by 12, not converted");
+        assertEquals(new BigDecimal("48000.00"), stored.getSalaryAnnualMax());
+
+        SourcedJobPageResponse inPounds = sourcingService.list(
+            999_999L, token, null, null, null, null,
+            new BigDecimal("47000"), "GBP", false, 0, 20);
+        assertEquals(1, inPounds.getTotal());
+        assertEquals(stored.getId(), inPounds.getItems().get(0).getId());
+        assertEquals(new BigDecimal("48000.00"),
+            inPounds.getItems().get(0).getSalaryAnnualMin());
+
+        SourcedJobPageResponse inEuros = sourcingService.list(
+            999_999L, token, null, null, null, null,
+            new BigDecimal("47000"), "EUR", false, 0, 20);
+        assertEquals(0, inEuros.getTotal(),
+            "a GBP range must not satisfy a EUR filter");
+    }
+
+    @Test
+    void aSalaryFloorWithoutACurrencyIsRejectedRatherThanComparedAcrossCurrencies() {
+        assertThrows(IllegalArgumentException.class,
+            () -> sourcingService.list(999_999L, null, null, null, null, null,
+                new BigDecimal("50000"), "", false, 0, 20));
     }
 }

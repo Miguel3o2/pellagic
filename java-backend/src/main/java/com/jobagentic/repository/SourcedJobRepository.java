@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -48,6 +49,13 @@ public interface SourcedJobRepository extends JpaRepository<SourcedJob, Long> {
                or (:workMode = 'ONSITE' and j.remote = false
                    and (j.location is null or lower(j.location) not like '%hybrid%')))
           and (:since is null or coalesce(j.postedAt, j.firstSeenAt) >= :since)
+          and (:salaryOnly = false
+               or j.salaryText is not null
+               or j.salaryMin is not null
+               or j.salaryMax is not null)
+          and (:minSalary is null
+               or (j.salaryCurrency = :salaryCurrency
+                   and coalesce(j.salaryAnnualMax, j.salaryAnnualMin) >= :minSalary))
         order by coalesce(j.postedAt, j.firstSeenAt) desc, j.id desc
         """)
     List<SourcedJob> search(@Param("provider") String provider,
@@ -55,6 +63,9 @@ public interface SourcedJobRepository extends JpaRepository<SourcedJob, Long> {
                             @Param("location") String location,
                             @Param("workMode") String workMode,
                             @Param("since") LocalDateTime since,
+                            @Param("salaryOnly") boolean salaryOnly,
+                            @Param("minSalary") BigDecimal minSalary,
+                            @Param("salaryCurrency") String salaryCurrency,
                             Pageable pageable);
 
     @Query("""
@@ -72,12 +83,22 @@ public interface SourcedJobRepository extends JpaRepository<SourcedJob, Long> {
                or (:workMode = 'ONSITE' and j.remote = false
                    and (j.location is null or lower(j.location) not like '%hybrid%')))
           and (:since is null or coalesce(j.postedAt, j.firstSeenAt) >= :since)
+          and (:salaryOnly = false
+               or j.salaryText is not null
+               or j.salaryMin is not null
+               or j.salaryMax is not null)
+          and (:minSalary is null
+               or (j.salaryCurrency = :salaryCurrency
+                   and coalesce(j.salaryAnnualMax, j.salaryAnnualMin) >= :minSalary))
         """)
     long countSearch(@Param("provider") String provider,
                      @Param("q") String q,
                      @Param("location") String location,
                      @Param("workMode") String workMode,
-                     @Param("since") LocalDateTime since);
+                     @Param("since") LocalDateTime since,
+                     @Param("salaryOnly") boolean salaryOnly,
+                     @Param("minSalary") BigDecimal minSalary,
+                     @Param("salaryCurrency") String salaryCurrency);
 
     /**
      * Active postings this account has never made a decision about. A decision

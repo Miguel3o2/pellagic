@@ -76,6 +76,12 @@ public class RemotiveClient implements BoardClient {
             LocalDateTime postedAt = SourcingFields.parseDate(
                 SourcingFields.text(job, "publication_date"));
 
+            // Remotive's salary is a sentence, often without a period ("$35,3k-
+            // $52k"). It is shown as written; the numbers only become filterable
+            // when the sentence names both a currency and a pay period.
+            String salaryText = SourcingFields.trimToNull(SourcingFields.text(job, "salary"));
+            SourcingFields.Salary salary = SourcingFields.parseSalaryText(salaryText);
+
             result.add(new RawJob(
                 externalId,
                 company,
@@ -86,7 +92,12 @@ public class RemotiveClient implements BoardClient {
                 department,
                 employmentType,
                 Boolean.TRUE,
-                postedAt
+                postedAt,
+                salaryText,
+                salary.min(),
+                salary.max(),
+                salary.currency(),
+                salary.period()
             ));
         }
         return result;

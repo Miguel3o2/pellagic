@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.math.BigDecimal;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -72,7 +73,14 @@ class SourcingClientTest {
               "commitment": "Full-time"
             },
             "createdAt": 1791566108174,
-            "workplaceType": "remote"
+            "workplaceType": "remote",
+            "salaryRange": {
+              "min": 120000,
+              "max": 160000,
+              "currency": "USD",
+              "interval": "per-year-salary"
+            },
+            "salaryDescriptionPlain": "The base range is $120,000 - $160,000 per year."
           }
         ]
         """;
@@ -92,7 +100,27 @@ class SourcingClientTest {
               "isListed": true,
               "isRemote": true,
               "workplaceType": "Remote",
-              "publishedAt": "2026-03-12T16:38:15.322+00:00"
+              "publishedAt": "2026-03-12T16:38:15.322+00:00",
+              "compensation": {
+                "compensationTierSummary": "$150K - $200K Offers Equity",
+                "scrapeableCompensationSalarySummary": "$150K - $200K",
+                "summaryComponents": [
+                  {
+                    "compensationType": "Salary",
+                    "interval": "1 YEAR",
+                    "currencyCode": "USD",
+                    "minValue": 150000,
+                    "maxValue": 200000
+                  },
+                  {
+                    "compensationType": "EquityPercentage",
+                    "interval": "NONE",
+                    "currencyCode": null,
+                    "minValue": null,
+                    "maxValue": null
+                  }
+                ]
+              }
             },
             {
               "id": "ash-2",
@@ -177,6 +205,11 @@ class SourcingClientTest {
         assertEquals(Boolean.TRUE, job.remote());
         assertNotNull(job.postedAt());
         assertEquals("Own ranking. Python and SQL.", job.description());
+        assertEquals(new BigDecimal("120000.00"), job.salaryMin());
+        assertEquals(new BigDecimal("160000.00"), job.salaryMax());
+        assertEquals("USD", job.salaryCurrency());
+        assertEquals("YEAR", job.salaryPeriod());
+        assertEquals("The base range is $120,000 - $160,000 per year.", job.salaryText());
     }
 
     @Test
@@ -193,6 +226,11 @@ class SourcingClientTest {
         assertEquals("Full-time", job.employmentType());
         assertEquals(Boolean.TRUE, job.remote());
         assertEquals("2026-03-12T16:38:15.322", job.postedAt().toString());
+        assertEquals(new BigDecimal("150000.00"), job.salaryMin());
+        assertEquals(new BigDecimal("200000.00"), job.salaryMax());
+        assertEquals("USD", job.salaryCurrency());
+        assertEquals("YEAR", job.salaryPeriod());
+        assertEquals("$150K - $200K", job.salaryText());
     }
 
     @Test

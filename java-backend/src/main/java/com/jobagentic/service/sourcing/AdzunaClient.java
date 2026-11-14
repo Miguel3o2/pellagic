@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -13,6 +14,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 /**
  * Adzuna's licensed job-search API.
@@ -29,6 +32,42 @@ import java.util.List;
 public class AdzunaClient implements BoardClient {
 
     private static final int PAGE_SIZE = 50;
+
+    /**
+     * Adzuna returns amounts in the country's own currency but does not send
+     * the code. This maps the country the saved search already names, so no
+     * conversion is ever implied. An unknown country leaves the currency null
+     * and the amount out of the filter.
+     */
+    private static final Map<String, String> COUNTRY_CURRENCY = Map.ofEntries(
+        Map.entry("gb", "GBP"),
+        Map.entry("us", "USD"),
+        Map.entry("ca", "CAD"),
+        Map.entry("au", "AUD"),
+        Map.entry("nz", "NZD"),
+        Map.entry("in", "INR"),
+        Map.entry("sg", "SGD"),
+        Map.entry("ch", "CHF"),
+        Map.entry("za", "ZAR"),
+        Map.entry("br", "BRL"),
+        Map.entry("mx", "MXN"),
+        Map.entry("pl", "PLN"),
+        Map.entry("jp", "JPY"),
+        Map.entry("ae", "AED"),
+        Map.entry("sa", "SAR"),
+        Map.entry("qa", "QAR"),
+        Map.entry("de", "EUR"),
+        Map.entry("nl", "EUR"),
+        Map.entry("fr", "EUR"),
+        Map.entry("es", "EUR"),
+        Map.entry("it", "EUR"),
+        Map.entry("at", "EUR"),
+        Map.entry("be", "EUR"),
+        Map.entry("ie", "EUR"),
+        Map.entry("pt", "EUR"),
+        Map.entry("fi", "EUR"),
+        Map.entry("gr", "EUR")
+    );
 
     private final ObjectMapper objectMapper;
     private final String baseUrl;
@@ -121,6 +160,20 @@ public class AdzunaClient implements BoardClient {
             Boolean remote = SourcingFields.remoteFromText(location);
             LocalDateTime postedAt = SourcingFields.parseDate(SourcingFields.text(job, "created"));
 
+            // Adzuna flags modelled pay with salary_is_predicted. The filter is
+            // only allowed to use a range the advertiser actually stated.
+            boolean predicted = SourcingFields.truthy(job.path("salary_is_predicted"));
+            BigDecimal salaryMin = predicted ? null : SourcingFields.money(job, "salary_min");
+            BigDecimal salaryMax = predicted ? null : SourcingFields.money(job, "salary_max");
+            String salaryCurrency = COUNTRY_CURRENCY.get(country.toLowerCase(Locale.ROOT));
+            String salaryPeriod = salaryMin == null && salaryMax == null ? null : "YEAR";
+            if (salaryCurrency == null) {
+                // Without a currency the numbers cannot be compared honestly.
+                salaryMin = null;
+                salaryMax = null;
+                salaryPeriod = null;
+            }
+
             jobs.add(new RawJob(
                 externalId,
                 company,
@@ -131,7 +184,12 @@ public class AdzunaClient implements BoardClient {
                 department,
                 employmentType,
                 remote,
-                postedAt
+                postedAt,
+                null,
+                salaryMin,
+                salaryMax,
+                salaryCurrency,
+                salaryPeriod
             ));
         }
         return jobs;

@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.LocalDateTime;
@@ -79,6 +80,34 @@ public class LeverClient implements BoardClient {
             Boolean remote = SourcingFields.remote(
                 SourcingFields.text(job, "workplaceType"), null);
 
+            // Lever publishes a real salaryRange when the employer fills one in.
+            // The interval decides whether the numbers can be annualised; a
+            // one-time bonus is not a salary and is left out of the filter.
+            JsonNode range = job.path("salaryRange");
+            String salaryText = SourcingFields.trimToNull(
+                SourcingFields.text(job, "salaryDescriptionPlain"));
+            BigDecimal salaryMin = SourcingFields.money(range, "min");
+            BigDecimal salaryMax = SourcingFields.money(range, "max");
+            String salaryCurrency = SourcingFields.currencyCode(
+                SourcingFields.text(range, "currency"));
+            String salaryPeriod = SourcingFields.salaryPeriod(
+                SourcingFields.text(range, "interval"));
+            if (salaryMin == null && salaryMax == null) {
+                SourcingFields.Salary parsed = SourcingFields.parseSalaryText(salaryText);
+                salaryMin = parsed.min();
+                salaryMax = parsed.max();
+                if (salaryCurrency == null) {
+                    salaryCurrency = parsed.currency();
+                }
+                if (salaryPeriod == null) {
+                    salaryPeriod = parsed.period();
+                }
+            }
+            if (salaryCurrency == null || salaryPeriod == null) {
+                salaryMin = null;
+                salaryMax = null;
+            }
+
             result.add(new RawJob(
                 externalId,
                 board.company(),
@@ -89,7 +118,12 @@ public class LeverClient implements BoardClient {
                 department,
                 employmentType,
                 remote,
-                postedAt
+                postedAt,
+                salaryText,
+                salaryMin,
+                salaryMax,
+                salaryCurrency,
+                salaryPeriod
             ));
         }
         return result;

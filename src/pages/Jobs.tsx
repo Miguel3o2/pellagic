@@ -10,6 +10,7 @@ import {
   type SourcedJob,
   type SourcedJobDetail,
   type SourcingProvider,
+  type SourcingSalaryPeriod,
   type SourcingStatus,
   type SourcingWorkMode,
 } from '../lib/api'
@@ -51,6 +52,97 @@ const DATE_WINDOWS: Array<{ value: number | ''; label: string }> = [
   { value: 30, label: 'Last 30 days' },
   { value: 90, label: 'Last 90 days' },
 ]
+
+/**
+ * The currencies this feed can honestly filter by. The list is short on
+ * purpose: it names the places the configured boards cover, not every ISO
+ * code. There is no conversion between them, so a filter is a currency plus
+ * an annual figure, never a single "salary" number.
+ */
+const SALARY_CURRENCIES: Array<{ value: string; label: string }> = [
+  { value: 'GBP', label: 'GBP (£)' },
+  { value: 'EUR', label: 'EUR (€)' },
+  { value: 'USD', label: 'USD ($)' },
+  { value: 'INR', label: 'INR (₹)' },
+  { value: 'AED', label: 'AED' },
+  { value: 'SAR', label: 'SAR' },
+  { value: 'QAR', label: 'QAR' },
+  { value: 'CAD', label: 'CAD (C$)' },
+  { value: 'AUD', label: 'AUD (A$)' },
+  { value: 'SGD', label: 'SGD (S$)' },
+  { value: 'CHF', label: 'CHF' },
+  { value: 'PLN', label: 'PLN' },
+  { value: 'ZAR', label: 'ZAR' },
+]
+
+const PERIOD_LABELS: Record<SourcingSalaryPeriod, string> = {
+  YEAR: 'a year',
+  MONTH: 'a month',
+  WEEK: 'a week',
+  DAY: 'a day',
+  HOUR: 'an hour',
+}
+
+/** The filters the feed is currently showing, as one object. */
+interface FeedFilters {
+  query: string
+  provider: SourcingProvider | ''
+  location: string
+  workMode: SourcingWorkMode | ''
+  postedWithinDays: number | ''
+  salaryOnly: boolean
+  minSalary: number | ''
+  salaryCurrency: string
+}
+
+const EMPTY_FILTERS: FeedFilters = {
+  query: '',
+  provider: '',
+  location: '',
+  workMode: '',
+  postedWithinDays: '',
+  salaryOnly: false,
+  minSalary: '',
+  salaryCurrency: '',
+}
+
+function formatMoney(amount: number, currency: string | null) {
+  try {
+    return new Intl.NumberFormat(undefined, {
+      style: currency ? 'currency' : 'decimal',
+      currency: currency ?? undefined,
+      maximumFractionDigits: 0,
+    }).format(amount)
+  } catch {
+    // An unknown three-letter code is still worth showing; Intl refuses it.
+    return `${currency ?? ''} ${Math.round(amount).toLocaleString()}`.trim()
+  }
+}
+
+/**
+ * The card shows the compact range the provider stated, because a provider's
+ * prose can run to a paragraph. The prose is not lost: the detail panel prints
+ * it verbatim. Numbers are only formatted when the provider gave a structured
+ * range, and the period is stated so a monthly figure is never read as annual.
+ */
+function formatSalary(job: SourcedJob) {
+  const period = job.salaryPeriod ? ` ${PERIOD_LABELS[job.salaryPeriod]}` : ''
+  if (job.salaryMin != null && job.salaryMax != null) {
+    return job.salaryMin === job.salaryMax
+      ? `${formatMoney(job.salaryMin, job.salaryCurrency)}${period}`
+      : `${formatMoney(job.salaryMin, job.salaryCurrency)} – ${formatMoney(
+          job.salaryMax,
+          job.salaryCurrency
+        )}${period}`
+  }
+  if (job.salaryMin != null) {
+    return `From ${formatMoney(job.salaryMin, job.salaryCurrency)}${period}`
+  }
+  if (job.salaryMax != null) {
+    return `Up to ${formatMoney(job.salaryMax, job.salaryCurrency)}${period}`
+  }
+  return job.salaryText
+}
 
 /**
  * The feed is not US-only, but a plain location box does not tell a person
@@ -107,11 +199,10 @@ export default function Jobs() {
   const [locationDraft, setLocationDraft] = useState('')
   const [workModeDraft, setWorkModeDraft] = useState<SourcingWorkMode | ''>('')
   const [dateDraft, setDateDraft] = useState<number | ''>('')
-  const [appliedQuery, setAppliedQuery] = useState('')
-  const [appliedProvider, setAppliedProvider] = useState<SourcingProvider | ''>('')
-  const [appliedLocation, setAppliedLocation] = useState('')
-  const [appliedWorkMode, setAppliedWorkMode] = useState<SourcingWorkMode | ''>('')
-  const [appliedDate, setAppliedDate] = useState<number | ''>('')
+  const [salaryOnlyDraft, setSalaryOnlyDraft] = useState(false)
+  const [minSalaryDraft, setMinSalaryDraft] = useState<number | ''>('')
+  const [currencyDraft, setCurrencyDraft] = useState('')
+  const [applied, setApplied] = useState<FeedFilters>(EMPTY_FILTERS)
 
   const [status, setStatus] = useState<Note | null>(null)
   const [sourcingStatus, setSourcingStatus] = useState<SourcingStatus | null>(null)
@@ -128,29 +219,26 @@ export default function Jobs() {
   const [detailErrors, setDetailErrors] = useState<Record<number, string>>({})
 
   useEffect(() => {
-    void loadFirst('', '', '', '', '')
+    void loadFirst(EMPTY_FILTERS)
     void loadStatus()
     // The first read is the page load. Later reads are explicit filters or a
     // refresh from a button.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  async function loadFirst(
-    query: string,
-    provider: SourcingProvider | '',
-    location: string,
-    workMode: SourcingWorkMode | '',
-    postedWithinDays: number | ''
-  ) {
+  async function loadFirst(filters: FeedFilters) {
     setLoading(true)
     setLoadError('')
     try {
       const data = await listSourcedJobs({
-        q: query,
-        provider,
-        location,
-        workMode,
-        postedWithinDays,
+        q: filters.query,
+        provider: filters.provider,
+        location: filters.location,
+        workMode: filters.workMode,
+        postedWithinDays: filters.postedWithinDays,
+        salaryOnly: filters.salaryOnly,
+        minSalary: filters.minSalary,
+        salaryCurrency: filters.salaryCurrency,
         page: 0,
         limit: PAGE_SIZE,
       })
@@ -170,11 +258,14 @@ export default function Jobs() {
     try {
       const next = page + 1
       const data = await listSourcedJobs({
-        q: appliedQuery,
-        provider: appliedProvider,
-        location: appliedLocation,
-        workMode: appliedWorkMode,
-        postedWithinDays: appliedDate,
+        q: applied.query,
+        provider: applied.provider,
+        location: applied.location,
+        workMode: applied.workMode,
+        postedWithinDays: applied.postedWithinDays,
+        salaryOnly: applied.salaryOnly,
+        minSalary: applied.minSalary,
+        salaryCurrency: applied.salaryCurrency,
         page: next,
         limit: PAGE_SIZE,
       })
@@ -206,29 +297,38 @@ export default function Jobs() {
     }
   }
 
+  /**
+   * The form's current values, so a region chip keeps a typed query rather than
+   * discarding it, and so a submit never reads a stale copy of the drafts.
+   */
+  function draftFilters(overrides: Partial<FeedFilters> = {}): FeedFilters {
+    return {
+      query: queryDraft.trim(),
+      provider: providerDraft,
+      location: locationDraft.trim(),
+      workMode: workModeDraft,
+      postedWithinDays: dateDraft,
+      salaryOnly: salaryOnlyDraft,
+      minSalary: minSalaryDraft,
+      salaryCurrency: currencyDraft,
+      ...overrides,
+    }
+  }
+
+  function runSearch(next: FeedFilters) {
+    setApplied(next)
+    setOpenId(null)
+    void loadFirst(next)
+  }
+
   function applyFilters(event: FormEvent) {
     event.preventDefault()
-    const query = queryDraft.trim()
-    const location = locationDraft.trim()
-    setAppliedQuery(query)
-    setAppliedProvider(providerDraft)
-    setAppliedLocation(location)
-    setAppliedWorkMode(workModeDraft)
-    setAppliedDate(dateDraft)
-    setOpenId(null)
-    void loadFirst(query, providerDraft, location, workModeDraft, dateDraft)
+    runSearch(draftFilters())
   }
 
   function searchPlace(place: string) {
-    const query = queryDraft.trim()
     setLocationDraft(place)
-    setAppliedQuery(query)
-    setAppliedProvider(providerDraft)
-    setAppliedLocation(place)
-    setAppliedWorkMode(workModeDraft)
-    setAppliedDate(dateDraft)
-    setOpenId(null)
-    void loadFirst(query, providerDraft, place, workModeDraft, dateDraft)
+    runSearch(draftFilters({ location: place }))
   }
 
   function clearFilters() {
@@ -237,13 +337,10 @@ export default function Jobs() {
     setLocationDraft('')
     setWorkModeDraft('')
     setDateDraft('')
-    setAppliedQuery('')
-    setAppliedProvider('')
-    setAppliedLocation('')
-    setAppliedWorkMode('')
-    setAppliedDate('')
-    setOpenId(null)
-    void loadFirst('', '', '', '', '')
+    setSalaryOnlyDraft(false)
+    setMinSalaryDraft('')
+    setCurrencyDraft('')
+    runSearch(EMPTY_FILTERS)
   }
 
   async function refreshBoards() {
@@ -275,7 +372,7 @@ export default function Jobs() {
               `${result.jobsDeactivated} no longer listed.`,
       })
       await Promise.all([
-        loadFirst(appliedQuery, appliedProvider, appliedLocation, appliedWorkMode, appliedDate),
+        loadFirst(applied),
         loadStatus(),
       ])
     } catch (error) {
@@ -318,7 +415,7 @@ export default function Jobs() {
               `${result.failed ? `, ${result.failed} failed` : ''}.`,
       })
       await Promise.all([
-        loadFirst(appliedQuery, appliedProvider, appliedLocation, appliedWorkMode, appliedDate),
+        loadFirst(applied),
         loadStatus(),
       ])
     } catch (error) {
@@ -400,11 +497,19 @@ export default function Jobs() {
   // an empty feed. The status count is what distinguishes them.
   const feedEmpty = (sourcingStatus?.activeJobs ?? total) === 0
   const narrowed =
-    appliedQuery !== '' ||
-    appliedProvider !== '' ||
-    appliedLocation !== '' ||
-    appliedWorkMode !== '' ||
-    appliedDate !== ''
+    applied.query !== '' ||
+    applied.provider !== '' ||
+    applied.location !== '' ||
+    applied.workMode !== '' ||
+    applied.postedWithinDays !== '' ||
+    applied.salaryOnly ||
+    applied.minSalary !== '' ||
+    applied.salaryCurrency !== ''
+
+  // A floor without a currency would mean comparing pounds with euros. The
+  // server refuses it, so the form refuses it too and says why.
+  const salaryFloorMissingCurrency =
+    minSalaryDraft !== '' && Number(minSalaryDraft) > 0 && currencyDraft === ''
 
   return (
     <div className="page jobs-page">
@@ -484,7 +589,16 @@ export default function Jobs() {
               ))}
             </select>
           </label>
-          <button type="submit" className="btn job-search-submit" disabled={loading}>
+          <button
+            type="submit"
+            className="btn job-search-submit"
+            disabled={loading || salaryFloorMissingCurrency}
+            title={
+              salaryFloorMissingCurrency
+                ? 'Choose a currency for the minimum salary filter'
+                : undefined
+            }
+          >
             {loading ? 'Searching...' : 'Search jobs'}
           </button>
         </div>
@@ -520,6 +634,46 @@ export default function Jobs() {
                 ))}
               </select>
             </label>
+            <label className="field">
+              <span>Pay currency</span>
+              <select
+                value={currencyDraft}
+                onChange={(event) => setCurrencyDraft(event.target.value)}
+              >
+                <option value="">Any currency</option>
+                {SALARY_CURRENCIES.map((currency) => (
+                  <option key={currency.value} value={currency.value}>
+                    {currency.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Minimum pay a year</span>
+              <input
+                type="number"
+                min={0}
+                step={1000}
+                inputMode="numeric"
+                value={minSalaryDraft}
+                placeholder={currencyDraft ? `e.g. 60000` : 'Pick a currency first'}
+                onChange={(event) => {
+                  const raw = event.target.value
+                  const parsed = Number(raw)
+                  setMinSalaryDraft(
+                    raw === '' || !Number.isFinite(parsed) ? '' : Math.max(0, parsed)
+                  )
+                }}
+              />
+            </label>
+            <label className="sourcing-check">
+              <input
+                type="checkbox"
+                checked={salaryOnlyDraft}
+                onChange={(event) => setSalaryOnlyDraft(event.target.checked)}
+              />
+              <span>Only roles that state pay</span>
+            </label>
             <div className="field">
               <span>Reset</span>
               <button type="button" className="btn quiet" onClick={clearFilters}>
@@ -527,7 +681,21 @@ export default function Jobs() {
               </button>
             </div>
           </div>
+          <p className="meta job-salary-note">
+            Minimum pay compares annualised figures in the currency you choose. Hourly is multiplied
+            by 2,080, monthly by 12, weekly by 52 and daily by 260. Pelagic does not convert between
+            currencies, and a role whose board gives no currency or pay period is not compared.
+          </p>
         </details>
+
+        {salaryFloorMissingCurrency && (
+          <p className="status info" role="status">
+            <span>
+              Choose a currency for the minimum pay filter. Pelagic does not convert pay between
+              currencies, so a figure on its own cannot be compared.
+            </span>
+          </p>
+        )}
       </form>
 
       <section className="region-search" aria-labelledby="region-search-title">
@@ -645,6 +813,7 @@ export default function Jobs() {
           <div className="track-list job-results">
             {items.map((job) => {
               const posted = postedLabel(job.postedAt)
+              const salary = formatSalary(job)
               const isOpen = openId === job.id
               const detail = details[job.id]
               const detailError = detailErrors[job.id]
@@ -661,6 +830,7 @@ export default function Jobs() {
                     <p className="meta">{meta.join(' · ')}</p>
                     <h3>{job.title}</h3>
                     <div className="track-meta">
+                      {salary && <span className="tag salary">{salary}</span>}
                       <span className="tag">{job.provider}</span>
                       {job.department && <span className="tag">{job.department}</span>}
                       {job.employmentType && <span className="tag">{job.employmentType}</span>}
@@ -731,6 +901,21 @@ export default function Jobs() {
                             <p className="sourcing-text">
                               {detail.description || 'The board did not supply a description.'}
                             </p>
+                            {detail.job.salaryText && (
+                              <p className="meta">Board's pay wording: {detail.job.salaryText}</p>
+                            )}
+                            {detail.job.salaryPeriod &&
+                              detail.job.salaryPeriod !== 'YEAR' &&
+                              detail.job.salaryAnnualMin != null && (
+                                <p className="meta">
+                                  For comparison only, that is about{' '}
+                                  {formatMoney(
+                                    detail.job.salaryAnnualMin,
+                                    detail.job.salaryCurrency
+                                  )}{' '}
+                                  a year.
+                                </p>
+                              )}
                             {detail.matchReason && <p className="meta">{detail.matchReason}</p>}
                             {!detail.active && (
                               <p className="meta">

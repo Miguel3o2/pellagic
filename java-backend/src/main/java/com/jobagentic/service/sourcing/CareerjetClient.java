@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -143,6 +144,32 @@ public class CareerjetClient implements BoardClient {
             Boolean remote = SourcingFields.remoteFromText(jobLocation);
             LocalDateTime postedAt = SourcingFields.parseDate(SourcingFields.text(job, "date"));
 
+            // v4 returns both a display sentence and parsed amounts. Prefer the
+            // parsed fields; fall back to the sentence only for whatever is
+            // missing, so a malformed amount cannot invent a range.
+            String salaryText = SourcingFields.trimToNull(SourcingFields.text(job, "salary"));
+            BigDecimal salaryMin = SourcingFields.money(job, "salary_min");
+            BigDecimal salaryMax = SourcingFields.money(job, "salary_max");
+            String salaryCurrency = SourcingFields.currencyCode(
+                SourcingFields.text(job, "salary_currency_code"));
+            String salaryPeriod = SourcingFields.salaryPeriod(
+                SourcingFields.text(job, "salary_type"));
+            if (salaryMin == null && salaryMax == null) {
+                SourcingFields.Salary parsed = SourcingFields.parseSalaryText(salaryText);
+                salaryMin = parsed.min();
+                salaryMax = parsed.max();
+                if (salaryCurrency == null) {
+                    salaryCurrency = parsed.currency();
+                }
+                if (salaryPeriod == null) {
+                    salaryPeriod = parsed.period();
+                }
+            }
+            if (salaryCurrency == null || salaryPeriod == null) {
+                salaryMin = null;
+                salaryMax = null;
+            }
+
             jobs.add(new RawJob(
                 externalId,
                 company,
@@ -153,7 +180,12 @@ public class CareerjetClient implements BoardClient {
                 null,
                 employmentType,
                 remote,
-                postedAt
+                postedAt,
+                salaryText,
+                salaryMin,
+                salaryMax,
+                salaryCurrency,
+                salaryPeriod
             ));
         }
         return jobs;

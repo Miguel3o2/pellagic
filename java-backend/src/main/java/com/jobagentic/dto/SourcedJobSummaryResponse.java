@@ -5,6 +5,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.math.BigDecimal;
+
 /**
  * One posting in the sourcing feed, without the description.
  *
@@ -41,6 +43,27 @@ public class SourcedJobSummaryResponse {
     /** REMOTE, HYBRID, ONSITE, or null when the posting does not say. */
     private String workMode;
 
+    /** The provider's own salary sentence, shown as written. */
+    private String salaryText;
+
+    /** Amounts in the currency and period the provider stated. */
+    private BigDecimal salaryMin;
+
+    private BigDecimal salaryMax;
+
+    private String salaryCurrency;
+
+    /** YEAR, MONTH, WEEK, DAY or HOUR; null when the board did not say. */
+    private String salaryPeriod;
+
+    /**
+     * The stated range as a yearly figure, for comparison only. Null when the
+     * period is unknown; never a currency conversion.
+     */
+    private BigDecimal salaryAnnualMin;
+
+    private BigDecimal salaryAnnualMax;
+
     /** ISO local date-time, or null when the board did not supply one. */
     private String postedAt;
 
@@ -60,3 +83,4 @@ public class SourcedJobSummaryResponse {
     /** The score behind the decision, or null when there is no decision. */
     private Integer matchScore;
 }
+

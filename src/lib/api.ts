@@ -1206,6 +1206,7 @@ export type SourcingProvider =
   | 'jooble'
   | 'careerjet'
 export type SourcingWorkMode = 'REMOTE' | 'HYBRID' | 'ONSITE'
+export type SourcingSalaryPeriod = 'YEAR' | 'MONTH' | 'WEEK' | 'DAY' | 'HOUR'
 
 export interface SourcedJob {
   id: number
@@ -1220,6 +1221,25 @@ export interface SourcedJob {
   remote: boolean | null
   /** Derived by the server: REMOTE, HYBRID, ONSITE, or null when unclear. */
   workMode: SourcingWorkMode | null
+  /*
+   The provider's own salary sentence, shown as written. The numeric fields are
+   only filled when the provider stated a currency and a pay period, so a
+   posting that says "Competitive" has text and no numbers.
+   */
+  salaryText: string | null
+  salaryMin: number | null
+  salaryMax: number | null
+  /** ISO 4217 code, or null when the posting did not name one. */
+  salaryCurrency: string | null
+  /** YEAR, MONTH, WEEK, DAY or HOUR; null when the posting did not say. */
+  salaryPeriod: SourcingSalaryPeriod | null
+  /*
+   The stated range as a yearly figure, for comparison only. It is arithmetic
+   from the stated period (hourly × 2080, monthly × 12), never a currency
+   conversion: a GBP range is only compared with a GBP filter.
+   */
+  salaryAnnualMin: number | null
+  salaryAnnualMax: number | null
   postedAt: string | null
   firstSeenAt: string | null
   lastSeenAt: string | null
@@ -1296,6 +1316,9 @@ export function listSourcedJobs(input: {
   location?: string
   workMode?: SourcingWorkMode | ''
   postedWithinDays?: number | ''
+  salaryOnly?: boolean
+  minSalary?: number | ''
+  salaryCurrency?: string
   page?: number
   limit?: number
 } = {}) {
@@ -1305,6 +1328,15 @@ export function listSourcedJobs(input: {
   if (input.location?.trim()) params.set('location', input.location.trim())
   if (input.workMode) params.set('workMode', input.workMode)
   if (input.postedWithinDays) params.set('postedWithinDays', String(input.postedWithinDays))
+  if (input.salaryOnly) params.set('salaryOnly', 'true')
+  if (input.minSalary) {
+    params.set('minSalary', String(input.minSalary))
+    // The server rejects a floor without a currency rather than compare
+    // across currencies; sending the pair keeps that rule in one place.
+    if (input.salaryCurrency) params.set('salaryCurrency', input.salaryCurrency)
+  } else if (input.salaryCurrency) {
+    params.set('salaryCurrency', input.salaryCurrency)
+  }
   params.set('page', String(input.page ?? 0))
   params.set('limit', String(input.limit ?? 30))
   return authedRequest<SourcedJobPage>(

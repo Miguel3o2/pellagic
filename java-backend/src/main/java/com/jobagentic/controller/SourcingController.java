@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.math.BigDecimal;
 import java.util.Optional;
 
 /**
@@ -53,6 +54,9 @@ public class SourcingController {
                                   @RequestParam(required = false) String location,
                                   @RequestParam(required = false) String workMode,
                                   @RequestParam(required = false) Integer postedWithinDays,
+                                  @RequestParam(required = false) BigDecimal minSalary,
+                                  @RequestParam(required = false) String salaryCurrency,
+                                  @RequestParam(defaultValue = "false") boolean salaryOnly,
                                   @RequestParam(defaultValue = "0") int page,
                                   @RequestParam(defaultValue = "30") int limit) {
         User user = currentUser(authentication);
@@ -60,7 +64,8 @@ public class SourcingController {
             return sessionGone();
         }
         SourcedJobPageResponse body = sourcingService.list(
-            user.getId(), q, provider, location, workMode, postedWithinDays, page, limit);
+            user.getId(), q, provider, location, workMode, postedWithinDays,
+            minSalary, salaryCurrency, salaryOnly, page, limit);
         return ResponseEntity.ok(body);
     }
 

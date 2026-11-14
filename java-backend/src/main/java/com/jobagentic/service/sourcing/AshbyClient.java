@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.LocalDateTime;
@@ -42,7 +43,8 @@ public class AshbyClient implements BoardClient {
 
     @Override
     public List<RawJob> fetch(Board board) {
-        String url = baseUrl + "/posting-api/job-board/" + board.token();
+        String url = baseUrl + "/posting-api/job-board/" + board.token()
+            + "?includeCompensation=true";
         String body = HttpJson.get(http, URI.create(url));
 
         JsonNode root;
@@ -88,6 +90,44 @@ public class AshbyClient implements BoardClient {
 
             LocalDateTime postedAt = SourcingFields.parseDate(SourcingFields.text(job, "publishedAt"));
 
+            // Ashby only includes compensation when asked. The salary component
+            // is the one to use; equity is not annual pay and is never treated
+            // as such. The summary is kept for display because it may name
+            // equity alongside the range.
+            JsonNode compensation = job.path("compensation");
+            JsonNode salaryComponent = null;
+            for (JsonNode component : compensation.path("summaryComponents")) {
+                if ("Salary".equalsIgnoreCase(
+                        SourcingFields.text(component, "compensationType"))) {
+                    salaryComponent = component;
+                    break;
+                }
+            }
+            String salaryText = SourcingFields.firstNonBlank(
+                SourcingFields.text(compensation, "scrapeableCompensationSalarySummary"),
+                SourcingFields.text(compensation, "compensationTierSummary"));
+            BigDecimal salaryMin = SourcingFields.money(salaryComponent, "minValue");
+            BigDecimal salaryMax = SourcingFields.money(salaryComponent, "maxValue");
+            String salaryCurrency = SourcingFields.currencyCode(
+                SourcingFields.text(salaryComponent, "currencyCode"));
+            String salaryPeriod = SourcingFields.salaryPeriod(
+                SourcingFields.text(salaryComponent, "interval"));
+            if (salaryMin == null && salaryMax == null) {
+                SourcingFields.Salary parsed = SourcingFields.parseSalaryText(salaryText);
+                salaryMin = parsed.min();
+                salaryMax = parsed.max();
+                if (salaryCurrency == null) {
+                    salaryCurrency = parsed.currency();
+                }
+                if (salaryPeriod == null) {
+                    salaryPeriod = parsed.period();
+                }
+            }
+            if (salaryCurrency == null || salaryPeriod == null) {
+                salaryMin = null;
+                salaryMax = null;
+            }
+
             result.add(new RawJob(
                 externalId,
                 board.company(),
@@ -98,7 +138,12 @@ public class AshbyClient implements BoardClient {
                 department,
                 employmentType,
                 remote,
-                postedAt
+                postedAt,
+                salaryText,
+                salaryMin,
+                salaryMax,
+                salaryCurrency,
+                salaryPeriod
             ));
         }
         return result;
