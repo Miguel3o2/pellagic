@@ -292,6 +292,47 @@ feature-complete demo.
 
 ---
 
+### 2026-11-14 — Day 8: saved searches and the daily new-role email
+
+- [x] `/jobs` can keep the filters currently in the form under a name, list
+      them, apply one back to the feed, turn its email on or off, and delete it.
+      `V22__saved_searches.sql` adds the table, scoped to an account with a
+      cascade delete and a unique random digest token. An account can keep 20.
+- [x] A saved search stores the raw filter values and reuses the feed's own
+      normalisers, so it cannot hold a work mode, pay currency or date window
+      the feed would reject. The name is the only required field; the rest is
+      the feed's own validation.
+- [x] The digest is one plain-text email per account per run, only to verified
+      addresses, and only when at least one enabled search has postings newer
+      than that search's `lastDigestAt` (or its creation, for a new search). It
+      carries at most 5 jobs per search and says how many more there were.
+- [x] `lastDigestAt` moves only after the mail channel accepts the message. The
+      channel previously swallowed a send failure, so `OneTimeCodeService` now
+      reports whether it delivered; a failed send leaves the clock alone and the
+      next run retries the same window. The console fallback still counts as
+      delivered, because with no mail server the console is the channel.
+- [x] The scheduler is off by default (`SAVED_SEARCH_DIGEST_ENABLED=false`) so a
+      local checkout pointed at real SMTP cannot email people. The default
+      schedule is 07:30 UTC daily.
+- [x] Unsubscribe is a public `POST /api/saved-searches/digest/unsubscribe`
+      keyed by the search's random token. The email links to
+      `/digest/unsubscribe`, and that page only posts when the person clicks, so
+      a mail scanner that prefetches links cannot turn the email off. It turns
+      off that search's email and keeps the search.
+- [x] Verified: 481 backend tests across 67 classes, 21/21 e2e (4 new saved-search
+      tests), 37/37 extension tests, `npm run check` and `check:secrets`. Live:
+      `V22` applied, `GET /api/saved-searches` without a token returns 401, a bad
+      unsubscribe token returns 404, and the unsubscribe page renders and posts
+      on click. Committed as `57a49e9`.
+- [ ] The digest stays off in production until the mail domain has SPF, DKIM and
+      DMARC; a digest that lands in spam teaches people to distrust the sender.
+      There is no per-account frequency control beyond the per-search on/off.
+- [ ] Next gaps, in the agreed order: cross-provider URL dedupe with
+      report-expired, a company snapshot, and an interview log with outcome
+      analytics.
+
+---
+
 ## 0. Assumptions (confirmed 2026-11-06)
 
 - **Hours:** full-time, 40+ hours/week. The 45-day calendar applies as written.
